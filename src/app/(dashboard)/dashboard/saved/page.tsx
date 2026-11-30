@@ -1,12 +1,13 @@
 "use client";
 
-import { collection, deleteDoc, doc, orderBy, query, where } from "firebase/firestore";
+import { useMemo } from "react";
+import { collection, deleteDoc, doc, query, where } from "firebase/firestore";
 import { Bookmark, Compass, Trash2 } from "lucide-react";
 import { clientDb, firebaseReady } from "@/lib/firebase/client";
 import { COLLECTIONS } from "@/lib/firebase/collections";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { useLiveQuery } from "@/lib/data/live";
-import { useHackathon } from "@/lib/data/hooks";
+import { sortByTime, useHackathon } from "@/lib/data/hooks";
 import { HackathonCard } from "@/components/hackathons/HackathonCard";
 import { Button, CardSkeleton, EmptyState, NotConfigured, PageHeader, useToast } from "@/components/ui";
 import type { Bookmark as BookmarkType } from "@/types";
@@ -45,10 +46,11 @@ export default function SavedHackathonsPage() {
   const uid = firebaseUser?.uid;
   const ready = Boolean(uid && firebaseReady());
 
-  const { data: bookmarks, isLoading } = useLiveQuery<BookmarkType>(
+  const { data: rawBookmarks, isLoading } = useLiveQuery<BookmarkType>(
     ["my-bookmarks", uid ?? null],
-    ready ? () => query(collection(clientDb(), COLLECTIONS.BOOKMARKS), where("userId", "==", uid), orderBy("createdAt", "desc")) : null
+    ready ? () => query(collection(clientDb(), COLLECTIONS.BOOKMARKS), where("userId", "==", uid)) : null
   );
+  const bookmarks = useMemo(() => sortByTime(rawBookmarks, (b) => b.createdAt, "desc"), [rawBookmarks]);
 
   if (notConfigured) return <NotConfigured service="Firestore" />;
 

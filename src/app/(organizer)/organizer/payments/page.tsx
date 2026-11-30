@@ -1,12 +1,13 @@
 "use client";
 
 import { useState } from "react";
-import { collection, orderBy, query, where } from "firebase/firestore";
+import { collection, query, where } from "firebase/firestore";
 import { CreditCard, Download, RotateCcw, Wallet } from "lucide-react";
 import { clientDb } from "@/lib/firebase/client";
 import { COLLECTIONS } from "@/lib/firebase/collections";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { useLiveQuery } from "@/lib/data/live";
+import { sortByTime } from "@/lib/data/hooks";
 import { api } from "@/lib/api-client";
 import { formatMoney } from "@/lib/domain/money";
 import { formatInZone, toDate } from "@/lib/domain/dates";
@@ -34,17 +35,13 @@ export default function OrganizerPaymentsPage() {
   const [refundReason, setRefundReason] = useState("");
   const [refunding, setRefunding] = useState(false);
 
-  const { data: orders, isLoading, error } = useLiveQuery<OrderDoc>(
+  const { data: rawOrders, isLoading, error } = useLiveQuery<OrderDoc>(
     ["orders", "organizer", firebaseUser?.uid ?? null],
     firebaseUser?.uid
-      ? () =>
-          query(
-            collection(clientDb(), COLLECTIONS.ORDERS),
-            where("organizerId", "==", firebaseUser.uid),
-            orderBy("createdAt", "desc")
-          )
+      ? () => query(collection(clientDb(), COLLECTIONS.ORDERS), where("organizerId", "==", firebaseUser.uid))
       : null
   );
+  const orders = sortByTime(rawOrders, (o) => o.createdAt, "desc");
 
   const ticketOrders = (orders ?? []).filter((o) => o.kind === "registration");
   const listingOrders = (orders ?? []).filter((o) => o.kind === "listing_fee");

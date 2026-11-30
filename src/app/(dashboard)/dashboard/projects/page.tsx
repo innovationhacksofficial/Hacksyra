@@ -1,14 +1,15 @@
 "use client";
 
 import Image from "next/image";
-import { useState } from "react";
-import { collection, deleteDoc, doc, orderBy, query, serverTimestamp, setDoc, updateDoc, where } from "firebase/firestore";
+import { useMemo, useState } from "react";
+import { collection, deleteDoc, doc, query, serverTimestamp, setDoc, updateDoc, where } from "firebase/firestore";
 import { nanoid } from "nanoid";
 import { Code2, Edit3, ExternalLink, Github, Plus, Send, Trash2, Upload, Video } from "lucide-react";
 import { clientDb, firebaseReady } from "@/lib/firebase/client";
 import { COLLECTIONS } from "@/lib/firebase/collections";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { useLiveQuery } from "@/lib/data/live";
+import { sortByTime } from "@/lib/data/hooks";
 import { uploadToStorage } from "@/lib/storage/upload";
 import { slugify } from "@/lib/domain/slug";
 import { MarkdownEditor } from "@/components/common/MarkdownEditor";
@@ -104,10 +105,11 @@ export default function MyProjectsPage() {
   const [deleting, setDeleting] = useState<Project | null>(null);
   const [delBusy, setDelBusy] = useState(false);
 
-  const { data: projects, isLoading } = useLiveQuery<Project>(
+  const { data: rawProjects, isLoading } = useLiveQuery<Project>(
     ["my-projects", uid ?? null],
-    ready ? () => query(collection(clientDb(), COLLECTIONS.PROJECTS), where("memberIds", "array-contains", uid), orderBy("updatedAt", "desc")) : null
+    ready ? () => query(collection(clientDb(), COLLECTIONS.PROJECTS), where("memberIds", "array-contains", uid)) : null
   );
+  const projects = useMemo(() => sortByTime(rawProjects, (p) => p.updatedAt, "desc"), [rawProjects]);
 
   async function saveProject(e: React.FormEvent) {
     e.preventDefault();

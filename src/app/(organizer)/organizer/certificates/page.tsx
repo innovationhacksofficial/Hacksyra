@@ -2,13 +2,13 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { collection, orderBy, query, where } from "firebase/firestore";
+import { collection, query, where } from "firebase/firestore";
 import { Award, Download, ExternalLink, Sparkles } from "lucide-react";
 import { clientDb, firebaseReady } from "@/lib/firebase/client";
 import { COLLECTIONS } from "@/lib/firebase/collections";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { useLiveQuery } from "@/lib/data/live";
-import { useMyHackathons } from "@/lib/data/hooks";
+import { sortByTime, useMyHackathons } from "@/lib/data/hooks";
 import { api } from "@/lib/api-client";
 import { formatInZone, toDate } from "@/lib/domain/dates";
 import { Button, CardSkeleton, DataList, EmptyState, NotConfigured, PageHeader, useToast } from "@/components/ui";
@@ -28,12 +28,13 @@ export default function OrganizerCertificatesPage() {
     if (!hackathonId && events && events.length > 0) setHackathonId(events[0].id);
   }, [events, hackathonId]);
 
-  const { data: certs, isLoading } = useLiveQuery<Certificate>(
+  const { data: rawCerts, isLoading } = useLiveQuery<Certificate>(
     ["org-certs", hackathonId || null],
     hackathonId && firebaseReady()
-      ? () => query(collection(clientDb(), COLLECTIONS.CERTIFICATES), where("hackathonId", "==", hackathonId), orderBy("issuedAt", "desc"))
+      ? () => query(collection(clientDb(), COLLECTIONS.CERTIFICATES), where("hackathonId", "==", hackathonId))
       : null
   );
+  const certs = sortByTime(rawCerts, (c) => c.issuedAt, "desc");
 
   async function issueBulk(e: React.FormEvent) {
     e.preventDefault();

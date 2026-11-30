@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { collection, orderBy, query, where } from "firebase/firestore";
+import { collection, query, where } from "firebase/firestore";
 import { ExternalLink, Gavel, Plus, Trash2, Trophy, UserCheck } from "lucide-react";
 import { clientDb, firebaseReady } from "@/lib/firebase/client";
 import { COLLECTIONS } from "@/lib/firebase/collections";
@@ -52,7 +52,7 @@ function JudgingInner() {
   const { data: submissions, isLoading: subsLoading } = useLiveQuery<SubmissionWithMeta>(
     ["org-judging-subs", hackathonId || null],
     hackathonId && firebaseReady()
-      ? () => query(collection(clientDb(), COLLECTIONS.SUBMISSIONS), where("hackathonId", "==", hackathonId), orderBy("createdAt", "desc"))
+      ? () => query(collection(clientDb(), COLLECTIONS.SUBMISSIONS), where("hackathonId", "==", hackathonId))
       : null
   );
 

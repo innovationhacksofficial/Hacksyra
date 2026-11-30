@@ -1,7 +1,8 @@
 "use client";
 
+import { useMemo } from "react";
 import Link from "next/link";
-import { collection, limit, orderBy, query, where } from "firebase/firestore";
+import { collection, orderBy, query, where } from "firebase/firestore";
 import { Trophy, Medal } from "lucide-react";
 import { clientDb } from "@/lib/firebase/client";
 import { COLLECTIONS } from "@/lib/firebase/collections";
@@ -23,13 +24,18 @@ type WinnerDoc = {
 
 export default function LeaderboardPage() {
   const { notConfigured } = useAuth();
-  const { data: builders, isLoading } = useLiveQuery<UserProfile>(["leaderboard", "builders"], () =>
-    query(collection(clientDb(), COLLECTIONS.USER_PROFILES), where("isPublic", "==", true), orderBy("hackathonsJoined", "desc"), limit(50))
+  const { data: rawBuilders, isLoading } = useLiveQuery<UserProfile>(["leaderboard", "builders"], () =>
+    query(collection(clientDb(), COLLECTIONS.USER_PROFILES), where("isPublic", "==", true))
   );
+  const builders = useMemo(() => {
+    if (!rawBuilders) return undefined;
+    return [...rawBuilders].sort((a, b) => (b.hackathonsJoined ?? 0) - (a.hackathonsJoined ?? 0)).slice(0, 50);
+  }, [rawBuilders]);
 
-  const { data: winners } = useLiveQuery<WinnerDoc>(["leaderboard", "winners"], () =>
-    query(collection(clientDb(), COLLECTIONS.WINNERS), orderBy("announcedAt", "desc"), limit(20))
+  const { data: rawWinners } = useLiveQuery<WinnerDoc>(["leaderboard", "winners"], () =>
+    query(collection(clientDb(), COLLECTIONS.WINNERS), orderBy("announcedAt", "desc"))
   );
+  const winners = rawWinners?.slice(0, 20);
 
   const ranked = (builders ?? []).map((b, idx) => ({
     ...b,

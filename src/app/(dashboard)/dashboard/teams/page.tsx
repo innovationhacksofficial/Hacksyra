@@ -1,14 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { collection, doc, orderBy, query, where } from "firebase/firestore";
+import { collection, doc, query, where } from "firebase/firestore";
 import { Crown, KeyRound, LogOut, Mail, MessageSquare, Plus, UserPlus, Users } from "lucide-react";
 import { clientDb, firebaseReady } from "@/lib/firebase/client";
 import { COLLECTIONS } from "@/lib/firebase/collections";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { useLiveDoc, useLiveQuery } from "@/lib/data/live";
+import { sortByTime } from "@/lib/data/hooks";
 import { api } from "@/lib/api-client";
 import {
   Button,
@@ -80,15 +81,17 @@ function TeamsInner() {
     if (codeParam) setJoinCode(codeParam);
   }, [params]);
 
-  const { data: myTeams, isLoading: teamsLoading } = useLiveQuery<TeamWithEvent>(
+  const { data: rawMyTeams, isLoading: teamsLoading } = useLiveQuery<TeamWithEvent>(
     ["my-teams", uid ?? null],
-    ready ? () => query(collection(clientDb(), COLLECTIONS.TEAMS), where("memberIds", "array-contains", uid), orderBy("createdAt", "desc")) : null
+    ready ? () => query(collection(clientDb(), COLLECTIONS.TEAMS), where("memberIds", "array-contains", uid)) : null
   );
+  const myTeams = useMemo(() => sortByTime(rawMyTeams, (t) => t.createdAt, "desc"), [rawMyTeams]);
 
-  const { data: myRegs } = useLiveQuery<Registration>(
+  const { data: rawMyRegs } = useLiveQuery<Registration>(
     ["my-regs-for-teams", uid ?? null],
-    ready ? () => query(collection(clientDb(), COLLECTIONS.REGISTRATIONS), where("userId", "==", uid), orderBy("createdAt", "desc")) : null
+    ready ? () => query(collection(clientDb(), COLLECTIONS.REGISTRATIONS), where("userId", "==", uid)) : null
   );
+  const myRegs = useMemo(() => sortByTime(rawMyRegs, (r) => r.createdAt, "desc"), [rawMyRegs]);
 
   const { data: myInvites } = useLiveQuery<TeamInvitation>(
     ["my-invites", email],

@@ -6,6 +6,7 @@ import { ScrollText } from "lucide-react";
 import { clientDb } from "@/lib/firebase/client";
 import { COLLECTIONS } from "@/lib/firebase/collections";
 import { useLiveQuery } from "@/lib/data/live";
+import { sortByTime } from "@/lib/data/hooks";
 import { formatInZone, toDate } from "@/lib/domain/dates";
 import { DataList, EmptyState, ListSkeleton, LoadMore, PageHeader, Select } from "@/components/ui";
 import type { AuditLog } from "@/types";
@@ -14,12 +15,13 @@ export default function AdminAuditPage() {
   const [resource, setResource] = useState("all");
   const [maxRows, setMaxRows] = useState(50);
 
-  const { data: logs, isLoading } = useLiveQuery<AuditLog>(["admin", "audit", resource, maxRows], () => {
+  const { data: rawLogs, isLoading } = useLiveQuery<AuditLog>(["admin", "audit", resource, maxRows], () => {
     const col = collection(clientDb(), COLLECTIONS.AUDIT_LOGS);
     return resource === "all"
       ? query(col, orderBy("createdAt", "desc"), limit(maxRows))
-      : query(col, where("resource", "==", resource), orderBy("createdAt", "desc"), limit(maxRows));
+      : query(col, where("resource", "==", resource));
   });
+  const logs = resource === "all" ? rawLogs : sortByTime(rawLogs, (l) => l.createdAt, "desc")?.slice(0, maxRows);
 
   return (
     <div className="space-y-6">

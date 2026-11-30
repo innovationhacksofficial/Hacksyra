@@ -3,7 +3,7 @@
 import { useState, useMemo } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { collection, doc, orderBy, query, where } from "firebase/firestore";
+import { collection, doc, query, where } from "firebase/firestore";
 import {
   ArrowLeft,
   CheckCircle2,
@@ -66,18 +66,16 @@ export default function RegisterHackathonPage() {
   const { data: hackRows, isLoading: hackLoading } = useHackathonBySlug(slug);
   const hackathon = hackRows?.[0];
 
-  const { data: tiers } = useLiveQuery<TicketTier>(
-    ["tiers", hackathon?.id ?? null],
-    hackathon?.id
-      ? () =>
-          query(
-            collection(clientDb(), COLLECTIONS.TICKET_TIERS),
-            where("hackathonId", "==", hackathon.id),
-            where("isPublic", "==", true),
-            orderBy("order", "asc")
-          )
-      : null
+  const { data: rawTiers } = useLiveQuery<TicketTier>(
+    ["tiers-public"],
+    hackathon?.id ? () => query(collection(clientDb(), COLLECTIONS.TICKET_TIERS), where("isPublic", "==", true)) : null
   );
+  const tiers = useMemo(() => {
+    if (!rawTiers || !hackathon?.id) return undefined;
+    return rawTiers
+      .filter((t) => t.hackathonId === hackathon.id)
+      .sort((a, b) => ((a as { order?: number }).order ?? 0) - ((b as { order?: number }).order ?? 0));
+  }, [rawTiers, hackathon?.id]);
 
   const regId = hackathon?.id && firebaseUser?.uid ? `${hackathon.id}_${firebaseUser.uid}` : null;
   const { data: existingReg } = useLiveDoc<Registration>(

@@ -1,12 +1,14 @@
 "use client";
 
+import { useMemo } from "react";
 import Link from "next/link";
-import { collection, orderBy, query, where } from "firebase/firestore";
+import { collection, query, where } from "firebase/firestore";
 import { CreditCard, Download, ExternalLink } from "lucide-react";
 import { clientDb } from "@/lib/firebase/client";
 import { COLLECTIONS } from "@/lib/firebase/collections";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { useLiveQuery } from "@/lib/data/live";
+import { sortByTime } from "@/lib/data/hooks";
 import { formatMoney } from "@/lib/domain/money";
 import { formatInZone, toDate } from "@/lib/domain/dates";
 import { Button, DataList, EmptyState, ErrorState, ListSkeleton, PageHeader, StatusBadge } from "@/components/ui";
@@ -14,12 +16,13 @@ import type { OrderDoc } from "@/types/commerce";
 
 export default function DashboardPaymentsPage() {
   const { firebaseUser } = useAuth();
-  const { data: orders, isLoading, error } = useLiveQuery<OrderDoc>(
+  const { data: rawOrders, isLoading, error } = useLiveQuery<OrderDoc>(
     ["orders", "user", firebaseUser?.uid ?? null],
     firebaseUser?.uid
-      ? () => query(collection(clientDb(), COLLECTIONS.ORDERS), where("userId", "==", firebaseUser.uid), orderBy("createdAt", "desc"))
+      ? () => query(collection(clientDb(), COLLECTIONS.ORDERS), where("userId", "==", firebaseUser.uid))
       : null
   );
+  const orders = useMemo(() => sortByTime(rawOrders, (o) => o.createdAt, "desc"), [rawOrders]);
 
   function exportCsv() {
     if (!orders?.length) return;

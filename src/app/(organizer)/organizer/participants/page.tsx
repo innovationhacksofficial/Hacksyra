@@ -2,14 +2,14 @@
 
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { collection, orderBy, query, where } from "firebase/firestore";
+import { collection, query, where } from "firebase/firestore";
 import jsQR from "jsqr";
 import { Check, Download, QrCode, Search, Users, X } from "lucide-react";
 import { clientDb, firebaseReady } from "@/lib/firebase/client";
 import { COLLECTIONS } from "@/lib/firebase/collections";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { useLiveQuery } from "@/lib/data/live";
-import { useMyHackathons } from "@/lib/data/hooks";
+import { sortByTime, useMyHackathons } from "@/lib/data/hooks";
 import { api } from "@/lib/api-client";
 import { formatInZone, toDate } from "@/lib/domain/dates";
 import {
@@ -49,10 +49,11 @@ function ParticipantsInner() {
   const streamRef = useRef<MediaStream | null>(null);
   const lockRef = useRef(false);
 
-  const { data: regs, isLoading } = useLiveQuery<Registration>(
+  const { data: rawRegs, isLoading } = useLiveQuery<Registration>(
     ["org-participants", uid ?? null],
-    ready ? () => query(collection(clientDb(), COLLECTIONS.REGISTRATIONS), where("organizerId", "==", uid), orderBy("createdAt", "desc")) : null
+    ready ? () => query(collection(clientDb(), COLLECTIONS.REGISTRATIONS), where("organizerId", "==", uid)) : null
   );
+  const regs = useMemo(() => sortByTime(rawRegs, (r) => r.createdAt, "desc"), [rawRegs]);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();

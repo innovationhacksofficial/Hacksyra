@@ -1,15 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { collection, orderBy, query, where } from "firebase/firestore";
+import { collection, query, where } from "firebase/firestore";
 import { CheckCircle2, FileCode2, Send, Trophy, Undo2 } from "lucide-react";
 import { clientDb, firebaseReady } from "@/lib/firebase/client";
 import { COLLECTIONS } from "@/lib/firebase/collections";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { useLiveQuery } from "@/lib/data/live";
-import { useHackathon } from "@/lib/data/hooks";
+import { sortByTime, useHackathon } from "@/lib/data/hooks";
 import { api } from "@/lib/api-client";
 import { formatInZone, toDate } from "@/lib/domain/dates";
 import { isSubmissionOpenAt } from "@/lib/domain/status";
@@ -41,20 +41,23 @@ function SubmissionsInner() {
   const [withdrawTarget, setWithdrawTarget] = useState<SubmissionWithMeta | null>(null);
   const [withdrawing, setWithdrawing] = useState(false);
 
-  const { data: regs } = useLiveQuery<Registration>(
+  const { data: rawRegs } = useLiveQuery<Registration>(
     ["sub-regs", uid ?? null],
-    ready ? () => query(collection(clientDb(), COLLECTIONS.REGISTRATIONS), where("userId", "==", uid), orderBy("createdAt", "desc")) : null
+    ready ? () => query(collection(clientDb(), COLLECTIONS.REGISTRATIONS), where("userId", "==", uid)) : null
   );
+  const regs = useMemo(() => sortByTime(rawRegs, (r) => r.createdAt, "desc"), [rawRegs]);
 
-  const { data: projects } = useLiveQuery<Project>(
+  const { data: rawProjects } = useLiveQuery<Project>(
     ["sub-projects", uid ?? null],
-    ready ? () => query(collection(clientDb(), COLLECTIONS.PROJECTS), where("memberIds", "array-contains", uid), orderBy("updatedAt", "desc")) : null
+    ready ? () => query(collection(clientDb(), COLLECTIONS.PROJECTS), where("memberIds", "array-contains", uid)) : null
   );
+  const projects = useMemo(() => sortByTime(rawProjects, (p) => p.updatedAt, "desc"), [rawProjects]);
 
-  const { data: submissions, isLoading } = useLiveQuery<SubmissionWithMeta>(
+  const { data: rawSubmissions, isLoading } = useLiveQuery<SubmissionWithMeta>(
     ["my-submissions", uid ?? null],
-    ready ? () => query(collection(clientDb(), COLLECTIONS.SUBMISSIONS), where("memberIds", "array-contains", uid), orderBy("updatedAt", "desc")) : null
+    ready ? () => query(collection(clientDb(), COLLECTIONS.SUBMISSIONS), where("memberIds", "array-contains", uid)) : null
   );
+  const submissions = useMemo(() => sortByTime(rawSubmissions, (s) => s.updatedAt, "desc"), [rawSubmissions]);
 
   const confirmedRegs = (regs ?? []).filter((r) => ["confirmed", "checked_in"].includes(r.status));
   const { data: chosenHackathon } = useHackathon(selectedHackId || null);

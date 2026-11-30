@@ -1,12 +1,14 @@
 "use client";
 
+import { useMemo } from "react";
 import Link from "next/link";
-import { collection, orderBy, query, where } from "firebase/firestore";
+import { collection, query, where } from "firebase/firestore";
 import { Award, CheckCircle2, Compass, Download, ExternalLink, ShieldAlert } from "lucide-react";
 import { clientDb, firebaseReady } from "@/lib/firebase/client";
 import { COLLECTIONS } from "@/lib/firebase/collections";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { useLiveQuery } from "@/lib/data/live";
+import { sortByTime } from "@/lib/data/hooks";
 import { formatInZone, toDate } from "@/lib/domain/dates";
 import { Button, CardSkeleton, CopyButton, EmptyState, NotConfigured, PageHeader } from "@/components/ui";
 import type { Certificate } from "@/types";
@@ -16,12 +18,11 @@ export default function MyCertificatesPage() {
   const uid = firebaseUser?.uid;
   const ready = Boolean(uid && firebaseReady());
 
-  const { data: certs, isLoading } = useLiveQuery<Certificate>(
+  const { data: rawCerts, isLoading } = useLiveQuery<Certificate>(
     ["my-certs", uid ?? null],
-    ready
-      ? () => query(collection(clientDb(), COLLECTIONS.CERTIFICATES), where("userId", "==", uid), orderBy("issuedAt", "desc"))
-      : null
+    ready ? () => query(collection(clientDb(), COLLECTIONS.CERTIFICATES), where("userId", "==", uid)) : null
   );
+  const certs = useMemo(() => sortByTime(rawCerts, (c) => c.issuedAt, "desc"), [rawCerts]);
 
   if (notConfigured) return <NotConfigured service="Firestore" />;
 

@@ -1,11 +1,12 @@
 "use client";
 
+import { useMemo } from "react";
 import Link from "next/link";
 import { collection, limit, orderBy, query, where } from "firebase/firestore";
 import { ClipboardCheck, Trophy, Users, Wallet, Flag, ArrowRight, ScrollText } from "lucide-react";
 import { clientDb } from "@/lib/firebase/client";
 import { COLLECTIONS } from "@/lib/firebase/collections";
-import { usePlatformStats } from "@/lib/data/hooks";
+import { sortByTime, usePlatformStats } from "@/lib/data/hooks";
 import { useLiveQuery } from "@/lib/data/live";
 import { formatMoney } from "@/lib/domain/money";
 import { formatInZone, toDate } from "@/lib/domain/dates";
@@ -16,13 +17,15 @@ import type { ModerationReport } from "@/types/admin";
 export default function AdminDashboardPage() {
   const { data: stats, isLoading: statsLoading } = usePlatformStats();
 
-  const { data: pendingReviews } = useLiveQuery<Hackathon>(["admin", "pending-reviews"], () =>
+  const { data: rawPendingReviews } = useLiveQuery<Hackathon>(["admin", "pending-reviews"], () =>
     query(
       collection(clientDb(), COLLECTIONS.HACKATHONS),
-      where("status", "in", ["pending_review", "more_info_required"]),
-      orderBy("updatedAt", "desc"),
-      limit(20)
+      where("status", "in", ["pending_review", "more_info_required"])
     )
+  );
+  const pendingReviews = useMemo(
+    () => sortByTime(rawPendingReviews, (h) => h.updatedAt, "desc")?.slice(0, 20),
+    [rawPendingReviews]
   );
 
   const { data: openReports } = useLiveQuery<ModerationReport>(["admin", "open-reports"], () =>

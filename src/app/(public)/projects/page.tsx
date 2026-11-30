@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { addDoc, collection, limit, orderBy, query, serverTimestamp, where } from "firebase/firestore";
+import { addDoc, collection, orderBy, query, serverTimestamp, where } from "firebase/firestore";
 import { Code2, Heart, Search, ExternalLink, Github, Video, MessageSquare, Send } from "lucide-react";
 import { clientDb, firebaseReady } from "@/lib/firebase/client";
 import { COLLECTIONS } from "@/lib/firebase/collections";
@@ -24,14 +24,16 @@ export default function ProjectsGalleryPage() {
   const [commentText, setCommentText] = useState("");
   const [posting, setPosting] = useState(false);
 
-  const { data: projects, isLoading } = useLiveQuery<Project>(["public-projects"], () =>
+  const { data: rawProjects, isLoading } = useLiveQuery<Project>(["public-projects"], () =>
     query(
       collection(clientDb(), COLLECTIONS.PROJECTS),
       where("isPublic", "==", true),
-      where("status", "==", "published"),
-      orderBy("likesCount", "desc"),
-      limit(80)
+      where("status", "==", "published")
     )
+  );
+  const projects = useMemo(
+    () => (rawProjects ? [...rawProjects].sort((a, b) => (b.likesCount ?? 0) - (a.likesCount ?? 0)).slice(0, 80) : undefined),
+    [rawProjects]
   );
 
   const { data: comments } = useLiveQuery<CommentDoc>(

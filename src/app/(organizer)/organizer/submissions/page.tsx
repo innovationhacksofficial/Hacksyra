@@ -1,13 +1,13 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { collection, doc, orderBy, query, where } from "firebase/firestore";
+import { collection, doc, query, where } from "firebase/firestore";
 import { ExternalLink, FileCode2, Github, Trophy, Video } from "lucide-react";
 import { clientDb, firebaseReady } from "@/lib/firebase/client";
 import { COLLECTIONS } from "@/lib/firebase/collections";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { useLiveDoc, useLiveQuery } from "@/lib/data/live";
-import { useMyHackathons } from "@/lib/data/hooks";
+import { sortByTime, useMyHackathons } from "@/lib/data/hooks";
 import { formatInZone, toDate } from "@/lib/domain/dates";
 import { Markdown } from "@/components/common/Markdown";
 import { CardSkeleton, DataList, EmptyState, Modal, NotConfigured, PageHeader, StatusBadge } from "@/components/ui";
@@ -36,10 +36,11 @@ export default function OrganizerSubmissionsPage() {
   const [hackathonId, setHackathonId] = useState("all");
   const [selected, setSelected] = useState<SubmissionWithMeta | null>(null);
 
-  const { data: subs, isLoading } = useLiveQuery<SubmissionWithMeta>(
+  const { data: rawSubs, isLoading } = useLiveQuery<SubmissionWithMeta>(
     ["org-submissions", uid ?? null],
-    ready ? () => query(collection(clientDb(), COLLECTIONS.SUBMISSIONS), where("organizerId", "==", uid), orderBy("updatedAt", "desc")) : null
+    ready ? () => query(collection(clientDb(), COLLECTIONS.SUBMISSIONS), where("organizerId", "==", uid)) : null
   );
+  const subs = useMemo(() => sortByTime(rawSubs, (s) => s.updatedAt, "desc"), [rawSubs]);
 
   const { data: snapshot } = useLiveDoc<SnapshotDoc>(
     ["org-snap", selected?.snapshotId ?? null],

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import Image from "next/image";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import {
   addDoc,
@@ -38,7 +38,7 @@ import {
 import { clientDb, firebaseReady } from "@/lib/firebase/client";
 import { COLLECTIONS, SUB } from "@/lib/firebase/collections";
 import { useAuth } from "@/components/providers/AuthProvider";
-import { useHackathonBySlug } from "@/lib/data/hooks";
+import { sortByTime, useHackathonBySlug } from "@/lib/data/hooks";
 import { useLiveDoc, useLiveQuery } from "@/lib/data/live";
 import { api } from "@/lib/api-client";
 import { computeLiveStatus, isRegistrationOpenAt, isSubmissionOpenAt } from "@/lib/domain/status";
@@ -135,23 +135,22 @@ export function HackathonDetailClient({ slug }: { slug: string }) {
       : null
   );
 
-  const { data: teams } = useLiveQuery<Team>(
+  const { data: rawTeams } = useLiveQuery<Team>(
     ["hack-teams", h?.id ?? null],
-    h?.id ? () => query(collection(clientDb(), COLLECTIONS.TEAMS), where("hackathonId", "==", h.id), orderBy("createdAt", "desc")) : null
+    h?.id ? () => query(collection(clientDb(), COLLECTIONS.TEAMS), where("hackathonId", "==", h.id)) : null
   );
+  const teams = useMemo(() => sortByTime(rawTeams, (t) => t.createdAt, "desc"), [rawTeams]);
 
-  const { data: submissions } = useLiveQuery<Submission>(
-    ["hack-subs", h?.id ?? null],
-    h?.id
-      ? () =>
-          query(
-            collection(clientDb(), COLLECTIONS.SUBMISSIONS),
-            where("hackathonId", "==", h.id),
-            where("isPublic", "==", true),
-            orderBy("finalScore", "desc")
-          )
-      : null
+  const { data: rawSubmissions } = useLiveQuery<Submission>(
+    ["hack-subs-public"],
+    h?.id ? () => query(collection(clientDb(), COLLECTIONS.SUBMISSIONS), where("isPublic", "==", true)) : null
   );
+  const submissions = useMemo(() => {
+    if (!rawSubmissions || !h?.id) return undefined;
+    return rawSubmissions
+      .filter((s) => s.hackathonId === h.id)
+      .sort((a, b) => (b.finalScore ?? -1) - (a.finalScore ?? -1));
+  }, [rawSubmissions, h?.id]);
 
   if (notConfigured) {
     return (

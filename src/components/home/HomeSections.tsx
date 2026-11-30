@@ -63,24 +63,22 @@ export function OrganizersMarquee() {
 }
 
 export function LiveCommunityShowcase() {
-  const { data: projects, isLoading: projLoading } = useLiveQuery<Project>(["home", "projects"], () =>
+  const { data: rawProjects, isLoading: projLoading } = useLiveQuery<Project>(["home", "projects"], () =>
     query(
       collection(clientDb(), COLLECTIONS.PROJECTS),
       where("isPublic", "==", true),
-      where("status", "==", "published"),
-      orderBy("likesCount", "desc"),
-      limit(6)
+      where("status", "==", "published")
     )
+  );
+  const projects = useMemo(
+    () => (rawProjects ? [...rawProjects].sort((a, b) => (b.likesCount ?? 0) - (a.likesCount ?? 0)).slice(0, 6) : undefined),
+    [rawProjects]
   );
 
-  const { data: builders, isLoading: buildersLoading } = useLiveQuery<UserProfile>(["home", "builders"], () =>
-    query(
-      collection(clientDb(), COLLECTIONS.USER_PROFILES),
-      where("isPublic", "==", true),
-      where("lookingForTeam", "==", true),
-      limit(6)
-    )
+  const { data: rawBuilders, isLoading: buildersLoading } = useLiveQuery<UserProfile>(["home", "builders"], () =>
+    query(collection(clientDb(), COLLECTIONS.USER_PROFILES), where("isPublic", "==", true))
   );
+  const builders = (rawBuilders ?? []).filter((b) => b.lookingForTeam).slice(0, 6);
 
   return (
     <section className="py-12 sm:py-16">

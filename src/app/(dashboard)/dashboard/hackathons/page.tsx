@@ -2,13 +2,13 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import { collection, orderBy, query, where } from "firebase/firestore";
+import { collection, query, where } from "firebase/firestore";
 import { Calendar, CalendarPlus, Compass, Download, ExternalLink, Send, Ticket, Users, XCircle } from "lucide-react";
 import { clientDb, firebaseReady } from "@/lib/firebase/client";
 import { COLLECTIONS } from "@/lib/firebase/collections";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { useLiveQuery } from "@/lib/data/live";
-import { useHackathon } from "@/lib/data/hooks";
+import { sortByTime, useHackathon } from "@/lib/data/hooks";
 import { api } from "@/lib/api-client";
 import { formatInZone, toDate, toMillis } from "@/lib/domain/dates";
 import { buildIcsContent, googleCalendarUrl } from "@/lib/domain/calendar";
@@ -139,17 +139,13 @@ export default function MyHackathonsPage() {
   const [cancelling, setCancelling] = useState<Registration | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const { data: regs, isLoading } = useLiveQuery<Registration>(
+  const { data: rawRegs, isLoading } = useLiveQuery<Registration>(
     ["my-regs", firebaseUser?.uid ?? null],
     ready
-      ? () =>
-          query(
-            collection(clientDb(), COLLECTIONS.REGISTRATIONS),
-            where("userId", "==", firebaseUser!.uid),
-            orderBy("createdAt", "desc")
-          )
+      ? () => query(collection(clientDb(), COLLECTIONS.REGISTRATIONS), where("userId", "==", firebaseUser!.uid))
       : null
   );
+  const regs = useMemo(() => sortByTime(rawRegs, (r) => r.createdAt, "desc"), [rawRegs]);
 
   const filtered = useMemo(() => {
     const all = regs ?? [];

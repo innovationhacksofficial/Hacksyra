@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { collection, limit, orderBy, query, where, getDocs } from "firebase/firestore";
+import { collection, query, where, getDocs } from "firebase/firestore";
 import { Search, Trophy, Code2, Users, ArrowRight, X, Clock, Sparkles } from "lucide-react";
 import { clientDb, firebaseReady } from "@/lib/firebase/client";
 import { COLLECTIONS } from "@/lib/firebase/collections";
@@ -79,26 +79,15 @@ export function CommandSearch({ open, onClose }: { open: boolean; onClose: () =>
       try {
         const db = clientDb();
         const [hSnap, pSnap, bSnap] = await Promise.all([
-          getDocs(
-            query(
-              collection(db, COLLECTIONS.HACKATHONS),
-              where("isListed", "==", true),
-              where("searchKeywords", "array-contains", token),
-              limit(6)
-            )
-          ).catch(() => null),
+          getDocs(query(collection(db, COLLECTIONS.HACKATHONS), where("isListed", "==", true))).catch(() => null),
           getDocs(
             query(
               collection(db, COLLECTIONS.PROJECTS),
               where("isPublic", "==", true),
-              where("status", "==", "published"),
-              orderBy("likesCount", "desc"),
-              limit(20)
+              where("status", "==", "published")
             )
           ).catch(() => null),
-          getDocs(
-            query(collection(db, COLLECTIONS.USER_PROFILES), where("isPublic", "==", true), limit(25))
-          ).catch(() => null),
+          getDocs(query(collection(db, COLLECTIONS.USER_PROFILES), where("isPublic", "==", true))).catch(() => null),
         ]);
 
         if (cancelled) return;
@@ -106,6 +95,8 @@ export function CommandSearch({ open, onClose }: { open: boolean; onClose: () =>
 
         hSnap?.docs.forEach((d) => {
           const h = d.data() as Hackathon;
+          if (!`${h.name} ${h.tagline ?? ""} ${h.city ?? ""} ${(h.technologies ?? []).join(" ")}`.toLowerCase().includes(token)) return;
+          if (out.filter((r) => r.kind === "hackathon").length >= 6) return;
           out.push({
             kind: "hackathon",
             id: d.id,

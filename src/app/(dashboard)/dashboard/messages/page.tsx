@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useEffect, useRef, useState } from "react";
+import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { addDoc, collection, limit, orderBy, query, serverTimestamp, where } from "firebase/firestore";
 import { MessageSquare, Send, Users } from "lucide-react";
@@ -8,6 +8,7 @@ import { clientDb, firebaseReady } from "@/lib/firebase/client";
 import { COLLECTIONS, SUB } from "@/lib/firebase/collections";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { useLiveQuery } from "@/lib/data/live";
+import { sortByTime } from "@/lib/data/hooks";
 import { formatInZone, toDate, type DateLike } from "@/lib/domain/dates";
 import { Avatar, Button, CardSkeleton, EmptyState, NotConfigured, PageHeader, useToast } from "@/components/ui";
 import type { TeamWithEvent } from "@/types";
@@ -33,10 +34,11 @@ function MessagesInner() {
   const [sending, setSending] = useState(false);
   const bottomRef = useRef<HTMLDivElement>(null);
 
-  const { data: teams, isLoading: teamsLoading } = useLiveQuery<TeamWithEvent>(
+  const { data: rawTeams, isLoading: teamsLoading } = useLiveQuery<TeamWithEvent>(
     ["chat-teams", uid ?? null],
-    ready ? () => query(collection(clientDb(), COLLECTIONS.TEAMS), where("memberIds", "array-contains", uid), orderBy("createdAt", "desc")) : null
+    ready ? () => query(collection(clientDb(), COLLECTIONS.TEAMS), where("memberIds", "array-contains", uid)) : null
   );
+  const teams = useMemo(() => sortByTime(rawTeams, (t) => t.createdAt, "desc"), [rawTeams]);
 
   useEffect(() => {
     const paramId = params.get("teamId");

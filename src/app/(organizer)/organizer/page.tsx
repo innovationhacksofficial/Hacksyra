@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { collection, limit, orderBy, query, where } from "firebase/firestore";
+import { collection, limit, query, where } from "firebase/firestore";
 import {
   AlertTriangle,
   BarChart3,
@@ -44,12 +44,12 @@ export default function OrganizerOverviewPage() {
 
   const { data: regs } = useLiveQuery<Registration>(
     ["org-overview-regs", uid ?? null],
-    ready ? () => query(collection(clientDb(), COLLECTIONS.REGISTRATIONS), where("organizerId", "==", uid), orderBy("createdAt", "desc"), limit(150)) : null
+    ready ? () => query(collection(clientDb(), COLLECTIONS.REGISTRATIONS), where("organizerId", "==", uid)) : null
   );
 
   const { data: orders } = useLiveQuery<OrderDoc>(
     ["org-overview-orders", uid ?? null],
-    ready ? () => query(collection(clientDb(), COLLECTIONS.ORDERS), where("organizerId", "==", uid), orderBy("createdAt", "desc"), limit(100)) : null
+    ready ? () => query(collection(clientDb(), COLLECTIONS.ORDERS), where("organizerId", "==", uid)) : null
   );
 
   const { data: subs } = useLiveQuery<Submission>(

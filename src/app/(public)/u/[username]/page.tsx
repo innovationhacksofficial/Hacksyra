@@ -1,12 +1,14 @@
 "use client";
 
+import { useMemo } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { collection, doc, limit, orderBy, query, where } from "firebase/firestore";
+import { collection, doc, limit, query, where } from "firebase/firestore";
 import { Award, Code2, ExternalLink, MapPin, Trophy, UserPlus } from "lucide-react";
 import { clientDb } from "@/lib/firebase/client";
 import { COLLECTIONS } from "@/lib/firebase/collections";
 import { useAuth } from "@/components/providers/AuthProvider";
+import { sortByTime } from "@/lib/data/hooks";
 import { useLiveDoc, useLiveQuery } from "@/lib/data/live";
 import { api } from "@/lib/api-client";
 import { Avatar, Button, EmptyState, NotConfigured, Skeleton, useToast } from "@/components/ui";
@@ -28,25 +30,28 @@ export default function PublicProfilePage() {
     firebaseUser?.uid && profile?.uid ? () => doc(clientDb(), COLLECTIONS.FOLLOWS, `${firebaseUser.uid}_${profile.uid}`) : null
   );
 
-  const { data: projects } = useLiveQuery<Project>(
+  const { data: rawProjects } = useLiveQuery<Project>(
     ["profile-projects", profile?.uid ?? null],
     profile?.uid
       ? () =>
           query(
             collection(clientDb(), COLLECTIONS.PROJECTS),
-            where("memberIds", "array-contains", profile.uid),
-            where("isPublic", "==", true),
-            orderBy("updatedAt", "desc")
+            where("memberIds", "array-contains", profile.uid)
           )
       : null
   );
+  const projects = useMemo(
+    () => sortByTime(rawProjects?.filter((p) => p.isPublic), (p) => p.updatedAt, "desc"),
+    [rawProjects]
+  );
 
-  const { data: certs } = useLiveQuery<Certificate>(
+  const { data: rawCerts } = useLiveQuery<Certificate>(
     ["profile-certs", profile?.uid ?? null],
     profile?.uid
-      ? () => query(collection(clientDb(), COLLECTIONS.CERTIFICATES), where("userId", "==", profile.uid), orderBy("issuedAt", "desc"))
+      ? () => query(collection(clientDb(), COLLECTIONS.CERTIFICATES), where("userId", "==", profile.uid))
       : null
   );
+  const certs = useMemo(() => sortByTime(rawCerts, (c) => c.issuedAt, "desc"), [rawCerts]);
 
   if (notConfigured) {
     return (

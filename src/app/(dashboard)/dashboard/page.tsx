@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { collection, limit, orderBy, query, where } from "firebase/firestore";
+import { collection, query, where } from "firebase/firestore";
 import {
   Award,
   Calendar,
@@ -20,7 +20,7 @@ import { clientAuth, clientDb, firebaseReady } from "@/lib/firebase/client";
 import { COLLECTIONS } from "@/lib/firebase/collections";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { useLiveQuery } from "@/lib/data/live";
-import { useListedHackathons, useNotifications } from "@/lib/data/hooks";
+import { sortByTime, useListedHackathons, useNotifications } from "@/lib/data/hooks";
 import { formatInZone, toDate } from "@/lib/domain/dates";
 import { HackathonCard } from "@/components/hackathons/HackathonCard";
 import {
@@ -44,30 +44,35 @@ export default function ParticipantOverviewPage() {
   const ready = Boolean(uid && firebaseReady());
   const [sendingVerify, setSendingVerify] = useState(false);
 
-  const { data: registrations, isLoading: regsLoading } = useLiveQuery<Registration>(
+  const { data: rawRegistrations, isLoading: regsLoading } = useLiveQuery<Registration>(
     ["dash-regs", uid ?? null],
-    ready ? () => query(collection(clientDb(), COLLECTIONS.REGISTRATIONS), where("userId", "==", uid), orderBy("createdAt", "desc"), limit(10)) : null
+    ready ? () => query(collection(clientDb(), COLLECTIONS.REGISTRATIONS), where("userId", "==", uid)) : null
   );
+  const registrations = sortByTime(rawRegistrations, (r) => r.createdAt, "desc");
 
-  const { data: teams } = useLiveQuery<TeamWithEvent>(
+  const { data: rawTeams } = useLiveQuery<TeamWithEvent>(
     ["dash-teams", uid ?? null],
-    ready ? () => query(collection(clientDb(), COLLECTIONS.TEAMS), where("memberIds", "array-contains", uid), orderBy("createdAt", "desc"), limit(10)) : null
+    ready ? () => query(collection(clientDb(), COLLECTIONS.TEAMS), where("memberIds", "array-contains", uid)) : null
   );
+  const teams = sortByTime(rawTeams, (t) => t.createdAt, "desc");
 
-  const { data: projects } = useLiveQuery<Project>(
+  const { data: rawProjects } = useLiveQuery<Project>(
     ["dash-projects", uid ?? null],
-    ready ? () => query(collection(clientDb(), COLLECTIONS.PROJECTS), where("memberIds", "array-contains", uid), orderBy("updatedAt", "desc"), limit(10)) : null
+    ready ? () => query(collection(clientDb(), COLLECTIONS.PROJECTS), where("memberIds", "array-contains", uid)) : null
   );
+  const projects = sortByTime(rawProjects, (p) => p.updatedAt, "desc");
 
-  const { data: submissions } = useLiveQuery<Submission>(
+  const { data: rawSubmissions } = useLiveQuery<Submission>(
     ["dash-subs", uid ?? null],
-    ready ? () => query(collection(clientDb(), COLLECTIONS.SUBMISSIONS), where("memberIds", "array-contains", uid), orderBy("updatedAt", "desc"), limit(10)) : null
+    ready ? () => query(collection(clientDb(), COLLECTIONS.SUBMISSIONS), where("memberIds", "array-contains", uid)) : null
   );
+  const submissions = sortByTime(rawSubmissions, (s) => s.updatedAt, "desc");
 
-  const { data: certificates } = useLiveQuery<Certificate>(
+  const { data: rawCertificates } = useLiveQuery<Certificate>(
     ["dash-certs", uid ?? null],
-    ready ? () => query(collection(clientDb(), COLLECTIONS.CERTIFICATES), where("userId", "==", uid), orderBy("issuedAt", "desc"), limit(10)) : null
+    ready ? () => query(collection(clientDb(), COLLECTIONS.CERTIFICATES), where("userId", "==", uid)) : null
   );
+  const certificates = sortByTime(rawCertificates, (c) => c.issuedAt, "desc");
 
   const { data: notifications } = useNotifications(uid, 6);
   const { data: listedHackathons, isLoading: listedLoading } = useListedHackathons({ limit: 3 });

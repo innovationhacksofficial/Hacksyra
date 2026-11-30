@@ -1,23 +1,26 @@
 "use client";
 
-import { collection, orderBy, query, where } from "firebase/firestore";
+import { useMemo } from "react";
+import { collection, query, where } from "firebase/firestore";
 import { Ticket, ExternalLink } from "lucide-react";
 import { clientDb } from "@/lib/firebase/client";
 import { COLLECTIONS } from "@/lib/firebase/collections";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { useLiveQuery } from "@/lib/data/live";
+import { sortByTime } from "@/lib/data/hooks";
 import { Button, EmptyState, ErrorState, ListSkeleton, PageHeader, StatusBadge } from "@/components/ui";
 import { QrDisplay } from "@/components/payments/QrDisplay";
 import type { TicketDoc } from "@/types/commerce";
 
 export default function DashboardTicketsPage() {
   const { firebaseUser } = useAuth();
-  const { data: tickets, isLoading, error } = useLiveQuery<TicketDoc>(
+  const { data: rawTickets, isLoading, error } = useLiveQuery<TicketDoc>(
     ["tickets", "user", firebaseUser?.uid ?? null],
     firebaseUser?.uid
-      ? () => query(collection(clientDb(), COLLECTIONS.TICKETS), where("userId", "==", firebaseUser.uid), orderBy("createdAt", "desc"))
+      ? () => query(collection(clientDb(), COLLECTIONS.TICKETS), where("userId", "==", firebaseUser.uid))
       : null
   );
+  const tickets = useMemo(() => sortByTime(rawTickets, (t) => t.createdAt, "desc"), [rawTickets]);
 
   return (
     <div className="space-y-6">

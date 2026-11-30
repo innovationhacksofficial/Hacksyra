@@ -1,14 +1,14 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { collection, orderBy, query, where } from "firebase/firestore";
+import { collection, query, where } from "firebase/firestore";
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { BarChart3, CheckCircle2, FileCode2, IndianRupee, Users } from "lucide-react";
 import { clientDb, firebaseReady } from "@/lib/firebase/client";
 import { COLLECTIONS } from "@/lib/firebase/collections";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { useLiveQuery } from "@/lib/data/live";
-import { useMyHackathons } from "@/lib/data/hooks";
+import { sortByTime, useMyHackathons } from "@/lib/data/hooks";
 import { formatInZone, toDate } from "@/lib/domain/dates";
 import { formatMoney } from "@/lib/domain/money";
 import { AnimatedNumber, CardSkeleton, EmptyState, NotConfigured, PageHeader, StatCard } from "@/components/ui";
@@ -23,14 +23,15 @@ export default function OrganizerAnalyticsPage() {
   const { data: events } = useMyHackathons(uid);
   const [hackathonId, setHackathonId] = useState("all");
 
-  const { data: regs, isLoading } = useLiveQuery<Registration>(
+  const { data: rawRegs, isLoading } = useLiveQuery<Registration>(
     ["analytics-regs", uid ?? null],
-    ready ? () => query(collection(clientDb(), COLLECTIONS.REGISTRATIONS), where("organizerId", "==", uid), orderBy("createdAt", "desc")) : null
+    ready ? () => query(collection(clientDb(), COLLECTIONS.REGISTRATIONS), where("organizerId", "==", uid)) : null
   );
+  const regs = useMemo(() => sortByTime(rawRegs, (r) => r.createdAt, "asc"), [rawRegs]);
 
   const { data: orders } = useLiveQuery<OrderDoc>(
     ["analytics-orders", uid ?? null],
-    ready ? () => query(collection(clientDb(), COLLECTIONS.ORDERS), where("organizerId", "==", uid), orderBy("createdAt", "desc")) : null
+    ready ? () => query(collection(clientDb(), COLLECTIONS.ORDERS), where("organizerId", "==", uid)) : null
   );
 
   const { data: subs } = useLiveQuery<Submission>(

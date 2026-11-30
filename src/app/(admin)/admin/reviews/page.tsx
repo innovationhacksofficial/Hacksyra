@@ -1,10 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { collection, orderBy, query, where } from "firebase/firestore";
+import { collection, query, where } from "firebase/firestore";
 import { ClipboardCheck, ArrowRight, CheckCircle2, AlertCircle } from "lucide-react";
 import { clientDb } from "@/lib/firebase/client";
 import { COLLECTIONS } from "@/lib/firebase/collections";
+import { sortByTime } from "@/lib/data/hooks";
 import { useLiveQuery } from "@/lib/data/live";
 import { formatInZone, toDate } from "@/lib/domain/dates";
 import { formatMoney } from "@/lib/domain/money";
@@ -12,13 +13,13 @@ import { EmptyState, ErrorState, ListSkeleton, PageHeader, StatusBadge } from "@
 import type { Hackathon } from "@/types";
 
 export default function AdminReviewsQueuePage() {
-  const { data: queue, isLoading, error } = useLiveQuery<Hackathon>(["admin", "reviews-queue"], () =>
+  const { data: rawQueue, isLoading, error } = useLiveQuery<Hackathon>(["admin", "reviews-queue"], () =>
     query(
       collection(clientDb(), COLLECTIONS.HACKATHONS),
-      where("status", "in", ["pending_review", "more_info_required"]),
-      orderBy("updatedAt", "desc")
+      where("status", "in", ["pending_review", "more_info_required"])
     )
   );
+  const queue = sortByTime(rawQueue, (h) => h.updatedAt, "desc");
 
   return (
     <div className="space-y-6">

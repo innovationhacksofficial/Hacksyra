@@ -1,13 +1,13 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { collection, orderBy, query, where } from "firebase/firestore";
+import { collection, query, where } from "firebase/firestore";
 import { Search, Users } from "lucide-react";
 import { clientDb, firebaseReady } from "@/lib/firebase/client";
 import { COLLECTIONS } from "@/lib/firebase/collections";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { useLiveQuery } from "@/lib/data/live";
-import { useMyHackathons } from "@/lib/data/hooks";
+import { sortByTime, useMyHackathons } from "@/lib/data/hooks";
 import { CardSkeleton, EmptyState, Input, NotConfigured, PageHeader, StatusBadge } from "@/components/ui";
 import type { Team } from "@/types";
 
@@ -21,12 +21,13 @@ export default function OrganizerTeamsPage() {
     if (!hackathonId && events && events.length > 0) setHackathonId(events[0].id);
   }, [events, hackathonId]);
 
-  const { data: teams, isLoading } = useLiveQuery<Team>(
+  const { data: rawTeams, isLoading } = useLiveQuery<Team>(
     ["org-teams", hackathonId || null],
     hackathonId && firebaseReady()
-      ? () => query(collection(clientDb(), COLLECTIONS.TEAMS), where("hackathonId", "==", hackathonId), orderBy("createdAt", "desc"))
+      ? () => query(collection(clientDb(), COLLECTIONS.TEAMS), where("hackathonId", "==", hackathonId))
       : null
   );
+  const teams = sortByTime(rawTeams, (t) => t.createdAt, "desc");
 
   if (notConfigured) return <NotConfigured service="Firestore" />;
 

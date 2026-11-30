@@ -1,18 +1,18 @@
 "use client";
 
-import {
-  collection,
-  doc,
-  limit as qLimit,
-  orderBy,
-  query,
-  where,
-  type QueryConstraint,
-} from "firebase/firestore";
+import { useMemo } from "react";
+import { collection, doc, query, where } from "firebase/firestore";
 import { clientDb } from "@/lib/firebase/client";
 import { COLLECTIONS, DOCS } from "@/lib/firebase/collections";
-import { useLiveDoc, useLiveQuery } from "@/lib/data/live";
+import { toMillis, type DateLike } from "@/lib/domain/dates";
+import { useLiveDoc, useLiveQuery, type LiveResult, type WithId } from "@/lib/data/live";
 import type { Hackathon, Notification, PlatformSettings, PlatformStats } from "@/types";
+
+export function sortByTime<T>(rows: T[] | undefined, pick: (row: T) => DateLike, dir: "asc" | "desc" = "desc"): T[] | undefined {
+  if (!rows) return undefined;
+  const mul = dir === "asc" ? 1 : -1;
+  return [...rows].sort((a, b) => ((toMillis(pick(a)) ?? 0) - (toMillis(pick(b)) ?? 0)) * mul);
+}
 
 // ─────────────────────────────────────────────────────────────
 // Hackathons
@@ -20,32 +20,89 @@ import type { Hackathon, Notification, PlatformSettings, PlatformStats } from "@
 
 export type ListedSort = "startDate" | "registrationCloseDate" | "createdAt" | "registrationCount" | "totalPrizeInPaise";
 
-/** Public, approved hackathons only (isListed is server-maintained, enforced by rules). */
-export function useListedHackathons(opts: { sort?: ListedSort; direction?: "asc" | "desc"; limit?: number; featured?: boolean } = {}) {
-  const { sort = "startDate", direction = sort === "startDate" || sort === "registrationCloseDate" ? "asc" : "desc", limit = 60, featured } = opts;
-  return useLiveQuery<Hackathon>(["hackathons", "listed", sort, direction, limit, featured ?? null], () => {
-    const c: QueryConstraint[] = [where("isListed", "==", true)];
-    if (featured) c.push(where("isFeatured", "==", true));
-    c.push(orderBy(sort, direction), qLimit(limit));
-    return query(collection(clientDb(), COLLECTIONS.HACKATHONS), ...c);
-  });
+/**
+ * Public, approved hackathons only (`isListed == true`, enforced by firestore.rules).
+ * Uses a single-field query + client sort/limit so fresh Firebase projects work
+ * immediately without needing manual composite indexes per sort field.
+ */
+export function useListedHackathons(
+  opts: { sort?: ListedSort; direction?: "asc" | "desc"; limit?: number; featured?: boolean } = {}
+): LiveResult<WithId<Hackathon>[]> {
+  const {
+    sort = "startDate",
+    direction = sort === "startDate" || sort === "registrationCloseDate" ? "asc" : "desc",
+    limit = 60,
+    featured,
+  } = opts;
+
+  const res = useLiveQuery<Hackathon>(["hackathons", "listed-all"], () =>
+    query(collection(clientDb(), COLLECTIONS.HACKATHONS), where("isListed", "==", true))
+  );
+
+  const data = useMemo(() => {
+    if (!res.data) return undefined;
+    const filtered = featured ? res.data.filter((h) => h.isFeatured) : res.data;
+    const mul = direction === "asc" ? 1 : -1;
+    const sorted = [...filtered].sort((a, b) => {
+      if (sort === "registrationCount" || sort === "totalPrizeInPaise") {
+        return (((a[sort] ?? 0) as number) - ((b[sort] ?? 0) as number)) * mul;
+      }
+      const ta = toMillis(a[sort] as DateLike) ?? (direction === "asc" ? Number.MAX_SAFE_INTEGER : 0);
+      const tb = toMillis(b[sort] as DateLike) ?? (direction === "asc" ? Number.MAX_SAFE_INTEGER : 0);
+      return (ta - tb) * mul;
+    });
+    return sorted.slice(0, limit);
+  }, [res.data, featured, sort, direction, limit]);
+
+  return { ...res, data };
 }
 
-export function useHackathonBySlug(slug: string | null | undefined) {
-  return useLiveQuery<Hackathon>(["hackathons", "slug", slug ?? null], slug
-    ? () => query(collection(clientDb(), COLLECTIONS.HACKATHONS), where("slug", "==", slug), where("isListed", "==", true), qLimit(1))
-    : null);
+/** Looks up via `slugs/{slug}` -> direct `doc` read (0 composite indexes) with fallback on listed hackathons. */
+export function useHackathonBySlug(slug: string | null | undefined): LiveResult<WithId<Hackathon>[]> {
+  const slugRefRes = useLiveDoc<{ hackathonId?: string }>(
+    ["slug", slug ?? null],
+    slug ? () => doc(clientDb(), COLLECTIONS.SLUGS, slug) : null
+  );
+  const directId = slugRefRes.data?.hackathonId;
+  const directHack = useHackathon(directId);
+
+  const shouldFallback = Boolean(slug && !slugRefRes.isLoading && !directId);
+  const fallbackRes = useLiveQuery<Hackathon>(
+    ["hackathons", "listed-slug-fallback", slug ?? null],
+    shouldFallback ? () => query(collection(clientDb(), COLLECTIONS.HACKATHONS), where("isListed", "==", true)) : null
+  );
+
+  const data = useMemo(() => {
+    if (directId) {
+      if (directHack.isLoading) return undefined;
+      return directHack.data ? [directHack.data] : [];
+    }
+    if (!shouldFallback) return undefined;
+    if (fallbackRes.isLoading) return undefined;
+    const match = (fallbackRes.data ?? []).find((h) => h.slug === slug);
+    return match ? [match] : [];
+  }, [directId, directHack.isLoading, directHack.data, shouldFallback, fallbackRes.isLoading, fallbackRes.data, slug]);
+
+  return {
+    data,
+    isLoading: Boolean(slug) && data === undefined && !slugRefRes.error && !directHack.error && !fallbackRes.error,
+    error: slugRefRes.error ?? directHack.error ?? fallbackRes.error ?? null,
+    notConfigured: slugRefRes.notConfigured || directHack.notConfigured || fallbackRes.notConfigured,
+  };
 }
 
 export function useHackathon(id: string | null | undefined) {
   return useLiveDoc<Hackathon>(["hackathon", id ?? null], id ? () => doc(clientDb(), COLLECTIONS.HACKATHONS, id) : null);
 }
 
-/** Organizer's own hackathons (all statuses). */
-export function useMyHackathons(uid: string | null | undefined) {
-  return useLiveQuery<Hackathon>(["hackathons", "owner", uid ?? null], uid
-    ? () => query(collection(clientDb(), COLLECTIONS.HACKATHONS), where("organizerId", "==", uid), orderBy("updatedAt", "desc"))
-    : null);
+/** Organizer's own hackathons (all statuses). Single-field query + client sort. */
+export function useMyHackathons(uid: string | null | undefined): LiveResult<WithId<Hackathon>[]> {
+  const res = useLiveQuery<Hackathon>(
+    ["hackathons", "owner", uid ?? null],
+    uid ? () => query(collection(clientDb(), COLLECTIONS.HACKATHONS), where("organizerId", "==", uid)) : null
+  );
+  const data = useMemo(() => sortByTime(res.data, (h) => h.updatedAt, "desc"), [res.data]);
+  return { ...res, data };
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -66,9 +123,11 @@ export function usePlatformStats() {
 // Notifications
 // ─────────────────────────────────────────────────────────────
 
-export function useNotifications(uid: string | null | undefined, max = 50) {
-  return useLiveQuery<Notification>(["notifications", uid ?? null, max], uid
-    ? () => query(collection(clientDb(), COLLECTIONS.NOTIFICATIONS), where("userId", "==", uid), orderBy("createdAt", "desc"), qLimit(max))
-    : null);
+export function useNotifications(uid: string | null | undefined, max = 50): LiveResult<WithId<Notification>[]> {
+  const res = useLiveQuery<Notification>(
+    ["notifications", uid ?? null],
+    uid ? () => query(collection(clientDb(), COLLECTIONS.NOTIFICATIONS), where("userId", "==", uid)) : null
+  );
+  const data = useMemo(() => sortByTime(res.data, (n) => n.createdAt, "desc")?.slice(0, max), [res.data, max]);
+  return { ...res, data };
 }
-
