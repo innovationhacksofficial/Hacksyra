@@ -41,9 +41,10 @@ export const POST = route<z.infer<typeof Body>, { id: string }>(
       }
     } else {
       const statuses = body.audience === "checked_in" ? ["checked_in"] : ["confirmed", "checked_in"];
-      const regs = await db.collection(COLLECTIONS.REGISTRATIONS).where("hackathonId", "==", params.id).where("status", "in", statuses).get();
+      const regs = await db.collection(COLLECTIONS.REGISTRATIONS).where("hackathonId", "==", params.id).get();
       for (const d of regs.docs) {
         const r = d.data();
+        if (!statuses.includes(String(r.status ?? ""))) continue;
         targets.set(r.userId, { name: r.userName || "Participant", type: body.type });
       }
     }

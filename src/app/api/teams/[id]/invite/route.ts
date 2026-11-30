@@ -5,6 +5,7 @@ import { COLLECTIONS } from "@/lib/firebase/collections";
 import { route, Errors } from "@/lib/server/api";
 import { sendEmail } from "@/lib/email/send";
 import { renderEmail, escapeHtml } from "@/lib/email/layout";
+import { notify } from "@/lib/server/notify";
 import type { Team } from "@/types";
 
 const Body = z.object({ email: z.string().trim().email() });
@@ -22,17 +23,39 @@ export const POST = route<z.infer<typeof Body>, { id: string }>(
     const code = (meta.data()?.inviteCode as string) || "";
 
     const invId = `inv_${nanoid(10)}`;
+    const inviteeEmail = body.email.toLowerCase();
     await db.collection(COLLECTIONS.TEAM_INVITATIONS).doc(invId).set({
       id: invId,
       teamId: team.id,
       teamName: team.name,
       hackathonId: team.hackathonId,
       inviterId: user!.uid,
-      inviteeEmail: body.email.toLowerCase(),
+      inviteeEmail,
       inviteCode: code,
       status: "pending",
       createdAt: FieldValue.serverTimestamp(),
     });
+
+    // Ensure O(1) code lookup exists even for older teams
+    if (code) {
+      await db.collection(COLLECTIONS.TEAM_INVITE_CODES).doc(code).set(
+        { teamId: team.id, hackathonId: team.hackathonId, updatedAt: FieldValue.serverTimestamp() },
+        { merge: true }
+      );
+    }
+
+    // If invitee already has a HACKSYRA account, push a real-time in-app notification immediately!
+    const existingUsers = await db.collection(COLLECTIONS.USERS).where("email", "==", inviteeEmail).limit(1).get();
+    if (!existingUsers.empty) {
+      await notify({
+        userId: existingUsers.docs[0].id,
+        type: "team_invitation",
+        title: `Team Invite: Join "${team.name}"`,
+        message: `${user!.name || user!.email || "A teammate"} invited you to join team "${team.name}". Invite code: ${code}`,
+        linkUrl: `/dashboard/teams?code=${encodeURIComponent(code)}`,
+        hackathonId: team.hackathonId,
+      });
+    }
 
     await sendEmail({
       to: body.email,

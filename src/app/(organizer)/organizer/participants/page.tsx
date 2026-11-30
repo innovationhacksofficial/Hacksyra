@@ -4,7 +4,7 @@ import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { collection, query, where } from "firebase/firestore";
 import jsQR from "jsqr";
-import { Check, Download, QrCode, Search, Users, X } from "lucide-react";
+import { Check, Download, Eye, ExternalLink, QrCode, Search, Users, X } from "lucide-react";
 import { clientDb, firebaseReady } from "@/lib/firebase/client";
 import { COLLECTIONS } from "@/lib/firebase/collections";
 import { useAuth } from "@/components/providers/AuthProvider";
@@ -38,6 +38,7 @@ function ParticipantsInner() {
   const [statusFilter, setStatusFilter] = useState("all");
   const [search, setSearch] = useState("");
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [selectedReg, setSelectedReg] = useState<Registration | null>(null);
 
   // Check-in Modal + QR Camera Scanner state
   const [scanOpen, setScanOpen] = useState(false);
@@ -60,7 +61,14 @@ function ParticipantsInner() {
     return (regs ?? []).filter((r) => {
       if (hackathonId !== "all" && r.hackathonId !== hackathonId) return false;
       if (statusFilter !== "all" && r.status !== statusFilter) return false;
-      if (q && !`${r.userName ?? ""} ${r.userEmail ?? ""} ${r.hackathonName ?? ""}`.toLowerCase().includes(q)) return false;
+      if (
+        q &&
+        !`${r.userName ?? ""} ${r.userEmail ?? ""} ${r.userPhone ?? ""} ${r.college ?? ""} ${r.teamName ?? ""} ${r.hackathonName ?? ""}`
+          .toLowerCase()
+          .includes(q)
+      ) {
+        return false;
+      }
       return true;
     });
   }, [regs, hackathonId, statusFilter, search]);
@@ -78,16 +86,37 @@ function ParticipantsInner() {
   }
 
   function exportCsv() {
-    const headers = ["Name", "Email", "Hackathon", "Status", "Type", "Registered At"];
+    const headers = [
+      "Name",
+      "Email",
+      "Phone",
+      "College / Organization",
+      "Skills",
+      "Portfolio",
+      "Hackathon",
+      "Track",
+      "Team",
+      "Status",
+      "Type",
+      "Registered At",
+      "Custom Answers",
+    ];
     const escape = (v: string) => `"${String(v ?? "").replace(/"/g, '""')}"`;
     const rows = filtered.map((r) =>
       [
         r.userName ?? "",
         r.userEmail ?? "",
+        r.userPhone ?? "",
+        r.college ?? "",
+        (r.skills ?? []).join("; "),
+        r.portfolioUrl ?? "",
         r.hackathonName ?? "",
+        r.trackName ?? r.trackId ?? "",
+        r.teamName ?? (r.teamId ? "In Team" : "Solo"),
         r.status,
         r.registrationType,
         formatInZone(toDate(r.createdAt)),
+        r.answers ? Object.entries(r.answers).map(([k, v]) => `${k}: ${v}`).join(" | ") : "",
       ]
         .map(escape)
         .join(",")
@@ -231,6 +260,7 @@ function ParticipantsInner() {
         <DataList
           items={filtered}
           keyExtractor={(r) => r.id}
+          onRowClick={(r) => setSelectedReg(r)}
           columns={[
             {
               key: "user",
@@ -239,13 +269,27 @@ function ParticipantsInner() {
                 <div>
                   <p className="font-semibold text-slate-900">{r.userName || "Builder"}</p>
                   <p className="text-xs text-slate-500">{r.userEmail}</p>
+                  {(r.college || r.userPhone) && (
+                    <p className="text-[11px] text-slate-400">
+                      {[r.college, r.userPhone].filter(Boolean).join(" · ")}
+                    </p>
+                  )}
                 </div>
               ),
             },
             {
               key: "event",
-              header: "Hackathon",
-              cell: (r) => <span className="text-xs sm:text-sm font-medium text-slate-700">{r.hackathonName}</span>,
+              header: "Hackathon & Track",
+              cell: (r) => (
+                <div>
+                  <span className="text-xs sm:text-sm font-medium text-slate-700 block">{r.hackathonName}</span>
+                  {(r.trackName || r.teamName) && (
+                    <span className="text-[11px] text-slate-500">
+                      {[r.trackName, r.teamName ? `Team: ${r.teamName}` : null].filter(Boolean).join(" · ")}
+                    </span>
+                  )}
+                </div>
+              ),
             },
             {
               key: "status",
@@ -260,23 +304,140 @@ function ParticipantsInner() {
             {
               key: "actions",
               header: "Actions",
-              cell: (r) =>
-                r.status === "pending_approval" ? (
-                  <div className="flex items-center gap-1.5">
-                    <Button size="sm" loading={busyId === r.id} onClick={() => void decide(r.id, "approve")} leftIcon={<Check size={13} />}>
-                      Approve
-                    </Button>
-                    <Button size="sm" variant="danger" loading={busyId === r.id} onClick={() => void decide(r.id, "reject")} leftIcon={<X size={13} />}>
-                      Reject
-                    </Button>
-                  </div>
-                ) : (
-                  <span className="text-xs text-slate-400">{r.teamId ? "In Team" : "Solo"}</span>
-                ),
+              cell: (r) => (
+                <div className="flex items-center gap-1.5 flex-wrap" onClick={(e) => e.stopPropagation()}>
+                  <Button size="sm" variant="secondary" onClick={() => setSelectedReg(r)} leftIcon={<Eye size={13} />}>
+                    Details
+                  </Button>
+                  {r.status === "pending_approval" && (
+                    <>
+                      <Button size="sm" loading={busyId === r.id} onClick={() => void decide(r.id, "approve")} leftIcon={<Check size={13} />}>
+                        Approve
+                      </Button>
+                      <Button size="sm" variant="danger" loading={busyId === r.id} onClick={() => void decide(r.id, "reject")} leftIcon={<X size={13} />}>
+                        Reject
+                      </Button>
+                    </>
+                  )}
+                </div>
+              ),
             },
           ]}
         />
       )}
+
+      {/* Full Participant Registration Details Modal */}
+      <Modal open={!!selectedReg} onClose={() => setSelectedReg(null)} title={selectedReg?.userName || "Participant Details"} maxWidth="max-w-xl">
+        {selectedReg && (
+          <div className="space-y-4 text-xs sm:text-sm">
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
+              <div>
+                <p className="font-semibold text-slate-900">{selectedReg.hackathonName}</p>
+                <p className="text-xs text-slate-500">Registered {formatInZone(toDate(selectedReg.createdAt))}</p>
+              </div>
+              <StatusBadge status={selectedReg.status} />
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-4 rounded-2xl bg-slate-50 border border-slate-200 text-xs">
+              <div>
+                <span className="text-slate-400 uppercase font-bold block">Email</span>
+                <span className="font-semibold text-slate-900 break-all">{selectedReg.userEmail || "—"}</span>
+              </div>
+              <div>
+                <span className="text-slate-400 uppercase font-bold block">Phone / WhatsApp</span>
+                <span className="font-semibold text-slate-900">{selectedReg.userPhone || "Not provided"}</span>
+              </div>
+              <div>
+                <span className="text-slate-400 uppercase font-bold block">College / Organization</span>
+                <span className="font-semibold text-slate-900">{selectedReg.college || "Not provided"}</span>
+              </div>
+              <div>
+                <span className="text-slate-400 uppercase font-bold block">Team / Mode</span>
+                <span className="font-semibold text-slate-900">
+                  {selectedReg.teamName
+                    ? `${selectedReg.teamName} (${selectedReg.registrationType.replace(/_/g, " ")})`
+                    : selectedReg.teamId
+                      ? `In Team (${selectedReg.registrationType.replace(/_/g, " ")})`
+                      : selectedReg.participationMode === "team"
+                        ? "Looking for Team"
+                        : "Solo Participant"}
+                </span>
+              </div>
+              <div>
+                <span className="text-slate-400 uppercase font-bold block">Preferred Track</span>
+                <span className="font-semibold text-slate-900">{selectedReg.trackName || selectedReg.trackId || "Not selected"}</span>
+              </div>
+              <div>
+                <span className="text-slate-400 uppercase font-bold block">Ticket ID</span>
+                <span className="font-mono font-semibold text-[#1565D8]">{selectedReg.ticketId || "—"}</span>
+              </div>
+              {selectedReg.portfolioUrl && (
+                <div className="sm:col-span-2">
+                  <span className="text-slate-400 uppercase font-bold block">GitHub / Portfolio</span>
+                  <a
+                    href={selectedReg.portfolioUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 text-[#1565D8] font-semibold hover:underline break-all"
+                  >
+                    {selectedReg.portfolioUrl} <ExternalLink size={12} />
+                  </a>
+                </div>
+              )}
+              {(selectedReg.skills?.length ?? 0) > 0 && (
+                <div className="sm:col-span-2">
+                  <span className="text-slate-400 uppercase font-bold block mb-1">Skills</span>
+                  <div className="flex flex-wrap gap-1">
+                    {selectedReg.skills!.map((sk) => (
+                      <span key={sk} className="px-2 py-0.5 rounded-md bg-white border border-slate-200 text-slate-700 text-[11px] font-medium">
+                        {sk}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {selectedReg.answers && Object.keys(selectedReg.answers).length > 0 && (
+              <div className="p-4 rounded-2xl bg-[#EEF4FF]/50 border border-[#DCE9FF] space-y-2 text-xs">
+                <p className="font-display font-bold text-sm text-slate-900">Registration Form Answers</p>
+                {Object.entries(selectedReg.answers).map(([qid, val]) => {
+                  const eventObj = (events ?? []).find((e) => e.id === selectedReg.hackathonId);
+                  const qLabel = eventObj?.registrationQuestions?.find((q) => q.id === qid)?.label || qid;
+                  return (
+                    <div key={qid} className="pt-1.5 border-t border-[#DCE9FF]/70 first:border-0 first:pt-0">
+                      <span className="text-slate-500 font-semibold block">{qLabel}</span>
+                      <span className="text-slate-900 break-words">{val || "—"}</span>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            {selectedReg.status === "pending_approval" && (
+              <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+                <Button
+                  size="sm"
+                  variant="danger"
+                  loading={busyId === selectedReg.id}
+                  onClick={() => void decide(selectedReg.id, "reject").then(() => setSelectedReg(null))}
+                  leftIcon={<X size={13} />}
+                >
+                  Reject
+                </Button>
+                <Button
+                  size="sm"
+                  loading={busyId === selectedReg.id}
+                  onClick={() => void decide(selectedReg.id, "approve").then(() => setSelectedReg(null))}
+                  leftIcon={<Check size={13} />}
+                >
+                  Approve Participant
+                </Button>
+              </div>
+            )}
+          </div>
+        )}
+      </Modal>
 
       {/* QR Scanner & Check-In Modal */}
       <Modal open={scanOpen} onClose={() => setScanOpen(false)} title="Attendee QR Check-In" maxWidth="max-w-md">

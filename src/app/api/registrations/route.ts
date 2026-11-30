@@ -8,6 +8,12 @@ const Body = z.object({
   couponCode: z.string().optional(),
   inviteCode: z.string().optional(),
   trackId: z.string().optional(),
+  fullName: z.string().trim().min(2).max(120).optional(),
+  phone: z.string().trim().max(30).optional(),
+  college: z.string().trim().max(160).optional(),
+  skills: z.array(z.string().trim().max(40)).max(15).optional(),
+  portfolioUrl: z.string().trim().max(300).optional(),
+  participationMode: z.enum(["solo", "team"]).optional(),
   answers: z.record(z.string()).optional(),
   age: z.number().int().optional(),
 });
@@ -18,9 +24,8 @@ export const POST = route(
     return createOrRetryRegistration({
       uid: user!.uid,
       email: user!.email,
-      name: user!.name,
+      name: body.fullName || user!.name,
       ...body,
     });
   }
 );
-

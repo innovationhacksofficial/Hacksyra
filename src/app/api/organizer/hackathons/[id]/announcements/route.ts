@@ -39,28 +39,32 @@ export const POST = route<z.infer<typeof Body>, { id: string }>(
       updatedAt: now,
     });
 
-    const regs = await db
+    const regsSnap = await db
       .collection(COLLECTIONS.REGISTRATIONS)
       .where("hackathonId", "==", params.id)
-      .where("status", "in", ["confirmed", "checked_in", "waitlisted"])
       .limit(500)
       .get();
+    const eligibleRegs = regsSnap.docs.filter((d) =>
+      ["confirmed", "checked_in", "waitlisted"].includes(String(d.data().status ?? ""))
+    );
 
-    for (const r of regs.docs) {
-      const uid = (r.data() as { userId: string }).userId;
-      await notify({
-        userId: uid,
-        type: "announcement",
-        title: `[${h.name}] ${body.title}`,
-        message: body.body.slice(0, 220),
-        linkUrl: `/hackathons/${h.slug}?tab=updates`,
-        hackathonId: params.id,
-        email: body.sendEmail ? { subject: `${h.name}: ${body.title}` } : undefined,
-      });
-    }
+    await Promise.all(
+      eligibleRegs.map((r) => {
+        const uid = (r.data() as { userId: string }).userId;
+        return notify({
+          userId: uid,
+          type: "announcement",
+          title: `[${h.name}] ${body.title}`,
+          message: body.body.slice(0, 220),
+          linkUrl: `/hackathons/${h.slug}?tab=updates`,
+          hackathonId: params.id,
+          email: body.sendEmail ? { subject: `${h.name}: ${body.title}` } : undefined,
+        });
+      })
+    );
 
-    await audit({ actorId: user!.uid, action: "hackathon.announcement_posted", resource: "hackathons", resourceId: params.id, metadata: { aid, recipients: regs.size }, req });
-    return { ok: true, id: aid, notified: regs.size, recipients: regs.size };
+    await audit({ actorId: user!.uid, action: "hackathon.announcement_posted", resource: "hackathons", resourceId: params.id, metadata: { aid, recipients: eligibleRegs.length }, req });
+    return { ok: true, id: aid, notified: eligibleRegs.length, recipients: eligibleRegs.length };
   }
 );
 

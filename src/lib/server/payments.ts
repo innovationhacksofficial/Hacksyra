@@ -8,7 +8,9 @@ import { Errors } from "@/lib/server/api";
 import { audit } from "@/lib/server/audit";
 import { notify, notifyAdmins } from "@/lib/server/notify";
 import { escapeHtml } from "@/lib/email/layout";
+import { buildRegistrationCongratsEmail } from "@/lib/email/templates";
 import { formatMoney } from "@/lib/domain/money";
+import type { Organization } from "@/types";
 import type { OrderDoc, PaymentDoc } from "@/types/commerce";
 
 const DEFAULT_LISTING_FEE_PAISE = 300;
@@ -246,6 +248,7 @@ export async function finalizeCapturedPayment(params: {
     });
 
     let ticketId: string | undefined;
+    let ticketNumber: string | undefined;
 
     if (order.kind === "listing_fee") {
       if (hSnap?.exists) {
@@ -275,6 +278,7 @@ export async function finalizeCapturedPayment(params: {
     } else {
       // Registration payment
       ticketId = `tkt_${nanoid(12)}`;
+      ticketNumber = `TKT-${Date.now().toString(36).toUpperCase()}-${nanoid(4).toUpperCase()}`;
       let qrCode: string | null = null;
       try {
         if (serverEnv.ticketQrSecret) qrCode = signTicket(ticketId);
@@ -316,7 +320,7 @@ export async function finalizeCapturedPayment(params: {
 
       tx.set(db.collection(COLLECTIONS.TICKETS).doc(ticketId), {
         id: ticketId,
-        ticketNumber: `TKT-${Date.now().toString(36).toUpperCase()}-${nanoid(4).toUpperCase()}`,
+        ticketNumber,
         orderId,
         registrationId: regId,
         hackathonId: order.hackathonId,
@@ -349,10 +353,14 @@ export async function finalizeCapturedPayment(params: {
       }
 
       tx.update(hRef, { registrationCount: FieldValue.increment(1), updatedAt: now });
-      tx.update(db.collection(COLLECTIONS.USERS).doc(order.userId), {
-        hackathonsJoined: FieldValue.increment(1),
-        updatedAt: now,
-      });
+      tx.set(
+        db.collection(COLLECTIONS.USERS).doc(order.userId),
+        {
+          hackathonsJoined: FieldValue.increment(1),
+          updatedAt: now,
+        },
+        { merge: true }
+      );
       tx.set(
         db.collection(COLLECTIONS.STATS).doc(DOCS.PLATFORM_STATS),
         { totalRegistrations: FieldValue.increment(1), updatedAt: now },
@@ -370,7 +378,7 @@ export async function finalizeCapturedPayment(params: {
       );
     }
 
-    return { alreadyProcessed: false, order, ticketId };
+    return { alreadyProcessed: false, order, ticketId, ticketNumber };
   });
 
   if (!txResult.alreadyProcessed) {
@@ -410,21 +418,72 @@ export async function finalizeCapturedPayment(params: {
         }),
       ]);
     } else {
-      await notify({
-        userId: o.userId,
-        type: "registration_confirmed",
-        title: `You're registered for ${o.hackathonName ?? "the hackathon"}!`,
-        message: `Payment of ${formatMoney(o.total)} confirmed. Your QR ticket is ready in your dashboard.`,
-        linkUrl: `/dashboard/tickets`,
-        hackathonId: o.hackathonId,
-        email: {
-          subject: `Ticket confirmed: ${o.hackathonName}`,
-          layout: {
-            bodyHtml: `<p>Your registration for <strong>${escapeHtml(o.hackathonName ?? "")}</strong> (${escapeHtml(o.tierName ?? "Ticket")}) is confirmed!</p><p>Amount paid: <strong>${escapeHtml(formatMoney(o.total))}</strong> · Order <code>${escapeHtml(o.orderNumber)}</code>.</p>`,
-            cta: { label: "View your QR ticket", url: "/dashboard/tickets" },
-          },
-        },
+      // Snapshot organizer's verified Bank / UPI / Razorpay payout destination onto payouts/{organizerId}
+      const orgSnap = await db.collection(COLLECTIONS.ORGANIZATIONS).where("ownerId", "==", o.organizerId).limit(1).get();
+      if (!orgSnap.empty) {
+        const org = orgSnap.docs[0].data() as Organization;
+        if (org.payoutDetails) {
+          await db
+            .collection(COLLECTIONS.PAYOUTS)
+            .doc(o.organizerId)
+            .set(
+              {
+                organizationId: org.id,
+                organizationName: org.name,
+                payoutDestination: {
+                  accountHolderName: org.payoutDetails.accountHolderName || "",
+                  bankName: org.payoutDetails.bankName || "",
+                  ifscCode: org.payoutDetails.ifscCode || "",
+                  upiId: org.payoutDetails.upiId || "",
+                  razorpayAccountId: org.payoutDetails.razorpayAccountId || "",
+                },
+                updatedAt: FieldValue.serverTimestamp(),
+              },
+              { merge: true }
+            );
+        }
+      }
+
+      const congrats = buildRegistrationCongratsEmail({
+        participantName: o.userName || "Builder",
+        hackathonName: o.hackathonName || "Hackathon",
+        hackathonSlug: o.hackathonSlug || "",
+        ticketNumber: txResult.ticketNumber,
+        tierName: o.tierName || "Ticket",
+        amountPaidPaise: o.total,
+        currency: o.currency,
+        orderNumber: o.orderNumber,
+        status: "confirmed",
       });
+
+      await Promise.all([
+        notify({
+          userId: o.userId,
+          type: "registration_confirmed",
+          title: congrats.title,
+          message: `Congratulations! Payment of ${formatMoney(o.total)} confirmed. Your QR pass is ready — next: form your team and watch live updates.`,
+          linkUrl: o.hackathonSlug ? `/hackathons/${o.hackathonSlug}/register` : `/dashboard/tickets`,
+          hackathonId: o.hackathonId,
+          email: {
+            subject: congrats.subject,
+            layout: {
+              title: congrats.title,
+              bodyHtml: congrats.bodyHtml,
+              cta: congrats.cta,
+            },
+          },
+        }),
+        o.organizerId && o.organizerId !== o.userId
+          ? notify({
+              userId: o.organizerId,
+              type: "payment_success",
+              title: `New paid ticket (${formatMoney(o.total)}) — ${o.hackathonName ?? "Hackathon"}`,
+              message: `${o.userName || o.userEmail || "A builder"} paid ${formatMoney(o.total)} (${o.tierName ?? "Ticket"}). Recorded in your payout ledger.`,
+              linkUrl: `/organizer/payments`,
+              hackathonId: o.hackathonId,
+            })
+          : Promise.resolve(),
+      ]);
     }
   }
 

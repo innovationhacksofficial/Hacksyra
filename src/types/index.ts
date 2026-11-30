@@ -119,6 +119,17 @@ export type VerificationStatus =
   | "rejected"
   | "suspended";
 
+export type OrganizerPayoutDetails = {
+  phone?: string;
+  accountHolderName?: string;
+  bankName?: string;
+  accountNumber?: string;
+  ifscCode?: string;
+  upiId?: string;
+  upiQrUrl?: string;
+  razorpayAccountId?: string;
+};
+
 export type Organization = Timestamped & {
   id: string;
   name: string;
@@ -134,7 +145,9 @@ export type Organization = Timestamped & {
   ownerId: string;
   memberIds: string[];
   verificationStatus: VerificationStatus;
+  verificationNote?: string | null;
   verifiedAt?: Timestamp;
+  payoutDetails?: OrganizerPayoutDetails;
   planId?: string;
   isActive: boolean;
   hackathonsHosted: number;
@@ -613,8 +626,15 @@ export type Registration = Timestamped & {
   userId: string;
   userName?: string;
   userEmail?: string;
+  userPhone?: string;
+  college?: string;
+  skills?: string[];
+  portfolioUrl?: string;
+  participationMode?: "solo" | "team";
   teamId?: string;
+  teamName?: string;
   trackId?: string;
+  trackName?: string;
   tierId?: string;
   status: RegistrationStatus;
   registrationType: "individual" | "team_captain" | "team_member";

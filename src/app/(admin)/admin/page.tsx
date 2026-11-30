@@ -3,7 +3,7 @@
 import { useMemo } from "react";
 import Link from "next/link";
 import { collection, limit, orderBy, query, where } from "firebase/firestore";
-import { ClipboardCheck, Trophy, Users, Wallet, Flag, ArrowRight, ScrollText } from "lucide-react";
+import { ClipboardCheck, Trophy, Users, Wallet, Flag, ArrowRight, ScrollText, Building2 } from "lucide-react";
 import { clientDb } from "@/lib/firebase/client";
 import { COLLECTIONS } from "@/lib/firebase/collections";
 import { sortByTime, usePlatformStats } from "@/lib/data/hooks";
@@ -11,7 +11,7 @@ import { useLiveQuery } from "@/lib/data/live";
 import { formatMoney } from "@/lib/domain/money";
 import { formatInZone, toDate } from "@/lib/domain/dates";
 import { AnimatedNumber, Button, EmptyState, ListSkeleton, PageHeader, StatCard, StatSkeleton, StatusBadge } from "@/components/ui";
-import type { AuditLog, Hackathon } from "@/types";
+import type { AuditLog, Hackathon, Organization } from "@/types";
 import type { ModerationReport } from "@/types/admin";
 
 export default function AdminDashboardPage() {
@@ -27,6 +27,11 @@ export default function AdminDashboardPage() {
     () => sortByTime(rawPendingReviews, (h) => h.updatedAt, "desc")?.slice(0, 20),
     [rawPendingReviews]
   );
+
+  const { data: rawPendingOrgs } = useLiveQuery<Organization>(["admin", "pending-orgs"], () =>
+    query(collection(clientDb(), COLLECTIONS.ORGANIZATIONS), where("verificationStatus", "in", ["pending", "more_info_required"]))
+  );
+  const pendingOrgs = useMemo(() => sortByTime(rawPendingOrgs, (o) => o.updatedAt, "desc"), [rawPendingOrgs]);
 
   const { data: openReports } = useLiveQuery<ModerationReport>(["admin", "open-reports"], () =>
     query(collection(clientDb(), COLLECTIONS.MODERATION_REPORTS), where("status", "==", "open"), limit(20))
@@ -82,6 +87,26 @@ export default function AdminDashboardPage() {
             icon={<Flag size={18} />}
             tone="red"
           />
+        </div>
+      )}
+
+      {pendingOrgs && pendingOrgs.length > 0 && (
+        <div className="rounded-2xl border border-[#B3D1FF] bg-[#EEF4FF] p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-start gap-3">
+            <Building2 size={20} className="text-[#1565D8] shrink-0 mt-0.5" />
+            <div>
+              <p className="font-display font-bold text-sm text-slate-900">
+                {pendingOrgs.length} Organizer Verification Request{pendingOrgs.length > 1 ? "s" : ""} Awaiting Review
+              </p>
+              <p className="text-xs text-slate-600 mt-0.5">
+                {pendingOrgs.slice(0, 3).map((o) => o.name).join(", ")}
+                {pendingOrgs.length > 3 ? ` +${pendingOrgs.length - 3} more` : ""}
+              </p>
+            </div>
+          </div>
+          <Button size="sm" href="/admin/organizations" leftIcon={<Building2 size={14} />}>
+            Review Organizers
+          </Button>
         </div>
       )}
 

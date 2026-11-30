@@ -1,12 +1,12 @@
 "use client";
 
 import { useState } from "react";
-import { collection, query, where } from "firebase/firestore";
-import { CreditCard, Download, RotateCcw, Wallet } from "lucide-react";
+import { collection, doc, limit, query, where } from "firebase/firestore";
+import { CreditCard, Download, Landmark, RotateCcw, Wallet } from "lucide-react";
 import { clientDb } from "@/lib/firebase/client";
 import { COLLECTIONS } from "@/lib/firebase/collections";
 import { useAuth } from "@/components/providers/AuthProvider";
-import { useLiveQuery } from "@/lib/data/live";
+import { useLiveDoc, useLiveQuery } from "@/lib/data/live";
 import { sortByTime } from "@/lib/data/hooks";
 import { api } from "@/lib/api-client";
 import { formatMoney } from "@/lib/domain/money";
@@ -25,7 +25,20 @@ import {
   Tabs,
   useToast,
 } from "@/components/ui";
+import type { Organization } from "@/types";
 import type { OrderDoc } from "@/types/commerce";
+
+type PayoutSummaryDoc = {
+  grossRevenueInPaise?: number;
+  ticketsSold?: number;
+  payoutDestination?: {
+    accountHolderName?: string;
+    bankName?: string;
+    ifscCode?: string;
+    upiId?: string;
+    razorpayAccountId?: string;
+  };
+};
 
 export default function OrganizerPaymentsPage() {
   const { firebaseUser } = useAuth();
@@ -42,6 +55,19 @@ export default function OrganizerPaymentsPage() {
       : null
   );
   const orders = sortByTime(rawOrders, (o) => o.createdAt, "desc");
+
+  const { data: myOrgs } = useLiveQuery<Organization>(
+    ["payments-org", firebaseUser?.uid ?? null],
+    firebaseUser?.uid
+      ? () => query(collection(clientDb(), COLLECTIONS.ORGANIZATIONS), where("ownerId", "==", firebaseUser.uid), limit(1))
+      : null
+  );
+  const org = myOrgs?.[0];
+
+  const { data: payoutSummary } = useLiveDoc<PayoutSummaryDoc>(
+    ["payout-summary", firebaseUser?.uid ?? null],
+    firebaseUser?.uid ? () => doc(clientDb(), COLLECTIONS.PAYOUTS, firebaseUser.uid) : null
+  );
 
   const ticketOrders = (orders ?? []).filter((o) => o.kind === "registration");
   const listingOrders = (orders ?? []).filter((o) => o.kind === "listing_fee");
@@ -136,6 +162,38 @@ export default function OrganizerPaymentsPage() {
           value={ticketOrders.filter((o) => o.status === "pending" || o.status === "refunded").length}
           tone="amber"
         />
+      </div>
+
+      {/* Saved Organizer Payout Account Card */}
+      <div className="card p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="flex items-start gap-3">
+          <div className="w-10 h-10 rounded-xl bg-[#EEF4FF] text-[#1565D8] flex items-center justify-center shrink-0">
+            <Landmark size={18} />
+          </div>
+          <div className="text-xs space-y-1">
+            <p className="font-display font-bold text-sm text-slate-900">Payout Settlement Destination</p>
+            {org?.payoutDetails?.upiId || org?.payoutDetails?.bankName || org?.payoutDetails?.razorpayAccountId ? (
+              <p className="text-slate-600">
+                {org.payoutDetails.accountHolderName ? <strong>{org.payoutDetails.accountHolderName} · </strong> : null}
+                {org.payoutDetails.bankName ? `${org.payoutDetails.bankName} (${org.payoutDetails.ifscCode || "IFSC"})` : null}
+                {org.payoutDetails.upiId ? `${org.payoutDetails.bankName ? " · " : ""}UPI: ${org.payoutDetails.upiId}` : null}
+                {org.payoutDetails.razorpayAccountId ? ` · Razorpay: ${org.payoutDetails.razorpayAccountId}` : null}
+              </p>
+            ) : (
+              <p className="text-amber-700 font-medium">
+                Add your Bank Account, UPI ID/QR, or Razorpay Linked Account in Organizer Settings to receive ticket payouts.
+              </p>
+            )}
+            {payoutSummary?.ticketsSold ? (
+              <p className="text-emerald-700 font-semibold">
+                Ledger tracked: {formatMoney(payoutSummary.grossRevenueInPaise ?? 0)} across {payoutSummary.ticketsSold} paid ticket(s)
+              </p>
+            ) : null}
+          </div>
+        </div>
+        <Button variant="secondary" size="sm" href="/organizer/settings">
+          Update Bank / UPI Details
+        </Button>
       </div>
 
       <Tabs

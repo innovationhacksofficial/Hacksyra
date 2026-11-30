@@ -7,7 +7,7 @@ export type RazorpayCheckoutOptions = {
   name?: string;
   description: string;
   orderId: string;
-  prefill?: { name?: string; email?: string };
+  prefill?: { name?: string; email?: string; contact?: string };
   notes?: Record<string, string>;
 };
 

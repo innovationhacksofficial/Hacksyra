@@ -36,7 +36,7 @@ export function LiveHackathonSections() {
         const close = toMillis(h.registrationCloseDate) ?? 0;
         return close > now && close - now < 10 * 86_400_000;
       }
-      if (tab === "upcoming") return st === "published";
+      if (tab === "upcoming") return st === "published" || (st === "registration_open" && (toMillis(h.startDate) ?? 0) > now);
       return true;
     });
 

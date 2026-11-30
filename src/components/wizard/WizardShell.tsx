@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import { collection, limit, query, where } from "firebase/firestore";
 import {
   Check,
   Cloud,
@@ -12,15 +13,22 @@ import {
   ArrowRight,
   FileEdit,
   Eye,
+  ShieldCheck,
+  Clock,
+  Building2,
 } from "lucide-react";
 import { api } from "@/lib/api-client";
+import { clientDb, firebaseReady } from "@/lib/firebase/client";
+import { COLLECTIONS } from "@/lib/firebase/collections";
 import { useAuth } from "@/components/providers/AuthProvider";
+import { useLiveQuery } from "@/lib/data/live";
 import { useMyHackathons } from "@/lib/data/hooks";
 import { EDITABLE_STATUSES, isLive } from "@/lib/domain/status";
 import { Button, EmptyState, ErrorState, PageHeader, Skeleton, StatusBadge, useToast } from "@/components/ui";
 import { useHackathonDraft } from "./useHackathonDraft";
 import { Step1Basics, Step2Details, Step3Location, Step4Timeline } from "./Step1To4";
 import { Step5TeamsReg, Step6TracksPrizes, Step7Judging, Step8Pricing, Step9ReviewPay } from "./Step5To9";
+import type { Organization } from "@/types";
 
 const STEPS = [
   { id: 1, title: "Basics" },
@@ -39,7 +47,16 @@ export function WizardShell() {
   const params = useSearchParams();
   const draftId = params.get("id");
   const toast = useToast();
-  const { firebaseUser } = useAuth();
+  const { firebaseUser, isAdmin } = useAuth();
+
+  const { data: orgs, isLoading: orgLoading } = useLiveQuery<Organization>(
+    ["wizard-org", firebaseUser?.uid ?? null],
+    firebaseUser?.uid && firebaseReady()
+      ? () => query(collection(clientDb(), COLLECTIONS.ORGANIZATIONS), where("ownerId", "==", firebaseUser.uid), limit(1))
+      : null
+  );
+  const org = orgs?.[0];
+  const canCreateHackathon = isAdmin || org?.verificationStatus === "verified";
 
   const { data: myEvents, isLoading: listLoading } = useMyHackathons(draftId ? null : firebaseUser?.uid);
   const { draft, isLoading, error, saveState, liveMode, queuePatch, flush } = useHackathonDraft(draftId);
@@ -82,27 +99,76 @@ export function WizardShell() {
       <div className="space-y-6">
         <PageHeader
           title="Host a Hackathon"
-          description="Create your hackathon step by step with autosave, Razorpay listing verification, and real-time launch."
+          description="Create your hackathon step by step with autosave, admin review, and real-time launch."
+          badge={
+            canCreateHackathon ? (
+              <span className="badge-green">
+                <ShieldCheck size={12} /> Verified Organizer
+              </span>
+            ) : org ? (
+              <StatusBadge status={org.verificationStatus} />
+            ) : undefined
+          }
           actions={
-            <Button onClick={createNewDraft} loading={creating} leftIcon={<Plus size={16} />} size="lg">
-              Start New Hackathon
-            </Button>
+            canCreateHackathon ? (
+              <Button onClick={createNewDraft} loading={creating} leftIcon={<Plus size={16} />} size="lg">
+                Start New Hackathon
+              </Button>
+            ) : (
+              <Button href="/organizer/settings" leftIcon={<Building2 size={16} />} size="lg">
+                {org?.verificationStatus === "pending" ? "View Verification Status" : "Verify Organizer (One-Time)"}
+              </Button>
+            )
           }
         />
+
+        {!orgLoading && !canCreateHackathon && (
+          <div className="card p-6 sm:p-8 border-2 border-[#B3D1FF] bg-[#EEF4FF]/40 space-y-4">
+            <div className="flex items-start gap-3.5">
+              <div className="w-12 h-12 rounded-2xl bg-white border border-[#DCE9FF] text-[#1565D8] flex items-center justify-center shrink-0">
+                {org?.verificationStatus === "pending" ? <Clock size={22} /> : <ShieldCheck size={22} />}
+              </div>
+              <div className="space-y-1">
+                <h2 className="font-display font-bold text-lg text-slate-900">
+                  {org?.verificationStatus === "pending"
+                    ? "Your One-Time Organizer Request is Under Admin Review"
+                    : "Step 1 (One-Time): Complete Organizer & Payout Verification"}
+                </h2>
+                <p className="text-xs sm:text-sm text-slate-600 max-w-2xl leading-relaxed">
+                  {org?.verificationStatus === "pending"
+                    ? "Admins are checking your organization and bank/UPI payout details. This page unlocks automatically in real time as soon as you're approved — you'll never have to verify again!"
+                    : "Submit your organization details along with your Bank Account / UPI QR / Razorpay payout details once. Once an admin approves your organizer request, you can create and launch hackathons anytime without re-submitting details."}
+                </p>
+                {org?.verificationNote && (
+                  <p className="text-xs font-semibold text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2 mt-2">
+                    Admin note: {org.verificationNote}
+                  </p>
+                )}
+              </div>
+            </div>
+            <div className="flex flex-wrap gap-3">
+              <Button href="/organizer/settings" leftIcon={<Building2 size={15} />}>
+                {org?.verificationStatus === "pending" ? "View / Edit Submitted Details" : "Complete One-Time Verification →"}
+              </Button>
+            </div>
+          </div>
+        )}
 
         {listLoading ? (
           <Skeleton className="h-44 rounded-2xl" />
         ) : drafts.length === 0 ? (
-          <EmptyState
-            icon={<FileEdit size={22} />}
-            title="No drafts in progress"
-            description="Start a new hackathon and we'll autosave every change so you can resume anytime from any device."
-            action={
-              <Button onClick={createNewDraft} loading={creating} leftIcon={<Plus size={16} />}>
-                Create your first hackathon
-              </Button>
-            }
-          />
+          canCreateHackathon ? (
+            <EmptyState
+              icon={<FileEdit size={22} />}
+              title="No drafts in progress"
+              description="Start a new hackathon and we'll autosave every change so you can resume anytime from any device."
+              action={
+                <Button onClick={createNewDraft} loading={creating} leftIcon={<Plus size={16} />}>
+                  Create your first hackathon
+                </Button>
+              }
+            />
+          ) : null
         ) : (
           <div className="space-y-3">
             <h2 className="font-display font-bold text-base text-slate-900">Resume an existing draft or submission</h2>

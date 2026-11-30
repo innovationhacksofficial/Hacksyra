@@ -32,7 +32,8 @@ export async function completeSignIn(
   const role = normalizeRole(json.role);
   const next = safeNext(opts.next);
   const isNewUser = Boolean(json.created);
-  const redirectTo = isNewUser ? `/onboarding${next ? `?next=${encodeURIComponent(next)}` : ""}` : next ?? homeForRole(role);
+  // If user came from a specific destination (e.g. hackathon registration or team invite), send them straight there.
+  const redirectTo = next ?? (isNewUser ? "/onboarding" : homeForRole(role));
   return { role, redirectTo, isNewUser };
 }
 

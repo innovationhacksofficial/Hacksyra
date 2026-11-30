@@ -19,9 +19,17 @@ export const POST = route(
 
     if (!teamId && body.inviteCode) {
       const code = body.inviteCode.toUpperCase();
-      const metaQ = await db.collectionGroup("private").where("inviteCode", "==", code).limit(1).get();
-      if (metaQ.empty) throw Errors.notFound("No team found with that invite code.");
-      teamId = metaQ.docs[0].ref.parent.parent?.id;
+      // Fast O(1) lookup by invite code doc (zero collectionGroup index needed)
+      const codeSnap = await db.collection(COLLECTIONS.TEAM_INVITE_CODES).doc(code).get();
+      if (codeSnap.exists) {
+        teamId = codeSnap.data()?.teamId as string | undefined;
+      }
+      if (!teamId) {
+        // Fallback: check teamInvitations by single-field equality
+        const invQ = await db.collection(COLLECTIONS.TEAM_INVITATIONS).where("inviteCode", "==", code).limit(1).get();
+        if (!invQ.empty) teamId = invQ.docs[0].data().teamId as string | undefined;
+      }
+      if (!teamId) throw Errors.notFound("No team found with that invite code.");
     }
     if (!teamId) throw Errors.badRequest("Provide an invite code or team ID.");
 
@@ -64,7 +72,7 @@ export const POST = route(
         status: nextMembers.length >= t.maxSize ? "complete" : "forming",
         updatedAt: FieldValue.serverTimestamp(),
       });
-      tx.update(regRef, { teamId, registrationType: "team_member", updatedAt: FieldValue.serverTimestamp() });
+      tx.update(regRef, { teamId, teamName: t.name, registrationType: "team_member", updatedAt: FieldValue.serverTimestamp() });
       if (t.projectId) {
         tx.update(db.collection(COLLECTIONS.PROJECTS).doc(t.projectId), {
           memberIds: FieldValue.arrayUnion(user!.uid),
@@ -72,6 +80,27 @@ export const POST = route(
         });
       }
     });
+
+    // Mark matching pending team invitations accepted (best-effort)
+    if (user!.email) {
+      const myInvs = await db
+        .collection(COLLECTIONS.TEAM_INVITATIONS)
+        .where("inviteeEmail", "==", user!.email.toLowerCase())
+        .get()
+        .catch(() => null);
+      if (myInvs) {
+        const batch = db.batch();
+        let changed = 0;
+        myInvs.docs.forEach((d) => {
+          const data = d.data();
+          if (data.teamId === teamId && data.status === "pending") {
+            batch.update(d.ref, { status: "accepted", inviteeId: user!.uid, updatedAt: FieldValue.serverTimestamp() });
+            changed++;
+          }
+        });
+        if (changed > 0) await batch.commit().catch(() => {});
+      }
+    }
 
     await notify({
       userId: team.captainId,

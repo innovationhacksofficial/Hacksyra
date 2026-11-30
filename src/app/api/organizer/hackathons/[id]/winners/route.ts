@@ -71,19 +71,22 @@ export const POST = route<z.infer<typeof Body>, { id: string }>(
     await audit({ actorId: user!.uid, action: "hackathon.results_published", resource: "hackathons", resourceId: params.id, metadata: { count: body.winners.length }, req });
 
     // Notify registrants
-    const regs = await db.collection(COLLECTIONS.REGISTRATIONS).where("hackathonId", "==", params.id).where("status", "in", ["confirmed", "checked_in"]).limit(500).get();
-    for (const r of regs.docs) {
-      const uid = (r.data() as { userId: string }).userId;
-      await notify({
-        userId: uid,
-        type: "results_published",
-        title: winnerUserIds.has(uid) ? `🏆 Congratulations! You won at ${h.name}!` : `Results announced for ${h.name}`,
-        message: "Check out the winning projects and leaderboard.",
-        linkUrl: `/hackathons/${h.slug}`,
-        hackathonId: params.id,
-        email: { subject: `Results are out: ${h.name}` },
-      });
-    }
+    const regsSnap = await db.collection(COLLECTIONS.REGISTRATIONS).where("hackathonId", "==", params.id).limit(500).get();
+    const eligible = regsSnap.docs.filter((d) => ["confirmed", "checked_in"].includes(String(d.data().status ?? "")));
+    await Promise.all(
+      eligible.map((r) => {
+        const uid = (r.data() as { userId: string }).userId;
+        return notify({
+          userId: uid,
+          type: "results_published",
+          title: winnerUserIds.has(uid) ? `🏆 Congratulations! You won at ${h.name}!` : `Results announced for ${h.name}`,
+          message: "Check out the winning projects and leaderboard.",
+          linkUrl: `/hackathons/${h.slug}`,
+          hackathonId: params.id,
+          email: { subject: `Results are out: ${h.name}` },
+        });
+      })
+    );
 
     return { ok: true, count: body.winners.length };
   }

@@ -4,6 +4,9 @@ const path = require("path");
 const nextConfig = {
   outputFileTracingRoot: path.join(__dirname),
   devIndicators: false,
+  experimental: {
+    optimizePackageImports: ["lucide-react", "framer-motion", "recharts", "date-fns"],
+  },
   images: {
     remotePatterns: [
       { protocol: "https", hostname: "firebasestorage.googleapis.com" },

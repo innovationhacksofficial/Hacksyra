@@ -4,7 +4,7 @@
   "description": "HACKSYRA - A Global Platform for Hackathons & Builders. An Innovation Hacks Product.",
   "private": true,
   "scripts": {
-    "dev": "next dev",
+    "dev": "next dev --turbopack",
     "emulators": "firebase emulators:start --project demo-hacksyra",
     "emulators:persist": "firebase emulators:start --project demo-hacksyra --import=.emulator-data --export-on-exit=.emulator-data",
     "build": "next build",

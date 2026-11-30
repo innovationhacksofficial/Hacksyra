@@ -11,6 +11,7 @@ import { formatMoney } from "@/lib/domain/money";
 import { Errors } from "@/lib/server/api";
 import { audit } from "@/lib/server/audit";
 import { notify } from "@/lib/server/notify";
+import { buildRegistrationCongratsEmail } from "@/lib/email/templates";
 import { RESERVATION_MS, refundPayment } from "@/lib/server/payments";
 import type { Hackathon, RegistrationQuestion } from "@/types";
 import type { OrderDoc } from "@/types/commerce";
@@ -68,6 +69,12 @@ export async function createOrRetryRegistration(params: {
   couponCode?: string;
   inviteCode?: string;
   trackId?: string;
+  fullName?: string;
+  phone?: string;
+  college?: string;
+  skills?: string[];
+  portfolioUrl?: string;
+  participationMode?: "solo" | "team";
   answers?: Record<string, string>;
   age?: number;
 }) {
@@ -142,8 +149,15 @@ export async function createOrRetryRegistration(params: {
   }
 
   const userSnap = await db.collection(COLLECTIONS.USERS).doc(params.uid).get();
-  const userName = params.name || userSnap.data()?.displayName || params.email || "Builder";
+  const userName = params.fullName?.trim() || params.name || userSnap.data()?.displayName || params.email || "Builder";
   const userEmail = params.email || userSnap.data()?.email || "";
+  const userPhone = params.phone?.trim() || "";
+  const college = params.college?.trim() || (userSnap.data()?.college as string | undefined) || "";
+  const skills = params.skills?.length ? params.skills : ((userSnap.data()?.skills as string[] | undefined) ?? []);
+  const portfolioUrl = params.portfolioUrl?.trim() || (userSnap.data()?.githubUrl as string | undefined) || "";
+  const participationMode = params.participationMode ?? "solo";
+  const selectedTrack = params.trackId ? (h.tracks ?? []).find((t) => t.id === params.trackId) : undefined;
+  const trackName = selectedTrack?.name ?? null;
 
   // Determine tier & pricing
   let tierData: Record<string, unknown> | null = null;
@@ -208,6 +222,7 @@ export async function createOrRetryRegistration(params: {
   // ── FREE OR 100%-COUPON PATH ──
   if (priceCheck.total === 0) {
     const ticketId = `tkt_${nanoid(12)}`;
+    const ticketNumber = `TKT-${Date.now().toString(36).toUpperCase()}-${nanoid(4).toUpperCase()}`;
     let qrCode: string | null = null;
     try {
       if (serverEnv.ticketQrSecret) qrCode = signTicket(ticketId);
@@ -247,7 +262,13 @@ export async function createOrRetryRegistration(params: {
         userId: params.uid,
         userName,
         userEmail,
+        userPhone,
+        college,
+        skills,
+        portfolioUrl,
+        participationMode,
         trackId: params.trackId ?? null,
+        trackName,
         tierId: params.tierId ?? null,
         status: regStatus,
         registrationType: "individual",
@@ -261,7 +282,7 @@ export async function createOrRetryRegistration(params: {
       if (regStatus === "confirmed") {
         tx.set(db.collection(COLLECTIONS.TICKETS).doc(ticketId), {
           id: ticketId,
-          ticketNumber: `TKT-${Date.now().toString(36).toUpperCase()}-${nanoid(4).toUpperCase()}`,
+          ticketNumber,
           registrationId: regId,
           hackathonId: params.hackathonId,
           hackathonName: hd.name,
@@ -278,7 +299,15 @@ export async function createOrRetryRegistration(params: {
           updatedAt: now,
         });
         tx.update(hRef, { registrationCount: FieldValue.increment(1), updatedAt: now });
-        tx.update(db.collection(COLLECTIONS.USERS).doc(params.uid), { hackathonsJoined: FieldValue.increment(1), updatedAt: now });
+        tx.set(
+          db.collection(COLLECTIONS.USERS).doc(params.uid),
+          {
+            hackathonsJoined: FieldValue.increment(1),
+            ...(college ? { college } : {}),
+            updatedAt: now,
+          },
+          { merge: true }
+        );
         tx.set(db.collection(COLLECTIONS.STATS).doc(DOCS.PLATFORM_STATS), { totalRegistrations: FieldValue.increment(1), updatedAt: now }, { merge: true });
       }
       if (couponDoc) {
@@ -287,20 +316,51 @@ export async function createOrRetryRegistration(params: {
       return regStatus;
     });
 
-    await notify({
-      userId: params.uid,
-      type: "registration_confirmed",
-      title: finalStatus === "confirmed" ? `Registered for ${h.name}!` : finalStatus === "waitlisted" ? `Waitlisted for ${h.name}` : `Application received for ${h.name}`,
-      message:
-        finalStatus === "confirmed"
-          ? "Your spot and QR ticket are ready."
-          : finalStatus === "waitlisted"
-            ? "Capacity is full — we'll notify you if a spot opens."
-            : "The organizer will review your application shortly.",
-      linkUrl: finalStatus === "confirmed" ? "/dashboard/tickets" : "/dashboard/hackathons",
-      hackathonId: params.hackathonId,
-      email: { subject: `Registration update: ${h.name}` },
+    const emailContent = buildRegistrationCongratsEmail({
+      participantName: userName,
+      hackathonName: h.name,
+      hackathonSlug: h.slug,
+      ticketNumber: finalStatus === "confirmed" ? ticketNumber : undefined,
+      tierName: String(tierData?.name ?? "Free Pass"),
+      amountPaidPaise: 0,
+      currency: h.currency || "INR",
+      trackName: trackName ?? undefined,
+      status: finalStatus,
     });
+
+    await Promise.all([
+      notify({
+        userId: params.uid,
+        type: "registration_confirmed",
+        title: emailContent.title,
+        message:
+          finalStatus === "confirmed"
+            ? `Congratulations! Your QR ticket (${ticketNumber}) is ready. Next: form or invite your team and check live updates.`
+            : finalStatus === "waitlisted"
+              ? "Capacity is full — we'll notify you if a spot opens."
+              : "The organizer will review your application shortly.",
+        linkUrl: `/hackathons/${h.slug}/register`,
+        hackathonId: params.hackathonId,
+        email: {
+          subject: emailContent.subject,
+          layout: {
+            title: emailContent.title,
+            bodyHtml: emailContent.bodyHtml,
+            cta: emailContent.cta,
+          },
+        },
+      }),
+      h.organizerId && h.organizerId !== params.uid
+        ? notify({
+            userId: h.organizerId,
+            type: "system",
+            title: `New participant registered for ${h.name}`,
+            message: `${userName} (${userEmail}${college ? ` · ${college}` : ""}) joined as ${participationMode}.`,
+            linkUrl: `/organizer/participants?hackathonId=${params.hackathonId}`,
+            hackathonId: params.hackathonId,
+          })
+        : Promise.resolve(),
+    ]);
 
     await audit({ actorId: params.uid, actorEmail: userEmail, action: "registration.created", resource: "registrations", resourceId: regId, metadata: { status: finalStatus, free: true } });
 
@@ -364,7 +424,13 @@ export async function createOrRetryRegistration(params: {
       userId: params.uid,
       userName,
       userEmail,
+      userPhone,
+      college,
+      skills,
+      portfolioUrl,
+      participationMode,
       trackId: params.trackId ?? null,
+      trackName,
       tierId: params.tierId,
       orderId,
       status: "awaiting_payment",

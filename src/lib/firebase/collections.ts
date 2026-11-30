@@ -17,6 +17,7 @@ export const COLLECTIONS = {
   TEAMS: "teams",
   TEAM_MEMBERSHIPS: "teamMemberships",
   TEAM_INVITATIONS: "teamInvitations",
+  TEAM_INVITE_CODES: "teamInviteCodes",
   PROJECTS: "projects",
   PROJECT_MEDIA: "projectMedia",
   SUBMISSIONS: "submissions",

@@ -6,6 +6,20 @@ import { slugify } from "@/lib/domain/slug";
 import { route, Errors } from "@/lib/server/api";
 import { audit } from "@/lib/server/audit";
 import { notifyAdmins } from "@/lib/server/notify";
+import { ensureOrganizerRole } from "@/lib/server/users";
+
+const PayoutDetailsSchema = z
+  .object({
+    phone: z.string().trim().max(24).optional().or(z.literal("")),
+    accountHolderName: z.string().trim().max(120).optional().or(z.literal("")),
+    bankName: z.string().trim().max(120).optional().or(z.literal("")),
+    accountNumber: z.string().trim().max(40).optional().or(z.literal("")),
+    ifscCode: z.string().trim().max(20).optional().or(z.literal("")),
+    upiId: z.string().trim().max(120).optional().or(z.literal("")),
+    upiQrUrl: z.string().trim().url().optional().or(z.literal("")),
+    razorpayAccountId: z.string().trim().max(80).optional().or(z.literal("")),
+  })
+  .optional();
 
 const Body = z.object({
   name: z.string().trim().min(2).max(100),
@@ -14,16 +28,34 @@ const Body = z.object({
   contactEmail: z.string().trim().email(),
   country: z.string().trim().min(2).max(60),
   description: z.string().trim().max(1000).optional(),
+  payoutDetails: PayoutDetailsSchema,
   submitForVerification: z.boolean().optional(),
 });
 
-/** POST /api/organizer/organization — creates or updates the user's primary organization & optionally submits verification. */
+function cleanPayoutDetails(raw?: z.infer<typeof PayoutDetailsSchema>) {
+  if (!raw) return {};
+  return {
+    phone: raw.phone?.trim() || "",
+    accountHolderName: raw.accountHolderName?.trim() || "",
+    bankName: raw.bankName?.trim() || "",
+    accountNumber: raw.accountNumber?.trim() || "",
+    ifscCode: raw.ifscCode?.trim().toUpperCase() || "",
+    upiId: raw.upiId?.trim() || "",
+    upiQrUrl: raw.upiQrUrl?.trim() || "",
+    razorpayAccountId: raw.razorpayAccountId?.trim() || "",
+  };
+}
+
+/** POST /api/organizer/organization — creates or updates the user's primary organization & optionally submits one-time verification. */
 export const POST = route(
   { auth: "required", body: Body, rateLimit: { limit: 15, windowSec: 60, name: "org-upsert" } },
   async ({ user, body, req }) => {
     const db = adminDb();
     const existing = await db.collection(COLLECTIONS.ORGANIZATIONS).where("ownerId", "==", user!.uid).limit(1).get();
     const now = FieldValue.serverTimestamp();
+    const payoutDetails = cleanPayoutDetails(body.payoutDetails);
+
+    await ensureOrganizerRole(user!.uid);
 
     if (existing.empty) {
       const id = `org_${nanoid(12)}`;
@@ -38,10 +70,12 @@ export const POST = route(
         contactEmail: body.contactEmail,
         country: body.country,
         description: body.description || "",
+        payoutDetails,
         socialLinks: [],
         ownerId: user!.uid,
         memberIds: [user!.uid],
         verificationStatus: status,
+        verificationNote: null,
         isActive: true,
         hackathonsHosted: 0,
         createdAt: now,
@@ -51,8 +85,8 @@ export const POST = route(
       if (status === "pending") {
         await notifyAdmins({
           type: "system",
-          title: "Organization verification requested",
-          message: `${body.name} requested organizer verification.`,
+          title: "New Organizer Verification Request",
+          message: `${body.name} (${body.contactEmail}) submitted one-time organizer & payout details for approval.`,
           linkUrl: "/admin/organizations",
         });
       }
@@ -77,19 +111,20 @@ export const POST = route(
       contactEmail: body.contactEmail,
       country: body.country,
       description: body.description || "",
+      payoutDetails: { ...(prev.payoutDetails ?? {}), ...payoutDetails },
       verificationStatus: nextStatus,
+      ...(nextStatus === "pending" ? { verificationNote: null } : {}),
       updatedAt: now,
     });
     await audit({ actorId: user!.uid, action: "organization.updated", resource: "organizations", resourceId: ref.id, req });
     if (body.submitForVerification && prev.verificationStatus !== "pending" && nextStatus === "pending") {
       await notifyAdmins({
         type: "system",
-        title: "Organization verification requested",
-        message: `${body.name} requested organizer verification.`,
+        title: "Organizer Verification Requested",
+        message: `${body.name} (${body.contactEmail}) submitted organizer & payout details for approval.`,
         linkUrl: "/admin/organizations",
       });
     }
     return { id: ref.id, verificationStatus: nextStatus };
   }
 );
-

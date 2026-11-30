@@ -62,11 +62,17 @@ export const POST = route(
       updatedAt: now,
     });
     // Secret invite code stored in members-only private subcollection (per firestore.rules)
+    // AND server-only O(1) invite code lookup doc so joining never needs a collectionGroup index.
     batch.set(db.collection(COLLECTIONS.TEAMS).doc(teamId).collection("private").doc("meta"), {
       inviteCode,
       createdAt: now,
     });
-    batch.update(regRef, { teamId, registrationType: "team_captain", updatedAt: now });
+    batch.set(db.collection(COLLECTIONS.TEAM_INVITE_CODES).doc(inviteCode), {
+      teamId,
+      hackathonId: body.hackathonId,
+      createdAt: now,
+    });
+    batch.update(regRef, { teamId, teamName: body.name, registrationType: "team_captain", updatedAt: now });
     batch.update(hSnap.ref, { teamCount: FieldValue.increment(1), updatedAt: now });
     await batch.commit();
 
