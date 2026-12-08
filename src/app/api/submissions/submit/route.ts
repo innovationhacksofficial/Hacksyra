@@ -68,6 +68,7 @@ export const POST = route(
         id: snapId,
         submissionId: subId,
         hackathonId: body.hackathonId,
+        organizerId: h.organizerId,
         projectId: body.projectId,
         project: {
           title: p.title,

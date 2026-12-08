@@ -1,10 +1,11 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { collection, doc, query, where } from "firebase/firestore";
-import { ExternalLink, FileCode2, Github, Presentation, Sparkles, Trophy, Youtube } from "lucide-react";
+import { ExternalLink, FileCode2, Github, Presentation, Sparkles, Trophy, Users, Youtube } from "lucide-react";
 import { clientDb, firebaseReady } from "@/lib/firebase/client";
 import { COLLECTIONS } from "@/lib/firebase/collections";
+import { api } from "@/lib/api-client";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { useLiveDoc, useLiveQuery } from "@/lib/data/live";
 import { sortByTime, useMyHackathons } from "@/lib/data/hooks";
@@ -14,23 +15,46 @@ import { YouTubePreviewPlayer } from "@/components/hackathons/ProjectSubmissionP
 import { CardSkeleton, DataList, EmptyState, Modal, NotConfigured, PageHeader, StatusBadge } from "@/components/ui";
 import type { SubmissionWithMeta } from "@/types";
 
+type SnapshotProject = {
+  title?: string;
+  tagline?: string;
+  description?: string;
+  inspiration?: string;
+  howItWorks?: string;
+  challenges?: string;
+  achievements?: string;
+  lessonsLearned?: string;
+  futurePlans?: string;
+  technologies?: string[];
+  repositoryUrl?: string;
+  liveUrl?: string;
+  demoVideoUrl?: string;
+  documentationUrl?: string;
+  coverImage?: string;
+};
+
 type SnapshotDoc = {
-  project?: {
-    title?: string;
-    tagline?: string;
-    description?: string;
-    inspiration?: string;
-    howItWorks?: string;
-    challenges?: string;
-    achievements?: string;
-    lessonsLearned?: string;
-    futurePlans?: string;
-    technologies?: string[];
-    repositoryUrl?: string;
-    liveUrl?: string;
-    demoVideoUrl?: string;
-    documentationUrl?: string;
-  };
+  project?: SnapshotProject;
+};
+
+type SubmissionMember = {
+  uid: string;
+  displayName: string;
+  photoURL: string | null;
+  email: string | null;
+  isCaptain: boolean;
+};
+
+type OrganizerSubmissionRow = SubmissionWithMeta & {
+  trackNames?: string[];
+  submittedAtIso?: string;
+  snapshotProject?: SnapshotProject | null;
+  members?: SubmissionMember[];
+};
+
+type OrganizerSubmissionsResponse = {
+  hackathons: { id: string; name: string }[];
+  submissions: OrganizerSubmissionRow[];
 };
 
 export default function OrganizerSubmissionsPage() {
@@ -40,22 +64,71 @@ export default function OrganizerSubmissionsPage() {
 
   const { data: events } = useMyHackathons(uid);
   const [hackathonId, setHackathonId] = useState("all");
-  const [selected, setSelected] = useState<SubmissionWithMeta | null>(null);
+  const [selected, setSelected] = useState<OrganizerSubmissionRow | null>(null);
+  const [apiData, setApiData] = useState<OrganizerSubmissionsResponse | null>(null);
+  const [apiLoading, setApiLoading] = useState(false);
 
-  const { data: rawSubs, isLoading } = useLiveQuery<SubmissionWithMeta>(
+  const { data: rawSubs, isLoading: liveLoading } = useLiveQuery<SubmissionWithMeta>(
     ["org-submissions", uid ?? null],
     ready ? () => query(collection(clientDb(), COLLECTIONS.SUBMISSIONS), where("organizerId", "==", uid)) : null
   );
-  const subs = useMemo(() => sortByTime(rawSubs, (s) => s.updatedAt, "desc"), [rawSubs]);
 
-  const { data: snapshot } = useLiveDoc<SnapshotDoc>(
+  useEffect(() => {
+    if (!uid) {
+      setApiData(null);
+      return;
+    }
+    let cancelled = false;
+    setApiLoading(true);
+    api<OrganizerSubmissionsResponse>("/api/organizer/submissions")
+      .then((res) => {
+        if (!cancelled) setApiData(res);
+      })
+      .catch(() => {
+        if (!cancelled) setApiData(null);
+      })
+      .finally(() => {
+        if (!cancelled) setApiLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [uid]);
+
+  const hackathonOptions = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const h of apiData?.hackathons ?? []) map.set(h.id, h.name || "Untitled");
+    for (const h of events ?? []) {
+      if (!map.has(h.id)) map.set(h.id, h.name || "Untitled");
+    }
+    return Array.from(map.entries()).map(([id, name]) => ({ id, name }));
+  }, [apiData, events]);
+
+  const subs = useMemo(() => {
+    const map = new Map<string, OrganizerSubmissionRow>();
+    for (const s of apiData?.submissions ?? []) {
+      map.set(s.id, s);
+    }
+    for (const s of rawSubs ?? []) {
+      if (!map.has(s.id)) map.set(s.id, s);
+    }
+    return sortByTime(Array.from(map.values()), (s) => s.submittedAtIso ?? s.submittedAt ?? s.updatedAt, "desc");
+  }, [apiData, rawSubs]);
+
+  const { data: liveSnapshot } = useLiveDoc<SnapshotDoc>(
     ["org-snap", selected?.snapshotId ?? null],
-    selected?.snapshotId && firebaseReady() ? () => doc(clientDb(), COLLECTIONS.SUBMISSION_SNAPSHOTS, selected.snapshotId!) : null
+    selected?.snapshotId && !selected.snapshotProject && firebaseReady()
+      ? () => doc(clientDb(), COLLECTIONS.SUBMISSION_SNAPSHOTS, selected.snapshotId!)
+      : null
   );
+
+  const selectedProject = selected?.snapshotProject ?? liveSnapshot?.project ?? null;
 
   const filtered = useMemo(() => {
     return (subs ?? []).filter((s) => hackathonId === "all" || s.hackathonId === hackathonId);
   }, [subs, hackathonId]);
+
+  const isLoading = (apiLoading && apiData === null) || (liveLoading && (subs?.length ?? 0) === 0);
 
   if (notConfigured) return <NotConfigured service="Firestore" />;
 
@@ -69,9 +142,9 @@ export default function OrganizerSubmissionsPage() {
       <div className="flex gap-3">
         <select className="input sm:w-80" value={hackathonId} onChange={(e) => setHackathonId(e.target.value)}>
           <option value="all">All hackathons</option>
-          {(events ?? []).map((h) => (
+          {hackathonOptions.map((h) => (
             <option key={h.id} value={h.id}>
-              {h.name || "Untitled"}
+              {h.name}
             </option>
           ))}
         </select>
@@ -93,7 +166,10 @@ export default function OrganizerSubmissionsPage() {
               cell: (s) => (
                 <div>
                   <p className="font-semibold text-slate-900">{s.projectTitle}</p>
-                  <p className="text-xs text-slate-500">{s.teamName || "Solo entry"}</p>
+                  <p className="text-xs text-slate-500">
+                    {s.teamName || "Solo entry"}
+                    {s.members && s.members.length > 0 ? ` · ${s.members.map((m) => m.displayName).join(", ")}` : ""}
+                  </p>
                 </div>
               ),
             },
@@ -124,7 +200,7 @@ export default function OrganizerSubmissionsPage() {
             {
               key: "date",
               header: "Submitted",
-              cell: (s) => <span className="text-xs text-slate-500">{formatInZone(toDate(s.submittedAt ?? s.updatedAt))}</span>,
+              cell: (s) => <span className="text-xs text-slate-500">{formatInZone(toDate(s.submittedAtIso ?? s.submittedAt ?? s.updatedAt))}</span>,
             },
           ]}
         />
@@ -136,28 +212,58 @@ export default function OrganizerSubmissionsPage() {
             <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
               <StatusBadge status={selected.status} />
               <span>{selected.teamName ? `Team: ${selected.teamName}` : "Solo entry"}</span>
+              {selected.trackNames && selected.trackNames.length > 0 && (
+                <span className="badge-slate">{selected.trackNames.join(" · ")}</span>
+              )}
               {typeof selected.finalScore === "number" && <span className="badge-blue">Score: {selected.finalScore.toFixed(1)}</span>}
             </div>
-            {snapshot?.project ? (
-              <>
-                {snapshot.project.tagline && <p className="text-sm font-medium text-slate-700">{snapshot.project.tagline}</p>}
 
-                {snapshot.project.demoVideoUrl && (
+            {selected.members && selected.members.length > 0 && (
+              <div className="space-y-2">
+                <p className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
+                  <Users size={13} className="text-[#1565D8]" /> Team Members
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  {selected.members.map((m) => (
+                    <div key={m.uid} className="flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1.5">
+                      {m.photoURL ? (
+                        <img src={m.photoURL} alt={m.displayName} className="h-6 w-6 rounded-full object-cover" />
+                      ) : (
+                        <div className="h-6 w-6 rounded-full bg-[#1565D8] text-white text-[10px] font-bold flex items-center justify-center">
+                          {m.displayName.slice(0, 2).toUpperCase()}
+                        </div>
+                      )}
+                      <div className="text-xs">
+                        <span className="font-semibold text-slate-800">{m.displayName}</span>
+                        {m.isCaptain && <span className="ml-1.5 text-[10px] font-bold text-[#1565D8]">Lead</span>}
+                        {m.email && <p className="text-[11px] text-slate-500">{m.email}</p>}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {selectedProject ? (
+              <>
+                {selectedProject.tagline && <p className="text-sm font-medium text-slate-700">{selectedProject.tagline}</p>}
+
+                {selectedProject.demoVideoUrl && (
                   <YouTubePreviewPlayer
-                    url={snapshot.project.demoVideoUrl}
-                    title={snapshot.project.title || selected.projectTitle || "Project"}
+                    url={selectedProject.demoVideoUrl}
+                    title={selectedProject.title || selected.projectTitle || "Project"}
                   />
                 )}
 
                 <div className="flex flex-wrap gap-2">
-                  {snapshot.project.liveUrl && (
-                    <a href={snapshot.project.liveUrl} target="_blank" rel="noopener noreferrer" className="btn-primary btn-sm">
-                      <ExternalLink size={13} /> Live Demo
+                  {selectedProject.liveUrl && (
+                    <a href={selectedProject.liveUrl} target="_blank" rel="noopener noreferrer" className="btn-primary btn-sm">
+                      <ExternalLink size={13} /> Live Deployment
                     </a>
                   )}
-                  {snapshot.project.repositoryUrl && (
+                  {selectedProject.repositoryUrl && (
                     <a
-                      href={snapshot.project.repositoryUrl}
+                      href={selectedProject.repositoryUrl}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800"
@@ -165,9 +271,9 @@ export default function OrganizerSubmissionsPage() {
                       <Github size={13} /> GitHub Repo <ExternalLink size={11} />
                     </a>
                   )}
-                  {snapshot.project.demoVideoUrl && (
+                  {selectedProject.demoVideoUrl && (
                     <a
-                      href={snapshot.project.demoVideoUrl}
+                      href={selectedProject.demoVideoUrl}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-red-600 text-white text-xs font-semibold hover:bg-red-700"
@@ -175,9 +281,9 @@ export default function OrganizerSubmissionsPage() {
                       <Youtube size={13} /> Watch on YouTube <ExternalLink size={11} />
                     </a>
                   )}
-                  {snapshot.project.documentationUrl && (
+                  {selectedProject.documentationUrl && (
                     <a
-                      href={snapshot.project.documentationUrl}
+                      href={selectedProject.documentationUrl}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#1565D8] text-white text-xs font-semibold hover:bg-[#1254B8]"
@@ -187,13 +293,13 @@ export default function OrganizerSubmissionsPage() {
                   )}
                 </div>
 
-                {(snapshot.project.technologies?.length ?? 0) > 0 && (
+                {(selectedProject.technologies?.length ?? 0) > 0 && (
                   <div className="space-y-1.5">
                     <p className="text-xs font-bold text-slate-700 flex items-center gap-1">
                       <Sparkles size={12} className="text-[#1565D8]" /> Technologies Used
                     </p>
                     <div className="flex flex-wrap gap-1.5">
-                      {snapshot.project.technologies!.map((tech) => (
+                      {selectedProject.technologies!.map((tech) => (
                         <span
                           key={tech}
                           className="px-2.5 py-0.5 rounded-lg bg-[#EEF4FF] border border-[#B3D1FF] text-[#1565D8] text-xs font-semibold"
@@ -205,14 +311,34 @@ export default function OrganizerSubmissionsPage() {
                   </div>
                 )}
 
-                {snapshot.project.description && (
+                {selectedProject.description && (
                   <div className="rounded-2xl bg-slate-50 border border-slate-200 p-4 text-sm">
-                    <Markdown content={snapshot.project.description} />
+                    <Markdown content={selectedProject.description} />
                   </div>
                 )}
+
+                {[
+                  { label: "Our Idea", value: selectedProject.inspiration },
+                  { label: "Key Features", value: selectedProject.howItWorks },
+                  { label: "Target Audience", value: selectedProject.challenges },
+                  { label: "Challenges", value: selectedProject.achievements },
+                  { label: "USP", value: selectedProject.lessonsLearned },
+                  { label: "Future Scope", value: selectedProject.futurePlans },
+                ]
+                  .filter((s) => Boolean(s.value?.trim()))
+                  .map((sec) => (
+                    <div key={sec.label} className="rounded-2xl bg-slate-50 border border-slate-200 p-4 space-y-1.5">
+                      <p className="text-xs font-bold uppercase tracking-wider text-slate-500">{sec.label}</p>
+                      <div className="text-sm">
+                        <Markdown content={sec.value!} />
+                      </div>
+                    </div>
+                  ))}
               </>
             ) : (
-              <p className="text-sm text-slate-500">Snapshot captured · Track IDs: {(selected.trackIds ?? []).join(", ")}</p>
+              <p className="text-sm text-slate-500">
+                Snapshot captured · Tracks: {(selected.trackNames?.length ? selected.trackNames : selected.trackIds ?? []).join(", ") || "General"}
+              </p>
             )}
           </div>
         )}

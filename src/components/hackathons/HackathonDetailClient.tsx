@@ -69,10 +69,55 @@ import type {
   DiscussionReply,
   DiscussionThread,
   Follow,
+  JudgeInvite,
   Registration,
   Submission,
   Team,
 } from "@/types";
+
+function resolveLinkedinUrl(raw?: string | null): string | null {
+  const trimmed = raw?.trim();
+  if (!trimmed) return null;
+  if (/^https?:\/\//i.test(trimmed)) return trimmed;
+  if (trimmed.startsWith("linkedin.com/")) return `https://${trimmed}`;
+  return `https://www.linkedin.com/in/${encodeURIComponent(trimmed.replace(/^@/, "").replace(/^in\//, ""))}`;
+}
+
+/** Displays panel judges with avatar, name, and company/affiliation for all hackathon visitors. */
+function JudgePanelGrid({ judges }: { judges: JudgeInvite[] }) {
+  return (
+    <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-5">
+      {judges.map((j, idx) => {
+        const displayName = j.name?.trim() || "Panel Judge";
+        const companyName = (j.company || j.title)?.trim();
+        const liUrl = resolveLinkedinUrl(j.linkedinUrl);
+        return (
+          <div key={`${j.email || displayName}-${idx}`} className="flex items-center gap-4 min-w-0">
+            <Avatar src={j.photoURL} name={displayName} size="lg" className="w-14 h-14 shrink-0 ring-1 ring-slate-200" />
+            <div className="min-w-0 space-y-0.5">
+              <div className="flex items-center gap-2 min-w-0">
+                <p className="font-semibold text-sm sm:text-base text-slate-900 truncate">{displayName}</p>
+                {liUrl && (
+                  <a
+                    href={liUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-xs font-medium text-[#1565D8] hover:underline shrink-0"
+                  >
+                    LinkedIn
+                  </a>
+                )}
+              </div>
+              {companyName && (
+                <p className="text-xs sm:text-sm italic text-slate-600 truncate">{companyName}</p>
+              )}
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
 
 const TABS = [
   { id: "overview", label: "Overview", icon: <Sparkles size={14} /> },
@@ -463,31 +508,42 @@ export function HackathonDetailClient({ slug }: { slug: string }) {
       {/* Tab Content */}
       <section className="container-app py-6 sm:py-8">
         {tab === "overview" && (
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-            <div className="lg:col-span-8 card p-6 sm:p-8 space-y-5">
-              <p className="text-base font-medium text-slate-800">{h.summary}</p>
-              <Markdown content={h.description} />
-            </div>
-            <div className="lg:col-span-4 space-y-4">
-              <div className="card p-5 space-y-3 text-xs sm:text-sm">
-                <h3 className="font-display font-bold text-base text-slate-900">Quick Info</h3>
-                <p className="text-slate-600">
-                  Team size: <strong className="text-slate-900">{h.minTeamSize}–{h.maxTeamSize}</strong> {h.allowSolo ? "(Solo allowed)" : ""}
-                </p>
-                <p className="text-slate-600">
-                  Eligibility: <strong className="text-slate-900">{h.studentsOnly ? "Students only" : "Open to all"}</strong>
-                </p>
-                {h.technologies?.length > 0 && (
-                  <div className="flex flex-wrap gap-1.5 pt-2">
-                    {h.technologies.map((t) => (
-                      <span key={t} className="px-2.5 py-1 rounded-lg bg-[#EEF4FF] text-[#1565D8] text-xs font-semibold">
-                        {t}
-                      </span>
-                    ))}
-                  </div>
-                )}
+          <div className="space-y-6">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+              <div className="lg:col-span-8 card p-6 sm:p-8 space-y-5">
+                <p className="text-base font-medium text-slate-800">{h.summary}</p>
+                <Markdown content={h.description} />
+              </div>
+              <div className="lg:col-span-4 space-y-4">
+                <div className="card p-5 space-y-3 text-xs sm:text-sm">
+                  <h3 className="font-display font-bold text-base text-slate-900">Quick Info</h3>
+                  <p className="text-slate-600">
+                    Team size: <strong className="text-slate-900">{h.minTeamSize}–{h.maxTeamSize}</strong> {h.allowSolo ? "(Solo allowed)" : ""}
+                  </p>
+                  <p className="text-slate-600">
+                    Eligibility: <strong className="text-slate-900">{h.studentsOnly ? "Students only" : "Open to all"}</strong>
+                  </p>
+                  {h.technologies?.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5 pt-2">
+                      {h.technologies.map((t) => (
+                        <span key={t} className="px-2.5 py-1 rounded-lg bg-[#EEF4FF] text-[#1565D8] text-xs font-semibold">
+                          {t}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
               </div>
             </div>
+
+            {(h.judgeInvites?.length ?? 0) > 0 && (
+              <div className="card p-6 sm:p-8 space-y-5">
+                <h2 className="font-display font-bold text-base sm:text-lg tracking-wider uppercase text-slate-800 border-b border-slate-200 pb-3">
+                  Judges
+                </h2>
+                <JudgePanelGrid judges={h.judgeInvites!} />
+              </div>
+            )}
           </div>
         )}
 
@@ -606,46 +662,12 @@ export function HackathonDetailClient({ slug }: { slug: string }) {
                 </div>
               ))}
             </div>
-            <div className="card p-5 space-y-3">
+            <div className="card p-5 space-y-4">
               <h2 className="font-display font-bold text-lg text-slate-900">Judges</h2>
               {!(h.judgeInvites?.length) ? (
                 <EmptyState title="Judges will be announced soon" />
               ) : (
-                <div className="space-y-2.5">
-                  {h.judgeInvites.map((j) => {
-                    const liUrl = j.linkedinUrl?.trim()
-                      ? /^https?:\/\//i.test(j.linkedinUrl.trim())
-                        ? j.linkedinUrl.trim()
-                        : j.linkedinUrl.trim().startsWith("linkedin.com/")
-                          ? `https://${j.linkedinUrl.trim()}`
-                          : `https://www.linkedin.com/in/${encodeURIComponent(j.linkedinUrl.trim().replace(/^@/, "").replace(/^in\//, ""))}`
-                      : null;
-                    return (
-                      <div key={j.email} className="flex items-center justify-between gap-3 p-3 rounded-xl border border-slate-200">
-                        <div className="flex items-center gap-3 min-w-0">
-                          <Avatar src={j.photoURL} name={j.name || j.email} size="sm" />
-                          <div className="min-w-0">
-                            <p className="font-semibold text-sm text-slate-900 truncate">{j.name || "Panel Judge"}</p>
-                            {(j.company || j.title) && (
-                              <p className="text-xs text-slate-600 truncate">{j.company || j.title}</p>
-                            )}
-                            <p className="text-xs text-slate-500 capitalize">{j.status}</p>
-                          </div>
-                        </div>
-                        {liUrl && (
-                          <a
-                            href={liUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="text-xs font-semibold text-[#1565D8] hover:underline shrink-0"
-                          >
-                            LinkedIn
-                          </a>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
+                <JudgePanelGrid judges={h.judgeInvites} />
               )}
             </div>
           </div>

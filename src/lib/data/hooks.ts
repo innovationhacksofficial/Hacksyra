@@ -95,14 +95,23 @@ export function useHackathon(id: string | null | undefined) {
   return useLiveDoc<Hackathon>(["hackathon", id ?? null], id ? () => doc(clientDb(), COLLECTIONS.HACKATHONS, id) : null);
 }
 
-/** Organizer's own hackathons (all statuses). Single-field query + client sort. */
+/** Organizer's own hackathons (all statuses, including co-organized events). */
 export function useMyHackathons(uid: string | null | undefined): LiveResult<WithId<Hackathon>[]> {
   const res = useLiveQuery<Hackathon>(
     ["hackathons", "owner", uid ?? null],
     uid ? () => query(collection(clientDb(), COLLECTIONS.HACKATHONS), where("organizerId", "==", uid)) : null
   );
-  const data = useMemo(() => sortByTime(res.data, (h) => h.updatedAt, "desc"), [res.data]);
-  return { ...res, data };
+  const coRes = useLiveQuery<Hackathon>(
+    ["hackathons", "co-owner", uid ?? null],
+    uid ? () => query(collection(clientDb(), COLLECTIONS.HACKATHONS), where("coOrganizerIds", "array-contains", uid)) : null
+  );
+  const data = useMemo(() => {
+    const map = new Map<string, WithId<Hackathon>>();
+    for (const h of res.data ?? []) map.set(h.id, h);
+    for (const h of coRes.data ?? []) map.set(h.id, h);
+    return sortByTime(Array.from(map.values()), (h) => h.updatedAt, "desc");
+  }, [res.data, coRes.data]);
+  return { ...res, data, error: res.error ?? coRes.error };
 }
 
 // ─────────────────────────────────────────────────────────────
