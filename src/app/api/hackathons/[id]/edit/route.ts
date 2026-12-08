@@ -25,6 +25,8 @@ const ALLOWED_KEYS = new Set([
   "inviteCode",
   "coverImage",
   "logoImage",
+  "organizerName",
+  "organizerPhotoURL",
   "bannerImages",
   "contactEmail",
   "supportChannel",
@@ -72,6 +74,8 @@ const ALLOWED_KEYS = new Set([
   "allowMultipleProjects",
   "hasPublicVoting",
   "isBlindJudging",
+  "notifyJudgesOnJudgingStart",
+  "judgeInvites",
   "completedSteps",
   "completionPercentage",
 ]);
@@ -168,6 +172,15 @@ export const POST = route<z.infer<typeof Body>, { id: string }>(
       }
 
       update[k] = val;
+      if (k === "judgeInvites" && Array.isArray(val)) {
+        const list = val as { email?: string; uid?: string }[];
+        update.judgeEmails = list
+          .map((j) => j.email?.trim().toLowerCase())
+          .filter((v): v is string => Boolean(v));
+        update.judgeUids = list
+          .map((j) => j.uid?.trim())
+          .filter((v): v is string => Boolean(v));
+      }
       if (SENSITIVE_KEYS.has(k) && JSON.stringify(val) !== JSON.stringify((h as unknown as Record<string, unknown>)[k])) {
         sensitiveChanged = true;
       }

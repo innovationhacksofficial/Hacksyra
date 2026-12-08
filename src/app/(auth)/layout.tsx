@@ -52,7 +52,7 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
         </div>
       ))}
 
-      <main className="relative z-10 w-full max-w-[980px] 3xl:max-w-[1060px] mx-auto my-auto">
+      <main className="relative z-10 w-full max-w-7xl 3xl:max-w-[1440px] mx-auto my-auto">
         {children}
       </main>
 

@@ -16,6 +16,7 @@ import {
   where,
 } from "firebase/firestore";
 import {
+  ArrowRight,
   Bookmark,
   Calendar,
   CalendarPlus,
@@ -25,11 +26,14 @@ import {
   Gavel,
   Gift,
   Heart,
+  Layers,
   MapPin,
   Megaphone,
   MessageSquare,
   Send,
   Share2,
+  Sparkles,
+  Ticket,
   Trophy,
   UserPlus,
   Users,
@@ -71,16 +75,16 @@ import type {
 } from "@/types";
 
 const TABS = [
-  { id: "overview", label: "Overview" },
-  { id: "prizes", label: "Prizes" },
-  { id: "tracks", label: "Tracks" },
-  { id: "schedule", label: "Schedule" },
-  { id: "judges", label: "Judges" },
-  { id: "teams", label: "Teams & LFT" },
-  { id: "updates", label: "Updates" },
-  { id: "discussions", label: "Discussions" },
-  { id: "gallery", label: "Projects" },
-  { id: "rules", label: "Rules & FAQ" },
+  { id: "overview", label: "Overview", icon: <Sparkles size={14} /> },
+  { id: "prizes", label: "Prizes", icon: <Trophy size={14} /> },
+  { id: "tracks", label: "Tracks", icon: <Layers size={14} /> },
+  { id: "schedule", label: "Schedule", icon: <Clock size={14} /> },
+  { id: "judges", label: "Judges", icon: <Gavel size={14} /> },
+  { id: "teams", label: "Teams & LFT", icon: <Users size={14} /> },
+  { id: "updates", label: "Updates", icon: <Megaphone size={14} /> },
+  { id: "discussions", label: "Discussions", icon: <MessageSquare size={14} /> },
+  { id: "gallery", label: "Projects", icon: <ExternalLink size={14} /> },
+  { id: "rules", label: "Rules & FAQ", icon: <CheckCircle2 size={14} /> },
 ];
 
 export function HackathonDetailClient({ slug }: { slug: string }) {
@@ -301,15 +305,28 @@ export function HackathonDetailClient({ slug }: { slug: string }) {
               <h1 className="font-display font-bold text-2xl sm:text-4xl text-slate-900 tracking-tight">{h.name}</h1>
               {h.tagline && <p className="text-sm sm:text-base text-slate-600">{h.tagline}</p>}
 
-              <div className="flex flex-wrap items-center gap-3 pt-1">
-                <div className="flex items-center gap-2 text-xs sm:text-sm text-slate-600">
-                  <Avatar name={h.organizerName || "Organizer"} src={h.organizerPhotoURL} size="xs" />
-                  <span>
-                    Hosted by <strong className="text-slate-900">{h.organizerName || "Organizer"}</strong>
-                  </span>
+              <div className="flex flex-wrap items-center gap-3 pt-2">
+                <div className="inline-flex items-center gap-3 px-3.5 py-2 rounded-2xl bg-gradient-to-r from-[#EEF4FF] to-white border-2 border-[#1565D8]/40 shadow-xs">
+                  <Avatar
+                    name={h.organizerName || "Organizer"}
+                    src={h.organizerPhotoURL || h.logoImage}
+                    size="sm"
+                    className="!rounded-xl bg-white border border-slate-200"
+                  />
+                  <div className="leading-tight">
+                    <span className="block text-[10px] font-extrabold uppercase tracking-wider text-[#1565D8]">
+                      Hosted By
+                    </span>
+                    <strong className="text-sm font-extrabold text-slate-900">{h.organizerName || "Organizer"}</strong>
+                  </div>
                 </div>
-                <Button variant="ghost" size="sm" onClick={toggleFollow} leftIcon={<UserPlus size={14} />}>
-                  {follow ? "Following" : "Follow host"}
+                <Button
+                  variant={follow ? "primary" : "secondary"}
+                  size="sm"
+                  onClick={toggleFollow}
+                  leftIcon={follow ? <CheckCircle2 size={14} /> : <UserPlus size={14} />}
+                >
+                  {follow ? "Following Host" : "Follow Host"}
                 </Button>
               </div>
             </div>
@@ -338,23 +355,39 @@ export function HackathonDetailClient({ slug }: { slug: string }) {
               </div>
 
               {myReg && ["confirmed", "checked_in"].includes(myReg.status) ? (
-                <div className="space-y-2">
-                  <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-semibold text-emerald-800 flex items-center gap-2">
+                <div className="space-y-2.5">
+                  <div className="p-3 rounded-xl bg-emerald-50 border-2 border-emerald-300 text-xs font-extrabold text-emerald-800 flex items-center gap-2">
                     <CheckCircle2 size={16} /> You&apos;re registered!
                   </div>
-                  <div className="grid grid-cols-2 gap-2">
-                    <Button variant="secondary" size="sm" href={`/hackathons/${h.slug}/register`}>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <Button
+                      variant={subOpen ? "aqua" : "primary"}
+                      size="sm"
+                      href={`/hackathons/${h.slug}/register`}
+                      leftIcon={<Ticket size={14} />}
+                      className={subOpen ? "" : "sm:col-span-2"}
+                    >
                       View Ticket
                     </Button>
                     {subOpen && (
-                      <Button size="sm" href={`/dashboard/submissions?hackathonId=${h.id}`}>
+                      <Button
+                        size="sm"
+                        href={`/dashboard/submissions?hackathonId=${h.id}`}
+                        rightIcon={<ArrowRight size={14} />}
+                      >
                         Submit Project
                       </Button>
                     )}
                   </div>
                 </div>
               ) : regOpen ? (
-                <Button size="lg" href={`/hackathons/${h.slug}/register`} className="w-full">
+                <Button
+                  size="lg"
+                  href={`/hackathons/${h.slug}/register`}
+                  className="w-full"
+                  leftIcon={<Sparkles size={17} />}
+                  rightIcon={<ArrowRight size={17} />}
+                >
                   Register Now
                 </Button>
               ) : (
@@ -363,8 +396,14 @@ export function HackathonDetailClient({ slug }: { slug: string }) {
                 </Button>
               )}
 
-              <div className="flex items-center gap-2 pt-1">
-                <Button variant="secondary" size="sm" onClick={toggleBookmark} leftIcon={<Bookmark size={14} className={bookmark ? "fill-[#1565D8] text-[#1565D8]" : ""} />} className="flex-1">
+              <div className="flex items-center gap-2.5 pt-1">
+                <Button
+                  variant={bookmark ? "primary" : "secondary"}
+                  size="sm"
+                  onClick={toggleBookmark}
+                  leftIcon={<Bookmark size={14} className={bookmark ? "fill-white text-white" : ""} />}
+                  className="flex-1"
+                >
                   {bookmark ? "Saved" : "Save"}
                 </Button>
                 <Button
@@ -381,21 +420,30 @@ export function HackathonDetailClient({ slug }: { slug: string }) {
                 </Button>
               </div>
 
-              <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-xs">
+              <div className="pt-2.5 border-t border-slate-100 flex items-center gap-2">
                 {gcalUrl && (
-                  <a href={gcalUrl} target="_blank" rel="noopener noreferrer" className="text-[#1565D8] font-semibold hover:underline inline-flex items-center gap-1">
+                  <a
+                    href={gcalUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="btn-secondary btn-sm !min-h-[36px] flex-1"
+                  >
                     <CalendarPlus size={13} /> Google Calendar
                   </a>
                 )}
-                <button type="button" onClick={downloadIcs} className="text-slate-600 font-semibold hover:text-[#1565D8]">
-                  Download .ics
+                <button
+                  type="button"
+                  onClick={downloadIcs}
+                  className="btn-secondary btn-sm !min-h-[36px] flex-1"
+                >
+                  <Calendar size={13} /> Download .ics
                 </button>
               </div>
             </aside>
           </div>
 
           <div className="mt-6">
-            <Tabs items={TABS} value={tab} onChange={setTab} variant="underline" />
+            <Tabs items={TABS} value={tab} onChange={setTab} variant="pill" />
           </div>
         </div>
       </section>
@@ -435,10 +483,17 @@ export function HackathonDetailClient({ slug }: { slug: string }) {
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
             {(h.prizes ?? []).map((p) => (
               <div key={p.id} className="card p-5 space-y-2">
-                <div className="flex items-center justify-between">
-                  <span className="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center">
-                    <Trophy size={19} />
-                  </span>
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <span className="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center shrink-0">
+                      <Trophy size={19} />
+                    </span>
+                    {p.rank ? (
+                      <span className="badge-amber">
+                        {p.rank === 1 ? "1st Place" : p.rank === 2 ? "2nd Place" : p.rank === 3 ? "3rd Place" : `${p.rank}th Place`}
+                      </span>
+                    ) : null}
+                  </div>
                   {p.type === "cash" && p.cashAmount ? (
                     <span className="font-display font-bold text-lg text-[#1565D8]">{formatMajor(p.cashAmount, p.currency || "INR")}</span>
                   ) : (
@@ -545,15 +600,39 @@ export function HackathonDetailClient({ slug }: { slug: string }) {
                 <EmptyState title="Judges will be announced soon" />
               ) : (
                 <div className="space-y-2.5">
-                  {h.judgeInvites.map((j) => (
-                    <div key={j.email} className="flex items-center gap-3 p-3 rounded-xl border border-slate-200">
-                      <Avatar name={j.name || j.email} size="sm" />
-                      <div>
-                        <p className="font-semibold text-sm text-slate-900">{j.name || "Panel Judge"}</p>
-                        <p className="text-xs text-slate-500 capitalize">{j.status}</p>
+                  {h.judgeInvites.map((j) => {
+                    const liUrl = j.linkedinUrl?.trim()
+                      ? /^https?:\/\//i.test(j.linkedinUrl.trim())
+                        ? j.linkedinUrl.trim()
+                        : j.linkedinUrl.trim().startsWith("linkedin.com/")
+                          ? `https://${j.linkedinUrl.trim()}`
+                          : `https://www.linkedin.com/in/${encodeURIComponent(j.linkedinUrl.trim().replace(/^@/, "").replace(/^in\//, ""))}`
+                      : null;
+                    return (
+                      <div key={j.email} className="flex items-center justify-between gap-3 p-3 rounded-xl border border-slate-200">
+                        <div className="flex items-center gap-3 min-w-0">
+                          <Avatar src={j.photoURL} name={j.name || j.email} size="sm" />
+                          <div className="min-w-0">
+                            <p className="font-semibold text-sm text-slate-900 truncate">{j.name || "Panel Judge"}</p>
+                            {(j.company || j.title) && (
+                              <p className="text-xs text-slate-600 truncate">{j.company || j.title}</p>
+                            )}
+                            <p className="text-xs text-slate-500 capitalize">{j.status}</p>
+                          </div>
+                        </div>
+                        {liUrl && (
+                          <a
+                            href={liUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="text-xs font-semibold text-[#1565D8] hover:underline shrink-0"
+                          >
+                            LinkedIn
+                          </a>
+                        )}
                       </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
             </div>

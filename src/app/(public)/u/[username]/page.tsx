@@ -4,7 +4,7 @@ import { useMemo } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { collection, doc, limit, query, where } from "firebase/firestore";
-import { Award, Code2, ExternalLink, MapPin, Trophy, UserPlus } from "lucide-react";
+import { Award, Code2, ExternalLink, GraduationCap, MapPin, Trophy, UserPlus } from "lucide-react";
 import { clientDb } from "@/lib/firebase/client";
 import { COLLECTIONS } from "@/lib/firebase/collections";
 import { useAuth } from "@/components/providers/AuthProvider";
@@ -90,12 +90,16 @@ export default function PublicProfilePage() {
           <div>
             <div className="flex items-center gap-2 flex-wrap">
               <h1 className="font-display font-bold text-2xl sm:text-3xl text-slate-900">{profile.displayName}</h1>
+              <span className={profile.userType === "student" ? "badge-blue" : profile.userType === "organizer" ? "badge-violet" : "badge-gray"}>
+                {profile.userType === "student" ? "Student" : profile.userType === "organizer" ? "Organizer" : "User"}
+              </span>
               {profile.lookingForTeam && <span className="badge-green">Looking for team</span>}
             </div>
             <p className="text-sm text-slate-500">@{profile.username}</p>
-            {(profile.college || profile.country) && (
+            {(profile.college || profile.degree || profile.country) && (
               <p className="text-xs text-slate-500 flex items-center gap-1 mt-1">
-                <MapPin size={12} /> {[profile.college, profile.country].filter(Boolean).join(" · ")}
+                {profile.userType === "student" ? <GraduationCap size={13} /> : <MapPin size={12} />}
+                {[profile.college, profile.degree, profile.graduationYear, profile.country].filter(Boolean).join(" · ")}
               </p>
             )}
           </div>

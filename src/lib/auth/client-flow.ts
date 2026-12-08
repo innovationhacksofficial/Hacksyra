@@ -2,8 +2,8 @@
 
 import type { User as FirebaseUser } from "firebase/auth";
 import { createServerSession } from "@/components/providers/AuthProvider";
-import { homeForRole, normalizeRole, safeNext } from "@/lib/auth/roles";
-import type { UserRole } from "@/types";
+import { isAdminRole, normalizeRole, resolvePostSignInPath, safeNext } from "@/lib/auth/roles";
+import type { AccountType, UserRole } from "@/types";
 
 /**
  * Runs after ANY successful Firebase sign-in/sign-up:
@@ -15,13 +15,25 @@ import type { UserRole } from "@/types";
  */
 export async function completeSignIn(
   fbUser: FirebaseUser,
-  opts: { requestedRole?: "participant" | "organizer"; displayName?: string; next?: string | null } = {}
+  opts: {
+    requestedRole?: "participant" | "organizer";
+    userType?: AccountType;
+    loginView?: "user" | "organizer" | "judge";
+    displayName?: string;
+    username?: string;
+    next?: string | null;
+  } = {}
 ): Promise<{ role: UserRole; redirectTo: string; isNewUser: boolean; onboardingComplete?: boolean }> {
   const token = await fbUser.getIdToken();
   const res = await fetch("/api/users/bootstrap", {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-    body: JSON.stringify({ role: opts.requestedRole, displayName: opts.displayName }),
+    body: JSON.stringify({
+      role: opts.requestedRole,
+      userType: opts.userType,
+      displayName: opts.displayName,
+      username: opts.username,
+    }),
   });
   const json = (await res.json().catch(() => ({}))) as { role?: string; created?: boolean; error?: { message?: string } };
   if (!res.ok) throw new Error(json.error?.message ?? "We couldn't finish setting up your account. Please try again.");
@@ -30,10 +42,20 @@ export async function completeSignIn(
   if (!ok) throw new Error("We couldn't start your session. Please try signing in again.");
 
   const role = normalizeRole(json.role);
-  const next = safeNext(opts.next);
   const isNewUser = Boolean(json.created);
-  // If user came from a specific destination (e.g. hackathon registration or team invite), send them straight there.
-  const redirectTo = next ?? (isNewUser ? "/onboarding" : homeForRole(role));
+  const safe = safeNext(opts.next);
+  // Admins always go directly to /admin (never onboarding or user workspaces).
+  let redirectTo = resolvePostSignInPath(role, safe, isNewUser);
+  const defaultWorkspaceNext = safe === "/dashboard" || safe === "/organizer" || safe === "/judge";
+  if (!isAdminRole(role) && opts.loginView && (!safe || defaultWorkspaceNext)) {
+    if (opts.loginView === "judge") {
+      redirectTo = "/judge";
+    } else if (opts.loginView === "organizer") {
+      redirectTo = isNewUser ? "/onboarding?next=%2Forganizer" : "/organizer";
+    } else {
+      redirectTo = isNewUser ? "/onboarding" : "/dashboard";
+    }
+  }
   return { role, redirectTo, isNewUser };
 }
 

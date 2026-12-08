@@ -66,7 +66,21 @@ describe("validateAllWizardSteps", () => {
       judgingCriteria: [{ id: "c1", name: "Only", description: "", weight: 60, maxScore: 10 }],
     });
     expect(issues.some((i) => i.step === 1)).toBe(true);
-    expect(issues.some((i) => i.step === 7)).toBe(true);
+    expect(issues.some((i) => i.step === 5)).toBe(true);
+  });
+
+  it("derives startDate/endDate when omitted and validates judging panel step 5 dates", () => {
+    const { startDate: _s, endDate: _e, ...fourDateDoc } = good;
+    void _s;
+    void _e;
+    expect(validateAllWizardSteps(fourDateDoc, { requireFutureDates: true, now })).toEqual([]);
+
+    const badJudging = validateAllWizardSteps({
+      ...fourDateDoc,
+      judgingStartDate: now + 15 * D,
+      judgingEndDate: now + 14 * D,
+    });
+    expect(badJudging.some((i) => i.step === 5)).toBe(true);
   });
 });
 

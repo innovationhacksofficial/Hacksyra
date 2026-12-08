@@ -127,3 +127,127 @@ export function buildRegistrationCongratsEmail(input: RegistrationCongratsInput)
     },
   };
 }
+
+export function judgeAddedEmail(opts: {
+  judgeName: string;
+  hackathonId?: string;
+  hackathonName: string;
+  organizerName?: string;
+  company?: string;
+  judgingStartFormatted?: string;
+  judgingEndFormatted?: string;
+  criteriaNames?: string[];
+}) {
+  const event = escapeHtml(opts.hackathonName || "HACKSYRA Hackathon");
+  const windowHtml = opts.judgingStartFormatted
+    ? `<p><strong>Judging Window:</strong> ${escapeHtml(opts.judgingStartFormatted)}${
+        opts.judgingEndFormatted ? ` – ${escapeHtml(opts.judgingEndFormatted)}` : ""
+      }</p>`
+    : "";
+  const criteriaHtml =
+    opts.criteriaNames && opts.criteriaNames.length > 0
+      ? `<p><strong>Judging Criteria:</strong> ${opts.criteriaNames.map(escapeHtml).join(", ")}</p>`
+      : "";
+  const judgeUrl = opts.hackathonId ? `/judge?hackathonId=${encodeURIComponent(opts.hackathonId)}` : "/judge";
+
+  return {
+    subject: `Approved as Judge: ${opts.hackathonName || "HACKSYRA Hackathon"}`,
+    html: renderEmail({
+      preheader: `You've been approved and added to the judging panel for ${opts.hackathonName || "a hackathon"}.`,
+      title: `You're approved to judge ${opts.hackathonName || "a HACKSYRA Hackathon"}`,
+      bodyHtml: `<p>Hi <strong>${escapeHtml(opts.judgeName)}</strong>,</p>
+<p><strong>${escapeHtml(opts.organizerName || "The organizing team")}</strong> added you${
+        opts.company ? ` (${escapeHtml(opts.company)})` : ""
+      } to the official Judging Panel for <strong>${event}</strong> on HACKSYRA.</p>
+${windowHtml}
+${criteriaHtml}
+<p>Your Judge Portal is now unlocked — open it anytime to view submitted projects and evaluate entries using the judging rubric.</p>`,
+      cta: { label: "Open Judge Portal & View Submissions", url: judgeUrl },
+    }),
+  };
+}
+
+export function judgingPeriodStartedEmail(opts: {
+  recipientName: string;
+  recipientRole: "judge" | "manager";
+  hackathonId?: string;
+  hackathonName: string;
+  judgingStartFormatted?: string;
+  judgingEndFormatted?: string;
+}) {
+  const isJudge = opts.recipientRole === "judge";
+  const event = escapeHtml(opts.hackathonName || "Hackathon");
+  const endLine = opts.judgingEndFormatted
+    ? `<p><strong>Judging Closes:</strong> ${escapeHtml(opts.judgingEndFormatted)}</p>`
+    : "";
+  const judgeUrl = opts.hackathonId ? `/judge?hackathonId=${encodeURIComponent(opts.hackathonId)}` : "/judge";
+  const orgUrl = opts.hackathonId ? `/organizer/judging?hackathonId=${encodeURIComponent(opts.hackathonId)}` : "/organizer/judging";
+  return {
+    subject: `Judging Period Started: ${opts.hackathonName}`,
+    html: renderEmail({
+      preheader: `Judging is now open for ${opts.hackathonName}.`,
+      title: `Judging is now open for ${opts.hackathonName}`,
+      bodyHtml: `<p>Hi <strong>${escapeHtml(opts.recipientName)}</strong>,</p>
+<p>The judging period for <strong>${event}</strong> has officially started${
+        opts.judgingStartFormatted ? ` (${escapeHtml(opts.judgingStartFormatted)})` : ""
+      }.</p>
+${endLine}
+<p>${
+        isJudge
+          ? "Click below to view all submitted projects, inspect demos, GitHub repos, and tech stacks, and score each project with the judging rubric."
+          : "All assigned judges and managers have been notified. Track live evaluation progress and publish winners from your Organizer Judging Console."
+      }</p>`,
+      cta: {
+        label: isJudge ? "Start Judging Now" : "Open Judging Console",
+        url: isJudge ? judgeUrl : orgUrl,
+      },
+    }),
+  };
+}
+
+export function judgePermissionRequestEmail(opts: {
+  organizerName: string;
+  hackathonId: string;
+  hackathonName: string;
+  judgeName: string;
+  judgeEmail: string;
+  expertise?: string;
+  linkedinUrl?: string;
+  note?: string;
+}) {
+  const event = escapeHtml(opts.hackathonName || "Hackathon");
+  const detailsRows = [
+    `<tr><td style="padding:6px 0;color:#64748B;">Candidate</td><td style="padding:6px 0;font-weight:700;color:#0F172A;">${escapeHtml(opts.judgeName)}</td></tr>`,
+    `<tr><td style="padding:6px 0;color:#64748B;">Email</td><td style="padding:6px 0;font-family:monospace;color:#1565D8;">${escapeHtml(opts.judgeEmail)}</td></tr>`,
+  ];
+  if (opts.expertise) {
+    detailsRows.push(
+      `<tr><td style="padding:6px 0;color:#64748B;">Role / Expertise</td><td style="padding:6px 0;font-weight:600;color:#0F172A;">${escapeHtml(opts.expertise)}</td></tr>`
+    );
+  }
+  if (opts.linkedinUrl) {
+    detailsRows.push(
+      `<tr><td style="padding:6px 0;color:#64748B;">LinkedIn / Profile</td><td style="padding:6px 0;color:#1565D8;">${escapeHtml(opts.linkedinUrl)}</td></tr>`
+    );
+  }
+  const noteBlock = opts.note
+    ? `<div style="margin:14px 0;padding:12px 14px;background:#EEF4FF;border-left:4px solid #1565D8;border-radius:8px;color:#1E293B;font-size:14px;">${escapeHtml(opts.note)}</div>`
+    : "";
+
+  return {
+    subject: `Judge Permission Request: ${opts.judgeName} for ${opts.hackathonName}`,
+    html: renderEmail({
+      preheader: `${opts.judgeName} requested permission to judge ${opts.hackathonName}.`,
+      title: `New Judge Request for ${opts.hackathonName}`,
+      bodyHtml: `<p>Hi <strong>${escapeHtml(opts.organizerName || "Organizer")}</strong>,</p>
+<p><strong>${escapeHtml(opts.judgeName)}</strong> is seeking permission to join the judging panel for <strong>${event}</strong>.</p>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:14px 0;padding:12px 16px;background:#F8FAFC;border:1px solid #E2E8F0;border-radius:12px;font-size:14px;">${detailsRows.join("")}</table>
+${noteBlock}
+<p>Review their details and approve or decline with one click from your Organizer Judging Console.</p>`,
+      cta: {
+        label: "Review Judge Request",
+        url: `/organizer/judging?hackathonId=${encodeURIComponent(opts.hackathonId)}`,
+      },
+    }),
+  };
+}

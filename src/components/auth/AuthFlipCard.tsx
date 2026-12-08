@@ -12,16 +12,18 @@ import {
   signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
   signInWithPopup,
+  signInWithRedirect,
+  getRedirectResult,
   signOut as fbSignOut,
   GoogleAuthProvider,
   GithubAuthProvider,
   updateProfile,
   sendEmailVerification,
 } from "firebase/auth";
-import { Eye, EyeOff, AlertCircle, ArrowRight, Users, Trophy } from "lucide-react";
+import { Eye, EyeOff, AlertCircle, ArrowRight, Trophy, Users, Gavel, CheckCircle2 } from "lucide-react";
 import { clientAuth } from "@/lib/firebase/client";
 import { completeSignIn, authErrorMessage } from "@/lib/auth/client-flow";
-import { homeForRole, normalizeRole, safeNext } from "@/lib/auth/roles";
+import { normalizeRole, resolvePostSignInPath } from "@/lib/auth/roles";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { publicEnv } from "@/lib/env";
 import { Button, Input, NotConfigured } from "@/components/ui";
@@ -29,13 +31,26 @@ import { AuthStatsPanel } from "@/components/auth/AuthStatsPanel";
 import { PasswordStrength } from "@/components/auth/PasswordStrength";
 
 const loginSchema = z.object({
-  email: z.string().trim().email("Enter a valid email address."),
+  email: z
+    .string()
+    .trim()
+    .min(2, "Enter your email or HACKSYRA username.")
+    .refine(
+      (v) =>
+        /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v) || /^@?[a-zA-Z0-9_]{3,20}$/.test(v),
+      "Enter a valid email or username (3–20 letters, numbers, or _)."
+    ),
   password: z.string().min(1, "Enter your password."),
 });
 
 const signupSchema = z
   .object({
     displayName: z.string().trim().min(2, "Enter your full name (at least 2 characters).").max(80),
+    username: z
+      .string()
+      .trim()
+      .transform((v) => v.replace(/^@+/, "").toLowerCase())
+      .refine((v) => /^[a-z0-9_]{3,20}$/.test(v), "Choose a unique username (3–20 lowercase letters, numbers, or _)."),
     email: z.string().trim().email("Enter a valid email address."),
     password: z
       .string()
@@ -78,17 +93,30 @@ export function AuthFlipCard({ initialMode }: { initialMode: "login" | "signup" 
   const { firebaseUser, role: currentRole, loading, notConfigured } = useAuth();
 
   const nextParam = params.get("next");
-  const roleParam = params.get("role") === "organizer" ? "organizer" : "participant";
+  const initialSignupType: "user" | "organizer" =
+    params.get("role") === "organizer" || nextParam?.startsWith("/organizer") ? "organizer" : "user";
+  const initialLoginType: "user" | "organizer" | "judge" =
+    params.get("role") === "judge" || nextParam?.startsWith("/judge")
+      ? "judge"
+      : params.get("role") === "organizer" || nextParam?.startsWith("/organizer")
+        ? "organizer"
+        : "user";
 
   const [mode, setMode] = useState<"login" | "signup">(initialMode);
-  const [role, setRole] = useState<"participant" | "organizer">(roleParam);
+  const [signupType, setSignupType] = useState<"user" | "organizer">(initialSignupType);
+  const [loginUserType, setLoginUserType] = useState<"user" | "organizer" | "judge">(initialLoginType);
   const [showLoginPw, setShowLoginPw] = useState(false);
   const [showSignupPw, setShowSignupPw] = useState(false);
   const [oauthLoading, setOauthLoading] = useState<string | null>(null);
   const [authError, setAuthError] = useState<string | null>(null);
+  const [usernameStatus, setUsernameStatus] = useState<"idle" | "checking" | "available" | "taken">("idle");
+  const [usernameHint, setUsernameHint] = useState<string | null>(null);
   const [autoRedirecting, setAutoRedirecting] = useState(false);
+  const [checkingRedirect, setCheckingRedirect] = useState(true);
   const activeSubmitRef = useRef(false);
   const triedAutoRef = useRef(false);
+  const triedRedirectRef = useRef(false);
+  const oauthRunRef = useRef(0);
 
   const loginForm = useForm<LoginValues>({
     resolver: zodResolver(loginSchema),
@@ -97,12 +125,87 @@ export function AuthFlipCard({ initialMode }: { initialMode: "login" | "signup" 
 
   const signupForm = useForm<SignupValues>({
     resolver: zodResolver(signupSchema),
-    defaultValues: { displayName: "", email: "", password: "", confirmPassword: "" },
+    defaultValues: { displayName: "", username: "", email: "", password: "", confirmPassword: "" },
   });
+
+  const watchedUsername = signupForm.watch("username") || "";
+  useEffect(() => {
+    const clean = watchedUsername.trim().replace(/^@+/, "").toLowerCase();
+    if (!clean) {
+      setUsernameStatus("idle");
+      setUsernameHint(null);
+      return;
+    }
+    if (!/^[a-z0-9_]{3,20}$/.test(clean)) {
+      setUsernameStatus("idle");
+      setUsernameHint("Use 3–20 lowercase letters, numbers, or underscores.");
+      return;
+    }
+    setUsernameStatus("checking");
+    const timer = window.setTimeout(async () => {
+      try {
+        const res = await fetch(`/api/users/check-username?username=${encodeURIComponent(clean)}`);
+        const json = (await res.json().catch(() => ({}))) as { valid?: boolean; available?: boolean; reason?: string };
+        if (json.valid && json.available) {
+          setUsernameStatus("available");
+          setUsernameHint(`@${clean} is unique and available`);
+        } else {
+          setUsernameStatus("taken");
+          setUsernameHint(json.reason || `@${clean} is already taken`);
+        }
+      } catch {
+        setUsernameStatus("idle");
+      }
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [watchedUsername]);
+
+  // Handle redirect-based OAuth return (fallback when popups are blocked or user chooses redirect).
+  useEffect(() => {
+    if (notConfigured || triedRedirectRef.current) return;
+    triedRedirectRef.current = true;
+    (async () => {
+      try {
+        const res = await getRedirectResult(clientAuth());
+        if (res?.user) {
+          activeSubmitRef.current = true;
+          setAutoRedirecting(true);
+          let saved: {
+            mode?: "login" | "signup";
+            signupType?: "user" | "organizer";
+            loginUserType?: "user" | "organizer" | "judge";
+            next?: string | null;
+          } = {};
+          try {
+            saved = JSON.parse(sessionStorage.getItem("hacksyra_oauth_ctx") || "{}");
+            sessionStorage.removeItem("hacksyra_oauth_ctx");
+          } catch {
+            /* ignore */
+          }
+          const reqMode = saved.mode ?? mode;
+          const reqSignupType = saved.signupType ?? signupType;
+          const reqLoginType = saved.loginUserType ?? loginUserType;
+          const activeView = reqMode === "signup" ? reqSignupType : reqLoginType;
+          const { redirectTo } = await completeSignIn(res.user, {
+            requestedRole: activeView === "organizer" ? "organizer" : "participant",
+            userType: activeView === "organizer" ? "organizer" : "user",
+            loginView: activeView,
+            next: saved.next ?? nextParam,
+          });
+          window.location.assign(redirectTo);
+          return;
+        }
+      } catch (err) {
+        setAuthError(authErrorMessage(err));
+      } finally {
+        setCheckingRedirect(false);
+      }
+    })();
+  }, [notConfigured, mode, signupType, loginUserType, nextParam]);
 
   // If the visitor already has a Firebase user session (e.g. visited /login while signed in), verify cookie once and enter.
   useEffect(() => {
-    if (loading || !firebaseUser || activeSubmitRef.current || triedAutoRef.current) return;
+    if (loading || checkingRedirect || !firebaseUser || activeSubmitRef.current || triedAutoRef.current) return;
     triedAutoRef.current = true;
     setAutoRedirecting(true);
 
@@ -111,7 +214,7 @@ export function AuthFlipCard({ initialMode }: { initialMode: "login" | "signup" 
         const sessRes = await fetch("/api/auth/session", { credentials: "same-origin" });
         const sess = (await sessRes.json().catch(() => ({}))) as { authenticated?: boolean; role?: string };
         if (sess.authenticated) {
-          const dest = safeNext(nextParam) ?? homeForRole(normalizeRole(sess.role ?? currentRole));
+          const dest = resolvePostSignInPath(normalizeRole(sess.role ?? currentRole), nextParam, false);
           window.location.assign(dest);
           return;
         }
@@ -124,12 +227,19 @@ export function AuthFlipCard({ initialMode }: { initialMode: "login" | "signup" 
         setAuthError(authErrorMessage(err));
       }
     })();
-  }, [loading, firebaseUser, nextParam, currentRole]);
+  }, [loading, checkingRedirect, firebaseUser, nextParam, currentRole]);
+
+  function cancelOAuth() {
+    oauthRunRef.current += 1;
+    setOauthLoading(null);
+    activeSubmitRef.current = false;
+  }
 
   function flipTo(target: "login" | "signup") {
     if (typeof document !== "undefined" && document.activeElement instanceof HTMLElement) {
       document.activeElement.blur();
     }
+    cancelOAuth();
     setAuthError(null);
     setMode(target);
     const qs = new URLSearchParams(window.location.search);
@@ -138,11 +248,32 @@ export function AuthFlipCard({ initialMode }: { initialMode: "login" | "signup" 
   }
 
   async function onLoginSubmit(values: LoginValues) {
+    cancelOAuth();
     setAuthError(null);
     activeSubmitRef.current = true;
     try {
-      const cred = await signInWithEmailAndPassword(clientAuth(), values.email, values.password);
-      const { redirectTo } = await completeSignIn(cred.user, { next: nextParam });
+      const rawId = values.email.trim();
+      let resolvedEmail = rawId.toLowerCase();
+      if (!rawId.includes("@") || rawId.startsWith("@") || !rawId.includes(".")) {
+        const res = await fetch("/api/auth/resolve-identifier", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ identifier: rawId }),
+        });
+        const json = (await res.json().catch(() => ({}))) as { email?: string; error?: { message?: string } };
+        if (!res.ok || !json.email) {
+          throw new Error(json.error?.message ?? "No HACKSYRA account found with that username.");
+        }
+        resolvedEmail = json.email;
+      }
+
+      const cred = await signInWithEmailAndPassword(clientAuth(), resolvedEmail, values.password);
+      const { redirectTo } = await completeSignIn(cred.user, {
+        requestedRole: loginUserType === "organizer" ? "organizer" : "participant",
+        userType: loginUserType === "organizer" ? "organizer" : "user",
+        loginView: loginUserType,
+        next: nextParam,
+      });
       window.location.assign(redirectTo);
     } catch (err) {
       activeSubmitRef.current = false;
@@ -151,15 +282,27 @@ export function AuthFlipCard({ initialMode }: { initialMode: "login" | "signup" 
   }
 
   async function onSignupSubmit(values: SignupValues) {
+    cancelOAuth();
     setAuthError(null);
     activeSubmitRef.current = true;
     try {
+      const checkRes = await fetch(`/api/users/check-username?username=${encodeURIComponent(values.username)}`);
+      const checkJson = (await checkRes.json().catch(() => ({}))) as { available?: boolean; reason?: string };
+      if (!checkRes.ok || !checkJson.available) {
+        activeSubmitRef.current = false;
+        signupForm.setError("username", { message: checkJson.reason || "That username is already taken. Choose another." });
+        return;
+      }
+
       const cred = await createUserWithEmailAndPassword(clientAuth(), values.email, values.password);
       await updateProfile(cred.user, { displayName: values.displayName });
       sendEmailVerification(cred.user).catch(() => {});
       const { redirectTo } = await completeSignIn(cred.user, {
-        requestedRole: role,
+        requestedRole: signupType === "organizer" ? "organizer" : "participant",
+        userType: signupType,
+        loginView: signupType,
         displayName: values.displayName,
+        username: values.username,
         next: nextParam,
       });
       window.location.assign(redirectTo);
@@ -169,23 +312,60 @@ export function AuthFlipCard({ initialMode }: { initialMode: "login" | "signup" 
     }
   }
 
+  function buildOAuthProvider(provider: "google" | "github") {
+    if (provider === "google") {
+      const gp = new GoogleAuthProvider();
+      gp.setCustomParameters({ prompt: "select_account" });
+      return gp;
+    }
+    return new GithubAuthProvider();
+  }
+
+  async function startOAuthRedirect(provider: "google" | "github") {
+    try {
+      sessionStorage.setItem(
+        "hacksyra_oauth_ctx",
+        JSON.stringify({ mode, signupType, loginUserType, next: nextParam })
+      );
+    } catch {
+      /* ignore */
+    }
+    await signInWithRedirect(clientAuth(), buildOAuthProvider(provider));
+  }
+
   async function handleOAuth(provider: "google" | "github") {
+    const runId = ++oauthRunRef.current;
     setAuthError(null);
     setOauthLoading(provider);
     activeSubmitRef.current = true;
     try {
-      const p = provider === "google" ? new GoogleAuthProvider() : new GithubAuthProvider();
-      const cred = await signInWithPopup(clientAuth(), p);
+      const cred = await signInWithPopup(clientAuth(), buildOAuthProvider(provider));
+      if (oauthRunRef.current !== runId) return;
+      const activeView = mode === "signup" ? signupType : loginUserType;
       const { redirectTo } = await completeSignIn(cred.user, {
-        requestedRole: mode === "signup" ? role : undefined,
+        requestedRole: activeView === "organizer" ? "organizer" : "participant",
+        userType: activeView === "organizer" ? "organizer" : "user",
+        loginView: activeView,
         next: nextParam,
       });
+      if (oauthRunRef.current !== runId) return;
       window.location.assign(redirectTo);
     } catch (err) {
+      if (oauthRunRef.current !== runId) return;
+      const code = (err as { code?: string })?.code;
+      if (code === "auth/popup-blocked") {
+        await startOAuthRedirect(provider).catch((re) => {
+          activeSubmitRef.current = false;
+          setAuthError(authErrorMessage(re));
+        });
+        return;
+      }
       activeSubmitRef.current = false;
       setAuthError(authErrorMessage(err));
     } finally {
-      setOauthLoading(null);
+      if (oauthRunRef.current === runId) {
+        setOauthLoading(null);
+      }
     }
   }
 
@@ -200,7 +380,8 @@ export function AuthFlipCard({ initialMode }: { initialMode: "login" | "signup" 
     );
   }
 
-  const busy = loginForm.formState.isSubmitting || signupForm.formState.isSubmitting || !!oauthLoading || autoRedirecting;
+  const formBusy = loginForm.formState.isSubmitting || signupForm.formState.isSubmitting || autoRedirecting;
+  const oauthBusy = formBusy || !!oauthLoading;
 
   const mobileBrandHeader = (
     <div className="md:hidden flex items-center justify-between mb-5 pb-4 border-b border-slate-100">
@@ -228,28 +409,51 @@ export function AuthFlipCard({ initialMode }: { initialMode: "login" | "signup" 
   ) : null;
 
   const oauthButtons = (labelPrefix: string) => (
-    <div className={`grid gap-2.5 ${publicEnv.githubAuthEnabled ? "grid-cols-1 sm:grid-cols-2" : "grid-cols-1"}`}>
-      <Button
-        variant="secondary"
-        onClick={() => handleOAuth("google")}
-        loading={oauthLoading === "google"}
-        disabled={busy}
-        leftIcon={<GoogleIcon />}
-        className="w-full"
-      >
-        {labelPrefix} with Google
-      </Button>
-      {publicEnv.githubAuthEnabled && (
+    <div className="space-y-1.5">
+      <div className={`grid gap-2.5 ${publicEnv.githubAuthEnabled ? "grid-cols-1 sm:grid-cols-2" : "grid-cols-1"}`}>
         <Button
           variant="secondary"
-          onClick={() => handleOAuth("github")}
-          loading={oauthLoading === "github"}
-          disabled={busy}
-          leftIcon={<GithubIcon />}
+          onClick={() => handleOAuth("google")}
+          loading={oauthLoading === "google"}
+          disabled={oauthBusy}
+          leftIcon={<GoogleIcon />}
           className="w-full"
         >
-          {labelPrefix} with GitHub
+          {labelPrefix} with Google
         </Button>
+        {publicEnv.githubAuthEnabled && (
+          <Button
+            variant="secondary"
+            onClick={() => handleOAuth("github")}
+            loading={oauthLoading === "github"}
+            disabled={oauthBusy}
+            leftIcon={<GithubIcon />}
+            className="w-full"
+          >
+            {labelPrefix} with GitHub
+          </Button>
+        )}
+      </div>
+      {oauthLoading && (
+        <div className="flex items-center justify-between gap-2 px-1 text-[11px] text-slate-500">
+          <span>Complete sign-in in the {oauthLoading === "google" ? "Google" : "GitHub"} popup...</span>
+          <div className="flex items-center gap-2.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => void startOAuthRedirect(oauthLoading as "google" | "github")}
+              className="font-semibold text-[#1565D8] hover:underline"
+            >
+              Use redirect
+            </button>
+            <button
+              type="button"
+              onClick={cancelOAuth}
+              className="font-semibold text-slate-600 hover:text-red-600 hover:underline"
+            >
+              Cancel
+            </button>
+          </div>
+        </div>
       )}
     </div>
   );
@@ -279,13 +483,48 @@ export function AuthFlipCard({ initialMode }: { initialMode: "login" | "signup" 
           <div className="w-full md:w-[58%] p-6 sm:p-9 lg:p-10 flex flex-col justify-center">
             {mobileBrandHeader}
 
-            <div className="mb-5">
+            <div className="mb-4">
               <h1 className="font-display font-bold text-2xl sm:text-3xl text-slate-900 tracking-tight">
                 Log in to HACKSYRA
               </h1>
               <p className="text-xs sm:text-sm text-slate-500 mt-1">
-                Continue competing, managing teams, or hosting your next hackathon.
+                Select User, Organizer, or Judge view when signing in — admin emails enter the Admin Panel directly.
               </p>
+            </div>
+
+            {/* User / Organizer / Judge chooser on login */}
+            <div className="bg-slate-100 p-1 rounded-2xl grid grid-cols-3 gap-1 mb-4 border-2 border-slate-200">
+              {(
+                [
+                  { id: "user", label: "User", icon: Users },
+                  { id: "organizer", label: "Organizer", icon: Trophy },
+                  { id: "judge", label: "Judge", icon: Gavel },
+                ] as const
+              ).map((opt) => {
+                const active = loginUserType === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setLoginUserType(opt.id)}
+                    className={`relative flex items-center justify-center gap-1.5 py-2.5 px-2.5 rounded-xl text-xs sm:text-sm font-bold transition-colors min-h-[44px] ${
+                      active ? "text-[#1565D8]" : "text-slate-700 hover:text-slate-900"
+                    }`}
+                  >
+                    {active && (
+                      <motion.span
+                        layoutId="login-type-pill"
+                        transition={{ duration: reduced ? 0.01 : 0.2 }}
+                        className="absolute inset-0 bg-white rounded-xl shadow-xs border-2 border-[#1565D8]/45"
+                      />
+                    )}
+                    <span className="relative z-10 flex items-center gap-1.5">
+                      <opt.icon size={15} />
+                      <span>{opt.label}</span>
+                    </span>
+                  </button>
+                );
+              })}
             </div>
 
             <div className="space-y-4">
@@ -303,10 +542,10 @@ export function AuthFlipCard({ initialMode }: { initialMode: "login" | "signup" 
 
               <form onSubmit={loginForm.handleSubmit(onLoginSubmit)} className="space-y-3.5" noValidate>
                 <Input
-                  label="Email"
-                  type="email"
-                  autoComplete="email"
-                  placeholder="you@example.com"
+                  label="Email or HACKSYRA Username"
+                  type="text"
+                  autoComplete="username"
+                  placeholder="you@example.com or @username"
                   required
                   error={loginForm.formState.errors.email?.message}
                   {...loginForm.register("email")}
@@ -351,11 +590,17 @@ export function AuthFlipCard({ initialMode }: { initialMode: "login" | "signup" 
                   type="submit"
                   size="lg"
                   loading={loginForm.formState.isSubmitting || autoRedirecting}
-                  disabled={busy}
+                  disabled={formBusy}
                   rightIcon={<ArrowRight size={16} />}
                   className="w-full"
                 >
-                  {autoRedirecting ? "Entering workspace..." : "Log in"}
+                  {autoRedirecting
+                    ? "Entering workspace..."
+                    : loginUserType === "organizer"
+                      ? "Log in as Organizer"
+                      : loginUserType === "judge"
+                        ? "Log in as Judge"
+                        : "Log in as User"}
                 </Button>
               </form>
 
@@ -399,33 +644,33 @@ export function AuthFlipCard({ initialMode }: { initialMode: "login" | "signup" 
                 Create your account
               </h1>
               <p className="text-xs sm:text-sm text-slate-500 mt-1">
-                Start as a participant or organizer — anyone can host a hackathon.
+                Join as a User or Organizer — anyone can build or host a hackathon.
               </p>
             </div>
 
-            {/* Role chooser: Participant / Organizer */}
-            <div className="bg-slate-100 p-1 rounded-2xl grid grid-cols-2 gap-1 mb-4 border border-slate-200/70">
+            {/* Account type chooser: User / Organizer */}
+            <div className="bg-slate-100 p-1 rounded-2xl grid grid-cols-2 gap-1 mb-4 border-2 border-slate-200">
               {(
                 [
-                  { id: "participant", label: "Participant", sub: "Join & build", icon: Users },
+                  { id: "user", label: "User", sub: "Compete & build", icon: Users },
                   { id: "organizer", label: "Organizer", sub: "Host hackathons", icon: Trophy },
                 ] as const
               ).map((opt) => {
-                const active = role === opt.id;
+                const active = signupType === opt.id;
                 return (
                   <button
                     key={opt.id}
                     type="button"
-                    onClick={() => setRole(opt.id)}
-                    className={`relative flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs sm:text-sm font-semibold transition-colors min-h-[44px] ${
-                      active ? "text-[#1565D8]" : "text-slate-600 hover:text-slate-900"
+                    onClick={() => setSignupType(opt.id)}
+                    className={`relative flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs sm:text-sm font-bold transition-colors min-h-[44px] ${
+                      active ? "text-[#1565D8]" : "text-slate-700 hover:text-slate-900"
                     }`}
                   >
                     {active && (
                       <motion.span
                         layoutId="signup-role-pill"
                         transition={{ duration: reduced ? 0.01 : 0.2 }}
-                        className="absolute inset-0 bg-white rounded-xl shadow-xs border border-slate-200/80"
+                        className="absolute inset-0 bg-white rounded-xl shadow-xs border-2 border-[#1565D8]/45"
                       />
                     )}
                     <span className="relative z-10 flex items-center gap-2">
@@ -451,14 +696,45 @@ export function AuthFlipCard({ initialMode }: { initialMode: "login" | "signup" 
               {mode === "signup" && errorBanner}
 
               <form onSubmit={signupForm.handleSubmit(onSignupSubmit)} className="space-y-3" noValidate>
-                <Input
-                  label="Full Name"
-                  autoComplete="name"
-                  placeholder="Priya Nair"
-                  required
-                  error={signupForm.formState.errors.displayName?.message}
-                  {...signupForm.register("displayName")}
-                />
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <Input
+                    label="Full Name"
+                    autoComplete="name"
+                    placeholder="Priya Nair"
+                    required
+                    error={signupForm.formState.errors.displayName?.message}
+                    {...signupForm.register("displayName")}
+                  />
+
+                  <div>
+                    <Input
+                      label="Unique Username"
+                      autoComplete="username"
+                      placeholder="@priya_dev"
+                      required
+                      error={signupForm.formState.errors.username?.message}
+                      rightAdornment={
+                        usernameStatus === "available" ? (
+                          <CheckCircle2 size={16} className="text-emerald-600" />
+                        ) : undefined
+                      }
+                      {...signupForm.register("username")}
+                    />
+                    {usernameHint && !signupForm.formState.errors.username?.message && (
+                      <p
+                        className={`text-[11px] font-bold mt-1 ${
+                          usernameStatus === "available"
+                            ? "text-emerald-600"
+                            : usernameStatus === "taken"
+                              ? "text-red-600"
+                              : "text-slate-500"
+                        }`}
+                      >
+                        {usernameHint}
+                      </p>
+                    )}
+                  </div>
+                </div>
 
                 <Input
                   label="Email"
@@ -535,11 +811,11 @@ export function AuthFlipCard({ initialMode }: { initialMode: "login" | "signup" 
                   type="submit"
                   size="lg"
                   loading={signupForm.formState.isSubmitting}
-                  disabled={busy}
+                  disabled={formBusy}
                   rightIcon={<ArrowRight size={16} />}
                   className="w-full"
                 >
-                  Create {role === "organizer" ? "Organizer" : "Participant"} Account
+                  Create {signupType === "organizer" ? "Organizer" : "User"} Account
                 </Button>
               </form>
 

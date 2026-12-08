@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Calendar, Edit3, Eye, Gavel, Megaphone, Plus, Tag, Users } from "lucide-react";
+import { Calendar, Edit3, Eye, Gavel, Megaphone, Plus, Users } from "lucide-react";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { useMyHackathons } from "@/lib/data/hooks";
 import { formatInZone, toDate } from "@/lib/domain/dates";
@@ -111,9 +111,6 @@ export default function OrganizerEventsPage() {
                     </Button>
                     <Button variant="secondary" size="sm" href={`/organizer/announcements?hackathonId=${h.id}`} leftIcon={<Megaphone size={14} />}>
                       Announce
-                    </Button>
-                    <Button variant="secondary" size="sm" href={`/organizer/coupons?hackathonId=${h.id}`} leftIcon={<Tag size={14} />}>
-                      Coupons
                     </Button>
                   </div>
                 )}

@@ -1,5 +1,5 @@
 import type { Timestamp } from "firebase/firestore";
-import type { HackathonCategory, HackathonStatus, UserRole, VerificationStatus } from "@/types";
+import type { AccountType, HackathonCategory, HackathonStatus, UserRole, VerificationStatus } from "@/types";
 
 // ============================================
 // ADMIN — types used by the admin console and /api/admin/*
@@ -106,6 +106,7 @@ export type AdminUserDoc = {
   username?: string;
   photoURL?: string;
   roles?: UserRole[];
+  userType?: AccountType;
   isBanned?: boolean;
   banReason?: string;
   bannedAt?: Timestamp;
@@ -113,6 +114,8 @@ export type AdminUserDoc = {
   createdAt?: Timestamp;
   lastActiveAt?: Timestamp;
   college?: string;
+  degree?: string;
+  graduationYear?: string;
   organization?: string;
   country?: string;
 };

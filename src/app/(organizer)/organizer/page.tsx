@@ -6,12 +6,14 @@ import {
   AlertTriangle,
   BarChart3,
   Calendar,
+  Eye,
   FileCode2,
   Gavel,
   IndianRupee,
   Megaphone,
   Plus,
   QrCode,
+  Trophy,
   Users,
 } from "lucide-react";
 import { clientDb, firebaseReady } from "@/lib/firebase/client";
@@ -61,12 +63,24 @@ export default function OrganizerOverviewPage() {
 
   const allEvents = events ?? [];
   const liveCount = allEvents.filter((e) => isLive(e.status)).length;
+  const draftCount = allEvents.filter((e) => e.status === "draft").length;
   const actionNeeded = allEvents.filter((e) => ["more_info_required", "rejected", "payment_pending"].includes(e.status));
-  const pendingReview = allEvents.filter((e) => e.status === "pending_review").length;
 
-  const ticketRevenuePaise = (orders ?? [])
-    .filter((o) => o.kind === "registration" && o.status === "paid")
-    .reduce((sum, o) => sum + (o.total ?? 0), 0);
+  const paidOrders = (orders ?? []).filter((o) => o.kind === "registration" && o.status === "paid");
+  const ticketRevenuePaise = paidOrders.reduce((sum, o) => sum + (o.total ?? 0), 0);
+  const paidEventsCount = allEvents.filter((e) => !e.isFree).length;
+
+  const allRegs = regs ?? [];
+  const confirmedRegs = allRegs.filter((r) => r.status === "confirmed" || r.status === "checked_in").length;
+  const checkedInRegs = allRegs.filter((r) => Boolean(r.checkedInAt) || r.status === "checked_in").length;
+
+  const activeSubs = (subs ?? []).filter((s) => s.status !== "withdrawn");
+  const submittedSubs = activeSubs.filter((s) => s.status === "submitted" || s.status === "winner" || s.status === "finalist").length;
+  const draftSubs = activeSubs.filter((s) => s.status === "draft").length;
+
+  const totalViews = allEvents.reduce((sum, e) => sum + (e.viewCount ?? 0), 0);
+  const totalPrizePoolInPaise = allEvents.reduce((sum, e) => sum + (e.totalPrizeInPaise ?? 0), 0);
+  const totalPrizeSlots = allEvents.reduce((sum, e) => sum + (e.prizes?.length ?? 0), 0);
 
   return (
     <div className="space-y-6 pb-8">
@@ -100,18 +114,58 @@ export default function OrganizerOverviewPage() {
       )}
 
       {isLoading ? (
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          <StatSkeleton />
+          <StatSkeleton />
           <StatSkeleton />
           <StatSkeleton />
           <StatSkeleton />
           <StatSkeleton />
         </div>
       ) : (
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-          <StatCard label="My Hackathons" value={<AnimatedNumber value={allEvents.length} />} hint={`${liveCount} live · ${pendingReview} pending`} icon={<Calendar size={18} />} tone="blue" />
-          <StatCard label="Total Registrations" value={<AnimatedNumber value={(regs ?? []).length} />} icon={<Users size={18} />} tone="green" />
-          <StatCard label="Ticket Revenue" value={formatMoney(ticketRevenuePaise)} icon={<IndianRupee size={18} />} tone="amber" />
-          <StatCard label="Project Submissions" value={<AnimatedNumber value={(subs ?? []).filter((s) => s.status !== "withdrawn").length} />} icon={<FileCode2 size={18} />} tone="violet" />
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          <StatCard
+            label="My Hackathons"
+            value={<AnimatedNumber value={allEvents.length} />}
+            hint={`${liveCount} live · ${draftCount} draft(s)`}
+            icon={<Calendar size={18} />}
+            tone="blue"
+          />
+          <StatCard
+            label="Total Registrations"
+            value={<AnimatedNumber value={allRegs.length} />}
+            hint={`${confirmedRegs} confirmed · ${checkedInRegs} checked in`}
+            icon={<Users size={18} />}
+            tone="green"
+          />
+          <StatCard
+            label="Total Revenue"
+            value={formatMoney(ticketRevenuePaise)}
+            hint={`${paidOrders.length} paid ticket(s) · ${paidEventsCount} paid event(s)`}
+            icon={<IndianRupee size={18} />}
+            tone="amber"
+          />
+          <StatCard
+            label="Total Submissions"
+            value={<AnimatedNumber value={activeSubs.length} />}
+            hint={`${submittedSubs} submitted · ${draftSubs} draft`}
+            icon={<FileCode2 size={18} />}
+            tone="violet"
+          />
+          <StatCard
+            label="Total Page Views"
+            value={<AnimatedNumber value={totalViews} />}
+            hint={`Across ${allEvents.length} hosted event(s)`}
+            icon={<Eye size={18} />}
+            tone="blue"
+          />
+          <StatCard
+            label="Total Prize Pool"
+            value={formatMoney(totalPrizePoolInPaise)}
+            hint={`${totalPrizeSlots} prize tier(s) offered`}
+            icon={<Trophy size={18} />}
+            tone="green"
+          />
         </div>
       )}
 
@@ -150,7 +204,7 @@ export default function OrganizerOverviewPage() {
           <EmptyState
             icon={<Calendar size={22} />}
             title="Launch your first hackathon"
-            description="Use our 9-step wizard with autosave, tracks, tickets, and judging rubrics to go live fast."
+            description="Use our 7-step wizard with autosave, judging panel, tracks, tickets, and instant live publishing."
             action={<Button href="/organizer/create">Create Hackathon</Button>}
           />
         ) : (
@@ -164,7 +218,7 @@ export default function OrganizerOverviewPage() {
                   </div>
                   <h3 className="font-display font-bold text-base sm:text-lg text-slate-900 truncate">{h.name || "Untitled draft"}</h3>
                   <p className="text-xs text-slate-500">
-                    {h.registrationCount ?? 0} registered · {h.teamCount ?? 0} teams · {h.submissionCount ?? 0} submissions
+                    {h.registrationCount ?? 0} registered · {h.submissionCount ?? 0} submissions · {formatMoney(h.totalPrizeInPaise ?? 0)} prize pool
                   </p>
                 </div>
                 <div className="flex flex-wrap gap-2 pt-2 border-t border-slate-100">

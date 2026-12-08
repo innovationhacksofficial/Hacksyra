@@ -4,9 +4,10 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { collection, query, where, getDocs } from "firebase/firestore";
-import { Search, Trophy, Code2, Users, ArrowRight, X, Clock, Sparkles } from "lucide-react";
+import { Search, Trophy, Code2, Users, ArrowRight, X, Clock, Sparkles, ShieldCheck } from "lucide-react";
 import { clientDb, firebaseReady } from "@/lib/firebase/client";
 import { COLLECTIONS } from "@/lib/firebase/collections";
+import { useAuth } from "@/components/providers/AuthProvider";
 import { StatusBadge, Avatar } from "@/components/ui/Primitives";
 import type { Hackathon, Project, UserProfile } from "@/types";
 
@@ -19,6 +20,7 @@ const RECENT_KEY = "hacksyra_recent_searches";
 
 export function CommandSearch({ open, onClose }: { open: boolean; onClose: () => void }) {
   const router = useRouter();
+  const { isAdmin } = useAuth();
   const reduced = useReducedMotion();
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -308,8 +310,10 @@ export function CommandSearch({ open, onClose }: { open: boolean; onClose: () =>
                       {[
                         { label: "Browse Hackathons", sub: "Live & upcoming events", href: "/hackathons", icon: Trophy },
                         { label: "Explore Projects", sub: "Built by the community", href: "/projects", icon: Code2 },
-                        { label: "Find Builders", sub: "Team up with teammates", href: "/builders", icon: Users },
-                        { label: "Host a Hackathon", sub: "Create, pay fee & go live", href: "/organizer/create", icon: Sparkles },
+                        { label: "Find Users & Students", sub: "Connect with students & builders", href: "/builders", icon: Users },
+                        isAdmin
+                          ? { label: "Admin Panel", sub: "Review events, users & settings", href: "/admin", icon: ShieldCheck }
+                          : { label: "Host a Hackathon", sub: "Create, pay fee & go live", href: "/organizer/create", icon: Sparkles },
                       ].map((q) => (
                         <button
                           key={q.href}

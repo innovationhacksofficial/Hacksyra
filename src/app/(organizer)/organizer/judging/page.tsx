@@ -1,10 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { collection, query, where } from "firebase/firestore";
-import { ExternalLink, Gavel, Plus, Trash2, Trophy, UserCheck } from "lucide-react";
+import { AtSign, BellRing, Building2, Check, ExternalLink, Gavel, Mail, Plus, Trash2, Trophy, UserCheck, X } from "lucide-react";
 import { clientDb, firebaseReady } from "@/lib/firebase/client";
 import { COLLECTIONS } from "@/lib/firebase/collections";
 import { useAuth } from "@/components/providers/AuthProvider";
@@ -12,6 +12,7 @@ import { useLiveQuery } from "@/lib/data/live";
 import { useMyHackathons } from "@/lib/data/hooks";
 import { api } from "@/lib/api-client";
 import {
+  Avatar,
   Button,
   CardSkeleton,
   EmptyState,
@@ -22,9 +23,33 @@ import {
   Tabs,
   useToast,
 } from "@/components/ui";
-import type { SubmissionWithMeta } from "@/types";
+import type { JudgeInvite, SubmissionWithMeta } from "@/types";
 
 type WinnerSelection = { submissionId: string; prizeName: string; prizeId?: string; rank: number };
+
+type JudgeRequestDoc = {
+  id: string;
+  uid: string;
+  email: string;
+  username?: string;
+  photoURL?: string;
+  company?: string;
+  name: string;
+  expertise?: string;
+  linkedinUrl?: string;
+  note?: string;
+  status: "pending" | "approved" | "declined";
+};
+
+type LookupUser = {
+  uid: string;
+  username: string;
+  name: string;
+  email: string;
+  photoURL?: string;
+  company?: string;
+  linkedinUrl?: string;
+};
 
 function JudgingInner() {
   const { firebaseUser, notConfigured } = useAuth();
@@ -36,18 +61,75 @@ function JudgingInner() {
   const [hackathonId, setHackathonId] = useState(params.get("hackathonId") ?? "");
   const [tab, setTab] = useState("judges");
 
-  const [judgeEmail, setJudgeEmail] = useState("");
+  const [judgeIdentifier, setJudgeIdentifier] = useState("");
   const [judgeName, setJudgeName] = useState("");
+  const [judgeCompany, setJudgeCompany] = useState("");
   const [addingJudge, setAddingJudge] = useState(false);
+  const [lookupMatches, setLookupMatches] = useState<LookupUser[]>([]);
+  const [selectedMatch, setSelectedMatch] = useState<LookupUser | null>(null);
+
+  const [enrichedJudges, setEnrichedJudges] = useState<JudgeInvite[] | null>(null);
+  const [requests, setRequests] = useState<JudgeRequestDoc[]>([]);
+  const [reqActionId, setReqActionId] = useState<string | null>(null);
+  const [notifyingStart, setNotifyingStart] = useState(false);
 
   const [picks, setPicks] = useState<WinnerSelection[]>([]);
   const [publishing, setPublishing] = useState(false);
+
+  useEffect(() => {
+    const qId = params.get("hackathonId");
+    if (qId) setHackathonId(qId);
+  }, [params]);
 
   useEffect(() => {
     if (!hackathonId && events && events.length > 0) setHackathonId(events[0].id);
   }, [events, hackathonId]);
 
   const activeHackathon = (events ?? []).find((e) => e.id === hackathonId);
+  const displayedJudges = enrichedJudges ?? activeHackathon?.judgeInvites ?? [];
+
+  const loadJudgeData = useCallback(async () => {
+    if (!hackathonId) return;
+    try {
+      const res = await api<{ judges?: JudgeInvite[]; requests?: JudgeRequestDoc[] }>(
+        `/api/organizer/hackathons/${hackathonId}/judges`
+      );
+      setEnrichedJudges(res.judges ?? null);
+      setRequests(res.requests ?? []);
+    } catch {
+      /* ignore silent reload error */
+    }
+  }, [hackathonId]);
+
+  useEffect(() => {
+    setEnrichedJudges(null);
+    void loadJudgeData();
+  }, [loadJudgeData]);
+
+  // Live @username lookup preview when typing identifier
+  useEffect(() => {
+    const raw = judgeIdentifier.trim();
+    if (!hackathonId || !raw || raw.includes("@") && !raw.startsWith("@")) {
+      setLookupMatches([]);
+      return;
+    }
+    const clean = raw.replace(/^@+/, "");
+    if (clean.length < 2) {
+      setLookupMatches([]);
+      return;
+    }
+    const timer = window.setTimeout(async () => {
+      try {
+        const res = await api<{ users?: LookupUser[] }>(
+          `/api/organizer/hackathons/${hackathonId}/judges/lookup?q=${encodeURIComponent(clean)}`
+        );
+        setLookupMatches(res.users ?? []);
+      } catch {
+        setLookupMatches([]);
+      }
+    }, 220);
+    return () => window.clearTimeout(timer);
+  }, [hackathonId, judgeIdentifier]);
 
   const { data: submissions, isLoading: subsLoading } = useLiveQuery<SubmissionWithMeta>(
     ["org-judging-subs", hackathonId || null],
@@ -60,22 +142,90 @@ function JudgingInner() {
     .filter((s) => s.status !== "withdrawn" && s.status !== "draft")
     .sort((a, b) => (b.finalScore ?? -1) - (a.finalScore ?? -1));
 
+  const pendingRequests = requests.filter((r) => r.status === "pending");
+
   async function addJudge(e: React.FormEvent) {
     e.preventDefault();
-    if (!hackathonId || !judgeEmail.trim()) return;
+    const trimmed = judgeIdentifier.trim();
+    if (!hackathonId || !trimmed) return;
     setAddingJudge(true);
+    try {
+      const isEmail = trimmed.includes("@") && !trimmed.startsWith("@") && trimmed.includes(".");
+      const res = await api<{ emailSent?: boolean; judge?: JudgeInvite }>(
+        `/api/organizer/hackathons/${hackathonId}/judges`,
+        {
+          method: "POST",
+          body: {
+            ...(isEmail ? { email: trimmed } : { username: trimmed.replace(/^@+/, "").toLowerCase() }),
+            name: judgeName.trim() || selectedMatch?.name || undefined,
+            company: judgeCompany.trim() || selectedMatch?.company || undefined,
+            photoURL: selectedMatch?.photoURL || undefined,
+            linkedinUrl: selectedMatch?.linkedinUrl || undefined,
+            action: "add",
+          },
+        }
+      );
+      toast.success(
+        res.emailSent
+          ? `Added ${res.judge?.name || trimmed} & sent approval email!`
+          : `Added ${res.judge?.name || trimmed} & sent in-app approval notification!`
+      );
+      setJudgeIdentifier("");
+      setJudgeName("");
+      setJudgeCompany("");
+      setSelectedMatch(null);
+      setLookupMatches([]);
+      await loadJudgeData();
+    } catch (err) {
+      toast.error("Couldn't add judge", err instanceof Error ? err.message : undefined);
+    } finally {
+      setAddingJudge(false);
+    }
+  }
+
+  async function approveRequest(req: JudgeRequestDoc) {
+    if (!hackathonId) return;
+    setReqActionId(req.uid);
+    try {
+      const res = await api<{ emailSent?: boolean }>(`/api/organizer/hackathons/${hackathonId}/judges`, {
+        method: "POST",
+        body: {
+          email: req.email,
+          name: req.name,
+          company: req.company || req.expertise || undefined,
+          photoURL: req.photoURL || undefined,
+          linkedinUrl: req.linkedinUrl || undefined,
+          requestUid: req.uid,
+          action: "add",
+        },
+      });
+      toast.success(
+        res.emailSent
+          ? `${req.name} approved & notified via email!`
+          : `${req.name} approved & notified in-app!`
+      );
+      await loadJudgeData();
+    } catch (err) {
+      toast.error("Couldn't approve request", err instanceof Error ? err.message : undefined);
+    } finally {
+      setReqActionId(null);
+    }
+  }
+
+  async function declineRequest(req: JudgeRequestDoc) {
+    if (!hackathonId) return;
+    setReqActionId(req.uid);
     try {
       await api(`/api/organizer/hackathons/${hackathonId}/judges`, {
         method: "POST",
-        body: { email: judgeEmail.trim(), name: judgeName.trim() || undefined, action: "add" },
+        body: { requestUid: req.uid, email: req.email, action: "decline_request" },
       });
-      toast.success("Judge invited & assigned");
-      setJudgeEmail("");
-      setJudgeName("");
+      toast.info("Judge request declined");
+      await loadJudgeData();
     } catch (err) {
-      toast.error("Couldn't invite judge", err instanceof Error ? err.message : undefined);
+      toast.error("Couldn't decline request", err instanceof Error ? err.message : undefined);
     } finally {
-      setAddingJudge(false);
+      setReqActionId(null);
     }
   }
 
@@ -87,8 +237,35 @@ function JudgingInner() {
         body: { email, action: "remove" },
       });
       toast.info("Judge removed");
+      await loadJudgeData();
     } catch (err) {
       toast.error("Couldn't remove judge", err instanceof Error ? err.message : undefined);
+    }
+  }
+
+  async function notifyJudgingStarted() {
+    if (!hackathonId) return;
+    setNotifyingStart(true);
+    try {
+      const res = await api<{ totalJudges: number; notifiedCount: number; emailSentCount: number }>(
+        `/api/organizer/hackathons/${hackathonId}/judges`,
+        {
+          method: "POST",
+          body: { action: "notify_start" },
+        }
+      );
+      if (res.totalJudges === 0) {
+        toast.info("Add at least one judge before sending start notifications.");
+      } else {
+        toast.success(
+          `Notified ${res.totalJudges} judge(s) with direct judging links`,
+          `${res.emailSentCount} email(s) and ${res.notifiedCount} in-app notification(s) sent.`
+        );
+      }
+    } catch (err) {
+      toast.error("Couldn't send notifications", err instanceof Error ? err.message : undefined);
+    } finally {
+      setNotifyingStart(false);
     }
   }
 
@@ -126,67 +303,255 @@ function JudgingInner() {
     <div className="space-y-6 pb-8">
       <PageHeader
         title="Judging & Winners"
-        description="Invite judges, review weighted rubric scores in real time, and publish official winners."
+        description="Add judges by HACKSYRA @username, auto-send email approvals, and publish official winners."
         actions={
-          <Link href="/judge" className="btn-secondary btn-sm">
+          <Link href={hackathonId ? `/judge?hackathonId=${encodeURIComponent(hackathonId)}` : "/judge"} className="btn-secondary btn-sm">
             <ExternalLink size={14} /> Open Judge Portal
           </Link>
         }
       />
 
-      <div className="flex flex-col sm:flex-row sm:items-center gap-3">
-        <select className="input sm:w-80" value={hackathonId} onChange={(e) => { setHackathonId(e.target.value); setPicks([]); }}>
-          {(events ?? []).map((h) => (
-            <option key={h.id} value={h.id}>
-              {h.name || "Untitled"}
-            </option>
-          ))}
-        </select>
-        {activeHackathon?.resultsPublished && <span className="badge-amber"><Trophy size={12} /> Results Published</span>}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="flex items-center gap-3 flex-wrap">
+          <select className="input sm:w-80" value={hackathonId} onChange={(e) => { setHackathonId(e.target.value); setPicks([]); }}>
+            {(events ?? []).map((h) => (
+              <option key={h.id} value={h.id}>
+                {h.name || "Untitled"}
+              </option>
+            ))}
+          </select>
+          {activeHackathon?.resultsPublished && <span className="badge-amber"><Trophy size={12} /> Results Published</span>}
+        </div>
+
+        {hackathonId && (
+          <Button
+            variant="primary"
+            size="sm"
+            loading={notifyingStart}
+            onClick={() => void notifyJudgingStarted()}
+            leftIcon={<BellRing size={14} />}
+          >
+            Notify Judges: Judging Started
+          </Button>
+        )}
       </div>
 
       <Tabs
         value={tab}
         onChange={setTab}
         items={[
-          { id: "judges", label: "Judges Panel", badge: activeHackathon?.judgeInvites?.length ?? 0 },
+          {
+            id: "judges",
+            label: "Judges Panel",
+            badge: displayedJudges.length + pendingRequests.length,
+          },
           { id: "scores", label: "Rankings & Publish Winners", badge: validSubs.length },
         ]}
       />
 
       {tab === "judges" ? (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-          <form onSubmit={addJudge} className="lg:col-span-5 card p-5 space-y-4">
-            <h2 className="font-display font-bold text-base text-slate-900">Invite a Judge</h2>
-            <Input label="Judge Email *" type="email" required value={judgeEmail} onChange={(e) => setJudgeEmail(e.target.value)} placeholder="judge@company.com" />
-            <Input label="Full Name (optional)" value={judgeName} onChange={(e) => setJudgeName(e.target.value)} placeholder="Dr. Maya Rao" />
-            <Button type="submit" loading={addingJudge} leftIcon={<Plus size={15} />} className="w-full">
-              Invite &amp; Assign Judge
-            </Button>
-          </form>
-
-          <div className="lg:col-span-7 card p-5 space-y-3">
-            <h2 className="font-display font-bold text-base text-slate-900">Assigned Judges</h2>
-            {!activeHackathon?.judgeInvites || activeHackathon.judgeInvites.length === 0 ? (
-              <EmptyState icon={<UserCheck size={20} />} title="No judges invited yet" description="Add judges on the left; you can also score entries directly from the Judge Portal." />
-            ) : (
-              <div className="space-y-2.5">
-                {activeHackathon.judgeInvites.map((j) => (
-                  <div key={j.email} className="flex items-center justify-between gap-3 p-3 rounded-xl bg-slate-50 border border-slate-100">
-                    <div>
-                      <p className="font-semibold text-sm text-slate-900">{j.name || j.email}</p>
-                      <p className="text-xs text-slate-500">{j.email}</p>
+        <div className="space-y-6">
+          {pendingRequests.length > 0 && (
+            <div className="card border-2 border-[#1565D8]/50 bg-[#EEF4FF]/40 p-5 space-y-3">
+              <div>
+                <h2 className="font-display font-bold text-base text-slate-900 flex items-center gap-2">
+                  <Mail size={16} className="text-[#1565D8]" />
+                  Incoming Judge Permission Requests ({pendingRequests.length})
+                </h2>
+                <p className="text-xs text-slate-600">Review candidates requesting judging permission from the Judge Portal.</p>
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                {pendingRequests.map((req) => (
+                  <div key={req.uid} className="p-4 rounded-2xl bg-white border-2 border-slate-200 space-y-2.5">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="flex items-center gap-3 min-w-0">
+                        <Avatar src={req.photoURL} name={req.name} size="md" />
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <p className="font-bold text-sm text-slate-900 truncate">{req.name}</p>
+                            {req.username && (
+                              <span className="text-[11px] font-bold text-[#1565D8] bg-[#EEF4FF] px-2 py-0.5 rounded-full">
+                                @{req.username}
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-xs text-slate-500 truncate">{req.email}</p>
+                          {(req.company || req.expertise) && (
+                            <p className="text-xs font-semibold text-slate-700 mt-0.5 flex items-center gap-1 truncate">
+                              <Building2 size={12} className="text-[#1565D8] shrink-0" />
+                              {req.company || req.expertise}
+                            </p>
+                          )}
+                        </div>
+                      </div>
+                      <StatusBadge status="pending" />
                     </div>
-                    <div className="flex items-center gap-2">
-                      <StatusBadge status={j.status} />
-                      <Button variant="ghost" size="sm" onClick={() => void removeJudge(j.email)} className="text-red-600">
-                        <Trash2 size={14} />
+                    {req.note && (
+                      <p className="text-xs text-slate-700 bg-slate-50 border border-slate-200 rounded-xl p-2.5">{req.note}</p>
+                    )}
+                    <div className="flex items-center gap-2 pt-1">
+                      <Button
+                        size="sm"
+                        loading={reqActionId === req.uid}
+                        onClick={() => void approveRequest(req)}
+                        leftIcon={<Check size={14} />}
+                      >
+                        Approve &amp; Add Judge
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        loading={reqActionId === req.uid}
+                        onClick={() => void declineRequest(req)}
+                        leftIcon={<X size={14} />}
+                        className="text-red-600"
+                      >
+                        Decline
                       </Button>
                     </div>
                   </div>
                 ))}
               </div>
-            )}
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            <form onSubmit={addJudge} className="lg:col-span-5 card border-2 border-[#1565D8]/45 p-5 space-y-4">
+              <div>
+                <h2 className="font-display font-bold text-base text-slate-900 flex items-center gap-2">
+                  <AtSign size={16} className="text-[#1565D8]" /> Add Judge by Username or Email
+                </h2>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Enter a HACKSYRA <strong>@username</strong> (e.g. <code>@san</code>) to automatically pull their profile photo &amp; company and send their approval email.
+                </p>
+              </div>
+
+              <div className="space-y-2">
+                <Input
+                  label="HACKSYRA @Username or Email *"
+                  required
+                  value={judgeIdentifier}
+                  onChange={(e) => {
+                    setJudgeIdentifier(e.target.value);
+                    setSelectedMatch(null);
+                  }}
+                  placeholder="@san or judge@company.com"
+                />
+
+                {lookupMatches.length > 0 && (
+                  <div className="rounded-xl border-2 border-[#B3D1FF] bg-[#F8FAFF] divide-y divide-slate-200 max-h-52 overflow-y-auto">
+                    {lookupMatches.map((m) => (
+                      <button
+                        key={m.uid}
+                        type="button"
+                        onClick={() => {
+                          setSelectedMatch(m);
+                          setJudgeIdentifier(`@${m.username}`);
+                          setJudgeName(m.name);
+                          setJudgeCompany(m.company || "");
+                          setLookupMatches([]);
+                        }}
+                        className="w-full p-2.5 text-left flex items-center gap-3 hover:bg-[#EEF4FF] transition-colors"
+                      >
+                        <Avatar src={m.photoURL} name={m.name} size="sm" />
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-2">
+                            <span className="text-xs font-extrabold text-slate-900 truncate">{m.name}</span>
+                            <span className="text-[11px] font-bold text-[#1565D8]">@{m.username}</span>
+                          </div>
+                          {m.company && (
+                            <p className="text-[11px] text-slate-600 truncate flex items-center gap-1">
+                              <Building2 size={11} /> {m.company}
+                            </p>
+                          )}
+                        </div>
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                {selectedMatch && (
+                  <div className="p-3 rounded-xl bg-[#EEF4FF] border border-[#B3D1FF] flex items-center gap-3">
+                    <Avatar src={selectedMatch.photoURL} name={selectedMatch.name} size="md" />
+                    <div className="min-w-0 flex-1">
+                      <p className="text-xs font-extrabold text-slate-900">
+                        {selectedMatch.name} <span className="text-[#1565D8]">@{selectedMatch.username}</span>
+                      </p>
+                      <p className="text-[11px] text-slate-600 truncate">{selectedMatch.company || selectedMatch.email}</p>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              <Input
+                label="Display Name Override (optional)"
+                value={judgeName}
+                onChange={(e) => setJudgeName(e.target.value)}
+                placeholder="Auto-filled from @username"
+              />
+              <Input
+                label="Company / Title (optional)"
+                value={judgeCompany}
+                onChange={(e) => setJudgeCompany(e.target.value)}
+                placeholder="Auto-filled or e.g. Staff Engineer at Acme"
+              />
+
+              <Button type="submit" loading={addingJudge} leftIcon={<Plus size={15} />} className="w-full">
+                Add &amp; Send Approval Email
+              </Button>
+            </form>
+
+            <div className="lg:col-span-7 card border-2 border-slate-200 p-5 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="font-display font-bold text-base text-slate-900">Assigned Judges ({displayedJudges.length})</h2>
+                <span className="text-xs font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded-full">
+                  Submissions unlocked for judges
+                </span>
+              </div>
+              {displayedJudges.length === 0 ? (
+                <EmptyState
+                  icon={<UserCheck size={20} />}
+                  title="No judges added yet"
+                  description="Enter a judge's HACKSYRA @username on the left or approve incoming permission requests above."
+                />
+              ) : (
+                <div className="space-y-2.5">
+                  {displayedJudges.map((j) => (
+                    <div
+                      key={j.email}
+                      className="flex items-center justify-between gap-3 p-3.5 rounded-2xl bg-slate-50 border border-slate-200"
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <Avatar src={j.photoURL} name={j.name || j.username || j.email} size="md" />
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <p className="font-bold text-sm text-slate-900 truncate">{j.name || j.email}</p>
+                            {j.username && (
+                              <span className="text-[11px] font-bold text-[#1565D8] bg-[#EEF4FF] border border-[#B3D1FF] px-2 py-0.5 rounded-full">
+                                @{j.username}
+                              </span>
+                            )}
+                          </div>
+                          {(j.company || j.title) && (
+                            <p className="text-xs font-semibold text-slate-700 flex items-center gap-1 mt-0.5 truncate">
+                              <Building2 size={12} className="text-[#1565D8] shrink-0" />
+                              <span>{j.company || j.title}</span>
+                            </p>
+                          )}
+                          <p className="text-[11px] text-slate-500 truncate">{j.email}</p>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <StatusBadge status={j.status} />
+                        <Button variant="ghost" size="sm" onClick={() => void removeJudge(j.email)} className="text-red-600">
+                          <Trash2 size={14} />
+                        </Button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
         </div>
       ) : subsLoading ? (

@@ -1,11 +1,10 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { sendPasswordResetEmail } from "firebase/auth";
 import { doc, serverTimestamp, updateDoc } from "firebase/firestore";
-import { Download, ExternalLink, KeyRound, Save, Trash2, Upload } from "lucide-react";
+import { Download, KeyRound, Save, Trash2, Upload } from "lucide-react";
 import { clientAuth, clientDb, firebaseReady } from "@/lib/firebase/client";
 import { COLLECTIONS } from "@/lib/firebase/collections";
 import { useAuth } from "@/components/providers/AuthProvider";
@@ -52,6 +51,8 @@ export default function SettingsPage() {
   const [country, setCountry] = useState("");
   const [organization, setOrganization] = useState("");
   const [college, setCollege] = useState("");
+  const [degree, setDegree] = useState("");
+  const [graduationYear, setGraduationYear] = useState("");
   const [skillsText, setSkillsText] = useState("");
   const [githubUrl, setGithubUrl] = useState("");
   const [linkedinUrl, setLinkedinUrl] = useState("");
@@ -76,6 +77,8 @@ export default function SettingsPage() {
     setCountry(extUser?.country || profile?.country || "");
     setOrganization(extUser?.organization || profile?.organization || "");
     setCollege(extUser?.college || profile?.college || "");
+    setDegree(extUser?.degree || profile?.degree || "");
+    setGraduationYear(extUser?.graduationYear || profile?.graduationYear || "");
     setSkillsText((extUser?.skills || profile?.skills || []).join(", "));
     setGithubUrl(extUser?.githubUrl || links.find((l) => l.platform === "github")?.url || "");
     setLinkedinUrl(extUser?.linkedinUrl || links.find((l) => l.platform === "linkedin")?.url || "");
@@ -107,6 +110,8 @@ export default function SettingsPage() {
         country: country.trim(),
         organization: organization.trim(),
         college: college.trim(),
+        degree: degree.trim(),
+        graduationYear: graduationYear.trim(),
         skills,
         githubUrl: githubUrl.trim(),
         linkedinUrl: linkedinUrl.trim(),
@@ -205,13 +210,6 @@ export default function SettingsPage() {
       <PageHeader
         title="Profile & Settings"
         description="Manage your public builder identity, skills, notification preferences, and account security."
-        actions={
-          user?.username ? (
-            <Link href={`/u/${user.username}`} className="btn-secondary btn-sm">
-              <ExternalLink size={14} /> Public Profile
-            </Link>
-          ) : null
-        }
       />
 
       <form onSubmit={saveProfile} className="card p-5 sm:p-7 space-y-5">
@@ -241,6 +239,8 @@ export default function SettingsPage() {
           <Input label="Country" value={country} onChange={(e) => setCountry(e.target.value)} placeholder="India" />
           <Input label="Company / Organization" value={organization} onChange={(e) => setOrganization(e.target.value)} />
           <Input label="College / University" value={college} onChange={(e) => setCollege(e.target.value)} />
+          <Input label="Degree / Course" value={degree} onChange={(e) => setDegree(e.target.value)} placeholder="B.Tech Computer Science" />
+          <Input label="Graduation Year" value={graduationYear} onChange={(e) => setGraduationYear(e.target.value)} placeholder="2027" />
           <Input label="GitHub URL" type="url" value={githubUrl} onChange={(e) => setGithubUrl(e.target.value)} placeholder="https://github.com/..." />
           <Input label="LinkedIn URL" type="url" value={linkedinUrl} onChange={(e) => setLinkedinUrl(e.target.value)} placeholder="https://linkedin.com/in/..." />
         </div>

@@ -29,10 +29,10 @@ export function Tabs({
   return (
     <div
       role="tablist"
-      className={`flex items-center gap-1 overflow-x-auto scrollbar-none ${
+      className={`flex items-center gap-1.5 overflow-x-auto scrollbar-none ${
         variant === "underline"
-          ? "border-b border-slate-200 pb-px"
-          : "bg-slate-100/90 p-1 rounded-2xl border border-slate-200/70"
+          ? "border-b-2 border-slate-200 pb-px"
+          : "bg-[#EEF4FF]/70 p-1.5 rounded-2xl border-2 border-[#1565D8]/25 shadow-xs"
       } ${className}`}
     >
       {items.map((item) => {
@@ -44,19 +44,21 @@ export function Tabs({
             type="button"
             aria-selected={active}
             onClick={() => onChange(item.id)}
-            className={`relative shrink-0 inline-flex items-center gap-2 px-3.5 py-2 text-xs sm:text-sm font-semibold rounded-xl transition-colors min-h-[38px] whitespace-nowrap ${
+            className={`relative shrink-0 inline-flex items-center gap-2 px-4 py-2 text-xs sm:text-sm font-bold rounded-xl transition-all duration-200 min-h-[40px] whitespace-nowrap cursor-pointer ${
               active
                 ? variant === "underline"
                   ? "text-[#1565D8]"
-                  : "text-slate-900"
-                : "text-slate-600 hover:text-slate-900"
+                  : "text-white"
+                : variant === "underline"
+                  ? "text-slate-600 hover:text-[#1565D8] hover:bg-[#EEF4FF]/60"
+                  : "text-slate-700 hover:text-[#1565D8] hover:bg-white/90"
             }`}
           >
             {active && variant === "pill" && (
               <motion.span
                 layoutId={`tab-pill-${layoutId}`}
                 transition={{ duration: reduced ? 0.01 : 0.22, ease: [0.22, 1, 0.36, 1] }}
-                className="absolute inset-0 bg-white rounded-xl shadow-xs border border-slate-200/70"
+                className="absolute inset-0 bg-gradient-to-r from-[#1565D8] via-[#1976D2] to-[#0284C7] rounded-xl shadow-[0_6px_16px_-4px_rgba(21,101,216,0.48)] border border-[#0F52B0]"
               />
             )}
             {active && variant === "underline" && (
@@ -71,8 +73,12 @@ export function Tabs({
               <span>{item.label}</span>
               {item.badge !== undefined && (
                 <span
-                  className={`px-1.5 py-0.5 rounded-full text-[11px] font-bold tabular-nums ${
-                    active ? "bg-[#EEF4FF] text-[#1565D8]" : "bg-slate-200/80 text-slate-600"
+                  className={`px-1.5 py-0.5 rounded-full text-[11px] font-extrabold tabular-nums ${
+                    active && variant === "pill"
+                      ? "bg-white/20 text-white"
+                      : active
+                        ? "bg-[#EEF4FF] text-[#1565D8]"
+                        : "bg-slate-200/80 text-slate-700"
                   }`}
                 >
                   {item.badge}

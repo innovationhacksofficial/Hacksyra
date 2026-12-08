@@ -73,7 +73,7 @@ export function useLiveQuery<T>(
     queryFn: () => new Promise<WithId<T>[]>(() => {}), // filled by onSnapshot
     enabled: false,
     staleTime: Infinity,
-    gcTime: 5 * 60_000,
+    gcTime: 30 * 60_000,
   });
 
   return {
@@ -125,7 +125,7 @@ export function useLiveDoc<T>(
     queryFn: () => new Promise<WithId<T> | null>(() => {}),
     enabled: false,
     staleTime: Infinity,
-    gcTime: 5 * 60_000,
+    gcTime: 30 * 60_000,
   });
 
   return {

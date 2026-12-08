@@ -3,27 +3,30 @@
 import Link from "next/link";
 import Image from "next/image";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { collection, query, where } from "firebase/firestore";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { sendEmailVerification } from "firebase/auth";
 import {
   Search,
-  PanelLeftClose,
-  PanelLeftOpen,
   MoreHorizontal,
   ExternalLink,
   LogOut,
   MailWarning,
   ArrowLeftRight,
   Check,
-  ChevronRight,
   LayoutDashboard,
   Trophy,
   ShieldCheck,
   Gavel,
 } from "lucide-react";
+import { clientDb, firebaseReady } from "@/lib/firebase/client";
+import { COLLECTIONS } from "@/lib/firebase/collections";
+import { useLiveQuery } from "@/lib/data/live";
+import { api } from "@/lib/api-client";
 import { useAuth } from "@/components/providers/AuthProvider";
-import { AREA_META, AREA_NAV, type AppArea } from "@/components/layout/nav-config";
+import { AREA_META, AREA_NAV, PUBLIC_NAV, type AppArea } from "@/components/layout/nav-config";
 import { Avatar, Button } from "@/components/ui";
 import { NotificationBell } from "@/components/ui/NotificationBell";
 import { Sheet } from "@/components/ui/Modal";
@@ -37,19 +40,13 @@ export function AppShell({ area, children }: { area: AppArea; children: React.Re
   const reduced = useReducedMotion();
   const toast = useToast();
 
-  // Collapsed by default on tablet (md..lg), expanded on lg+
-  const [collapsed, setCollapsed] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [switchOpen, setSwitchOpen] = useState(false);
+  const [pendingHref, setPendingHref] = useState<string | null>(null);
   const [resending, setResending] = useState(false);
   const [resendCooldown, setResendCooldown] = useState(0);
   const switchRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    const mq = window.matchMedia("(min-width: 768px) and (max-width: 1023px)");
-    if (mq.matches) setCollapsed(true);
-  }, []);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -65,6 +62,7 @@ export function AppShell({ area, children }: { area: AppArea; children: React.Re
   useEffect(() => {
     setMoreOpen(false);
     setSwitchOpen(false);
+    setPendingHref(null);
   }, [pathname]);
 
   useEffect(() => {
@@ -86,10 +84,59 @@ export function AppShell({ area, children }: { area: AppArea; children: React.Re
   useEffect(() => {
     if (!loading && !firebaseUser) {
       router.replace(`/login?next=${encodeURIComponent(pathname)}`);
+    } else if (!loading && isAdmin && area !== "admin") {
+      router.replace("/admin");
     }
-  }, [loading, firebaseUser, pathname, router]);
+  }, [loading, firebaseUser, isAdmin, area, pathname, router]);
 
-  const items = AREA_NAV[area];
+  const uid = firebaseUser?.uid;
+  const { data: judgeData } = useQuery({
+    queryKey: ["judge-portal-data", uid ?? null],
+    enabled: Boolean(uid && area === "judge"),
+    staleTime: 30_000,
+    queryFn: () =>
+      api<{
+        hackathons: { id: string; submissions?: { id: string }[] }[];
+        discoverHackathons?: { id: string }[];
+      }>("/api/judge/assignments"),
+  });
+  const { data: judgeEvals } = useLiveQuery<{ id: string; submissionId: string; isDraft?: boolean }>(
+    ["judge-my-evals", uid ?? null],
+    uid && area === "judge" && firebaseReady()
+      ? () => query(collection(clientDb(), COLLECTIONS.EVALUATIONS), where("judgeId", "==", uid))
+      : null
+  );
+
+  const judgeBadgeByHref = useMemo(() => {
+    if (area !== "judge") return null;
+    const evalMap = new Map<string, boolean>();
+    let completed = 0;
+    (judgeEvals ?? []).forEach((e) => {
+      if (!e.isDraft) {
+        completed += 1;
+        evalMap.set(e.submissionId, true);
+      }
+    });
+    const assigned = judgeData?.hackathons ?? [];
+    const current = assigned.reduce((sum, h) => {
+      const subs = h.submissions ?? [];
+      if (subs.length === 0) return sum + 1;
+      const pendingInH = subs.filter((s) => !evalMap.get(s.id)).length;
+      return sum + pendingInH;
+    }, 0);
+    const request = judgeData?.discoverHackathons?.length ?? 0;
+    return {
+      "/judge": String(current),
+      "/judge/history": String(completed),
+      "/judge/request": String(request),
+    } as Record<string, string>;
+  }, [area, judgeData, judgeEvals]);
+
+  const items = AREA_NAV[area].map((item) =>
+    judgeBadgeByHref && judgeBadgeByHref[item.href] !== undefined
+      ? { ...item, badge: judgeBadgeByHref[item.href] }
+      : item
+  );
   const meta = AREA_META[area];
   const primaryMobile = items.filter((i) => i.primaryMobile).slice(0, 4);
 
@@ -119,11 +166,12 @@ export function AppShell({ area, children }: { area: AppArea; children: React.Re
   }
 
   const areas: { id: AppArea; label: string; href: string; icon: React.ElementType; show: boolean }[] = [
-    { id: "participant", label: "Participant Hub", href: "/dashboard", icon: LayoutDashboard, show: true },
-    { id: "organizer", label: "Organizer Console", href: "/organizer", icon: Trophy, show: true },
-    { id: "judge", label: "Judge Portal", href: "/judge", icon: Gavel, show: true },
+    { id: "participant", label: "Participant", href: "/dashboard", icon: LayoutDashboard, show: !isAdmin },
+    { id: "organizer", label: "Organizer Console", href: "/organizer", icon: Trophy, show: !isAdmin },
+    { id: "judge", label: "Judge Portal", href: "/judge", icon: Gavel, show: !isAdmin },
     { id: "admin", label: "Platform Admin", href: "/admin", icon: ShieldCheck, show: isAdmin },
   ];
+  const visibleAreas = areas.filter((a) => a.show);
 
   if (loading) {
     return (
@@ -139,124 +187,38 @@ export function AppShell({ area, children }: { area: AppArea; children: React.Re
   }
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC] flex">
-      {/* Tablet / Laptop / TV Sidebar */}
-      <aside
-        className={`hidden md:flex flex-col fixed top-0 left-0 h-full bg-white border-r border-slate-200 z-nav transition-all duration-200 ${
-          collapsed ? "w-[74px]" : "w-[256px]"
-        }`}
-      >
-        {/* Brand */}
-        <div className="h-[64px] px-3.5 border-b border-slate-100 flex items-center justify-between gap-2 shrink-0">
-          <Link href="/" className={`flex items-center gap-2.5 min-w-0 ${collapsed ? "mx-auto" : ""}`}>
-            <div className="w-9 h-9 rounded-xl bg-white border border-slate-200 p-1 shadow-xs shrink-0">
-              <Image src="/logos/ih_logo.png" alt="HACKSYRA" width={32} height={32} className="w-full h-full object-contain" />
-            </div>
-            {!collapsed && (
+    <div className="min-h-screen bg-[#F8FAFC] flex flex-col">
+      {/* Top Utility Header */}
+      <header className="sticky top-0 z-nav h-[60px] md:h-[64px] bg-white/95 backdrop-blur-xl border-b border-slate-200">
+        <div className="w-full max-w-7xl 3xl:max-w-[1600px] mx-auto h-full px-3 sm:px-6 lg:px-8 flex items-center justify-between gap-3">
+          {/* Brand + Public Links */}
+          <div className="flex items-center gap-4 min-w-0">
+            <Link href="/" className="flex items-center gap-2.5 shrink-0 group">
+              <div className="w-9 h-9 rounded-xl bg-white border border-slate-200 p-1 shadow-xs group-hover:border-[#1565D8]/40 transition-colors">
+                <Image src="/logos/ih_logo.png" alt="HACKSYRA" width={32} height={32} className="w-full h-full object-contain" />
+              </div>
               <div className="min-w-0">
-                <span className="font-display font-bold text-base text-slate-900 tracking-tight block leading-none">
+                <span className="font-display font-bold text-base sm:text-lg text-slate-900 tracking-tight block leading-none">
                   HACK<span className="text-[#1565D8]">SYRA</span>
                 </span>
-                <span className="text-[10px] font-bold text-[#1565D8] uppercase tracking-wider mt-0.5 block truncate">
-                  {meta.title}
+                <span className="md:hidden text-[10px] font-bold text-[#1565D8] uppercase tracking-wider mt-0.5 block truncate">
+                  {activeItem?.label ?? meta.title}
                 </span>
               </div>
-            )}
-          </Link>
-          {!collapsed && (
-            <button
-              type="button"
-              onClick={() => setCollapsed(true)}
-              aria-label="Collapse sidebar"
-              className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-400 hover:text-slate-700 hover:bg-slate-100"
-            >
-              <PanelLeftClose size={16} />
-            </button>
-          )}
-        </div>
-
-        {collapsed && (
-          <div className="px-3 pt-3 flex justify-center">
-            <button
-              type="button"
-              onClick={() => setCollapsed(false)}
-              aria-label="Expand sidebar"
-              className="w-10 h-9 rounded-xl flex items-center justify-center text-slate-500 hover:text-[#1565D8] hover:bg-[#EEF4FF]"
-            >
-              <PanelLeftOpen size={16} />
-            </button>
-          </div>
-        )}
-
-        {/* Nav items */}
-        <nav aria-label={meta.title} className="flex-1 overflow-y-auto px-2.5 py-3 space-y-0.5">
-          {items.map((item) => {
-            const active = isActive(item.href, item.exact);
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                title={collapsed ? item.label : undefined}
-                className={`relative flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-colors min-h-[42px] ${
-                  collapsed ? "justify-center px-0" : ""
-                } ${active ? "text-[#1565D8] font-semibold" : "text-slate-600 hover:text-slate-900 hover:bg-slate-100/70"}`}
-              >
-                {active && (
-                  <motion.span
-                    layoutId={`sidebar-active-${area}`}
-                    transition={{ duration: reduced ? 0.01 : 0.2, ease: [0.22, 1, 0.36, 1] }}
-                    className="absolute inset-0 bg-[#EEF4FF] border border-[#DCE9FF] rounded-xl -z-10"
-                  />
-                )}
-                <item.icon size={18} className="shrink-0" />
-                {!collapsed && <span className="truncate">{item.label}</span>}
-              </Link>
-            );
-          })}
-        </nav>
-
-        {/* Bottom area links + user */}
-        <div className="p-2.5 border-t border-slate-100 space-y-1.5 shrink-0">
-          <Link
-            href="/"
-            title={collapsed ? "Public Site" : undefined}
-            className={`sidebar-link text-xs ${collapsed ? "justify-center px-0" : ""}`}
-          >
-            <ExternalLink size={16} className="shrink-0 text-slate-400" />
-            {!collapsed && <span>Back to Public Site</span>}
-          </Link>
-          <button
-            type="button"
-            onClick={handleSignOut}
-            title={collapsed ? "Sign out" : undefined}
-            className={`sidebar-link text-xs text-red-600 hover:bg-red-50 hover:text-red-700 ${
-              collapsed ? "justify-center px-0" : ""
-            }`}
-          >
-            <LogOut size={16} className="shrink-0" />
-            {!collapsed && <span>Sign out</span>}
-          </button>
-        </div>
-      </aside>
-
-      {/* Main Column */}
-      <div className={`flex-1 flex flex-col min-w-0 transition-all duration-200 ${collapsed ? "md:ml-[74px]" : "md:ml-[256px]"}`}>
-        {/* Top Bar */}
-        <header className="sticky top-0 z-30 h-[60px] md:h-[64px] bg-white/95 backdrop-blur-xl border-b border-slate-200 px-3 sm:px-6 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <Link href="/" className="md:hidden w-8 h-8 rounded-xl bg-white border border-slate-200 p-1 shrink-0">
-              <Image src="/logos/ih_logo.png" alt="HACKSYRA" width={28} height={28} className="w-full h-full object-contain" />
             </Link>
-            <div className="min-w-0">
-              <div className="hidden md:flex items-center gap-1.5 text-xs text-slate-400">
-                <span>{meta.title}</span>
-                <ChevronRight size={12} />
-                <span className="font-semibold text-slate-700">{activeItem?.label}</span>
-              </div>
-              <p className="md:hidden font-display font-bold text-base text-slate-900 truncate">
-                {activeItem?.label ?? meta.title}
-              </p>
-            </div>
+
+            <nav aria-label="Quick public links" className="hidden lg:flex items-center gap-1 pl-2 border-l border-slate-200">
+              {PUBLIC_NAV.filter((item) => !((isAdmin || area === "participant" || area === "judge") && item.href === "/host")).map((item) => (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  prefetch={true}
+                  className="px-3 py-1.5 rounded-lg text-xs font-bold text-slate-700 hover:text-[#1565D8] hover:bg-[#EEF4FF]/80 transition-colors"
+                >
+                  {item.label}
+                </Link>
+              ))}
+            </nav>
           </div>
 
           <div className="flex items-center gap-2">
@@ -274,34 +236,37 @@ export function AppShell({ area, children }: { area: AppArea; children: React.Re
               </kbd>
             </button>
 
-            {/* Area switcher */}
-            <div ref={switchRef} className="relative hidden sm:block">
-              <button
-                type="button"
-                onClick={() => setSwitchOpen((v) => !v)}
-                className="h-10 px-3 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 flex items-center gap-2 text-xs font-semibold text-slate-700"
-              >
-                <ArrowLeftRight size={14} className="text-[#1565D8]" />
-                <span className="hidden lg:inline">{meta.title}</span>
-              </button>
+            {/* Area switcher (hidden when admin has only Platform Admin workspace) */}
+            {visibleAreas.length > 1 ? (
+              <div ref={switchRef} className="relative">
+                <button
+                  type="button"
+                  onClick={() => setSwitchOpen((v) => !v)}
+                  aria-expanded={switchOpen}
+                  aria-label="Switch workspace"
+                  className="h-10 px-3 rounded-xl border-2 border-[#1565D8]/45 hover:border-[#1565D8] bg-white hover:bg-[#EEF4FF]/60 flex items-center gap-2 text-xs font-bold text-slate-900 transition-colors"
+                >
+                  <ArrowLeftRight size={14} className="text-[#1565D8]" />
+                  <span className="hidden sm:inline">{meta.title}</span>
+                </button>
 
-              <AnimatePresence>
-                {switchOpen && (
-                  <motion.div
-                    initial={reduced ? { opacity: 0 } : { opacity: 0, y: 6, scale: 0.97 }}
-                    animate={{ opacity: 1, y: 0, scale: 1 }}
-                    exit={reduced ? { opacity: 0 } : { opacity: 0, y: 6, scale: 0.97 }}
-                    transition={{ duration: reduced ? 0.01 : 0.15 }}
-                    className="absolute right-0 top-full mt-2 w-56 bg-white rounded-2xl border border-slate-200 shadow-2xl p-1.5 z-modal"
-                  >
-                    <p className="px-3 py-1.5 text-[10px] font-bold text-slate-400 uppercase tracking-wider">Switch workspace</p>
-                    {areas
-                      .filter((a) => a.show)
-                      .map((a) => (
+                <AnimatePresence>
+                  {switchOpen && (
+                    <motion.div
+                      initial={reduced ? { opacity: 0 } : { opacity: 0, y: 6, scale: 0.97 }}
+                      animate={{ opacity: 1, y: 0, scale: 1 }}
+                      exit={reduced ? { opacity: 0 } : { opacity: 0, y: 6, scale: 0.97 }}
+                      transition={{ duration: reduced ? 0.01 : 0.15 }}
+                      className="absolute right-0 top-full mt-2 w-56 bg-white rounded-2xl border-2 border-slate-200 shadow-2xl p-1.5 z-modal"
+                    >
+                      <p className="px-3 py-1.5 text-[10px] font-bold text-slate-400 uppercase tracking-wider">Switch workspace</p>
+                      {visibleAreas.map((a) => (
                         <Link
                           key={a.id}
                           href={a.href}
-                          className={`flex items-center justify-between px-3 py-2 rounded-xl text-xs font-semibold ${
+                          prefetch={true}
+                          onClick={() => setSwitchOpen(false)}
+                          className={`flex items-center justify-between px-3 py-2 rounded-xl text-xs font-bold ${
                             a.id === area ? "bg-[#EEF4FF] text-[#1565D8]" : "text-slate-700 hover:bg-slate-50"
                           }`}
                         >
@@ -311,52 +276,128 @@ export function AppShell({ area, children }: { area: AppArea; children: React.Re
                           {a.id === area && <Check size={14} />}
                         </Link>
                       ))}
-                  </motion.div>
-                )}
-              </AnimatePresence>
-            </div>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </div>
+            ) : (
+              <span className="hidden sm:inline-flex items-center gap-1.5 h-10 px-3 rounded-xl border border-[#B3D1FF] bg-[#EEF4FF] text-xs font-semibold text-[#1565D8]">
+                <ShieldCheck size={14} />
+                <span className="hidden lg:inline">Super Admin</span>
+              </span>
+            )}
 
             <NotificationBell />
 
             <Link
-              href={user?.username ? `/u/${user.username}` : "/dashboard/settings"}
+              href={isAdmin ? "/admin/settings" : user?.username ? `/u/${user.username}` : "/dashboard/settings"}
               className="hidden sm:flex items-center gap-2 pl-1 pr-2 py-1 rounded-xl hover:bg-slate-100 transition-colors"
             >
               <Avatar name={displayName} src={user?.photoURL || firebaseUser?.photoURL} size="sm" />
               <span className="hidden xl:inline text-xs font-semibold text-slate-800 max-w-[110px] truncate">{displayName}</span>
             </Link>
-          </div>
-        </header>
 
-        {/* Unverified email slim banner */}
-        {firebaseUser && !firebaseUser.emailVerified && (
-          <div className="bg-amber-50 border-b border-amber-200 px-4 py-2 text-xs text-amber-900 flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <MailWarning size={15} className="text-amber-600 shrink-0" />
-              <span>Verify your email address ({firebaseUser.email}) to unlock all organizer &amp; team invites.</span>
-            </div>
-            <div className="flex items-center gap-2">
-              <Button
-                variant="secondary"
-                size="sm"
-                loading={resending}
-                disabled={resendCooldown > 0}
-                onClick={handleResendVerification}
-              >
-                {resendCooldown > 0 ? `Resent (${resendCooldown}s)` : "Resend verification"}
-              </Button>
-              <Link href="/verify-email" className="font-semibold text-[#1565D8] hover:underline">
-                Check status
-              </Link>
-            </div>
+            <button
+              type="button"
+              onClick={handleSignOut}
+              title="Sign out"
+              aria-label="Sign out"
+              className="hidden md:inline-flex items-center gap-1.5 h-9 px-2.5 rounded-xl text-xs font-semibold text-slate-500 hover:text-red-600 hover:bg-red-50 transition-colors"
+            >
+              <LogOut size={15} />
+              <span className="hidden xl:inline">Sign out</span>
+            </button>
           </div>
-        )}
+        </div>
+      </header>
 
-        {/* Content */}
-        <main className="flex-1 w-full max-w-7xl 3xl:max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 py-6 pb-24 md:pb-10">
-          {children}
-        </main>
+      {/* Top Workspace Banner + Evenly-Spaced Horizontal Navigation Tabs (Desktop/Tablet) */}
+      <div className="hidden md:block bg-slate-700 border-b border-slate-200">
+        <div className="w-full max-w-7xl 3xl:max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 pt-5 pb-4 flex items-center justify-between gap-4">
+          <div className="min-w-0">
+            <h1 className="font-display font-bold text-xl lg:text-2xl text-white tracking-tight truncate">
+              {meta.title}
+            </h1>
+            <p className="text-xs text-slate-300 mt-0.5 truncate">{meta.subtitle}</p>
+          </div>
+          <Link
+            href="/"
+            className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-lg bg-[#1565D8] hover:bg-[#1976D2] text-white text-xs font-semibold shadow-sm transition-colors shrink-0"
+          >
+            <span>Live site</span>
+            <ExternalLink size={13} />
+          </Link>
+        </div>
+
+        <div className="w-full max-w-7xl 3xl:max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8">
+          <nav aria-label={meta.title} className="w-full overflow-x-auto scrollbar-none">
+            <div className="flex w-full items-stretch gap-1.5">
+              {items.map((item) => {
+                const active = pendingHref ? pendingHref === item.href : isActive(item.href, item.exact);
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    prefetch={true}
+                    onClick={() => {
+                      if (pathname !== item.href) setPendingHref(item.href);
+                    }}
+                    title={item.label}
+                    className={`flex-1 min-w-fit flex items-center justify-center px-3 py-2.5 rounded-t-lg text-xs xl:text-[13px] font-bold whitespace-nowrap transition-colors ${
+                      active
+                        ? "bg-[#F8FAFC] text-[#1565D8] shadow-xs"
+                        : "bg-slate-900/75 text-slate-100 hover:bg-slate-900 hover:text-white"
+                    }`}
+                  >
+                    <span className="xl:hidden">{item.compactLabel ?? item.shortLabel ?? item.label}</span>
+                    <span className="hidden xl:inline">{item.label}</span>
+                    {item.badge !== undefined && (
+                      <span
+                        className={`ml-1.5 inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full text-[11px] font-extrabold tabular-nums ${
+                          active
+                            ? "bg-[#1565D8] text-white"
+                            : "bg-white/15 text-white"
+                        }`}
+                      >
+                        {item.badge}
+                      </span>
+                    )}
+                  </Link>
+                );
+              })}
+            </div>
+          </nav>
+        </div>
       </div>
+
+      {/* Unverified email slim banner */}
+      {firebaseUser && !firebaseUser.emailVerified && (
+        <div className="bg-amber-50 border-b border-amber-200 px-4 py-2 text-xs text-amber-900 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <MailWarning size={15} className="text-amber-600 shrink-0" />
+            <span>Verify your email address ({firebaseUser.email}) to unlock all organizer &amp; team invites.</span>
+          </div>
+          <div className="flex items-center gap-2">
+            <Button
+              variant="secondary"
+              size="sm"
+              loading={resending}
+              disabled={resendCooldown > 0}
+              onClick={handleResendVerification}
+            >
+              {resendCooldown > 0 ? `Resent (${resendCooldown}s)` : "Resend verification"}
+            </Button>
+            <Link href="/verify-email" className="font-semibold text-[#1565D8] hover:underline">
+              Check status
+            </Link>
+          </div>
+        </div>
+      )}
+
+      {/* Content */}
+      <main className="flex-1 w-full max-w-7xl 3xl:max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 py-6 pb-24 md:pb-10">
+        {children}
+      </main>
 
       {/* Mobile Bottom Navigation Bar */}
       <nav
@@ -381,8 +422,15 @@ export function AppShell({ area, children }: { area: AppArea; children: React.Re
                     className="absolute top-0.5 w-8 h-1 rounded-full bg-[#1565D8]"
                   />
                 )}
-                <item.icon size={19} strokeWidth={active ? 2.4 : 2} />
-                <span className={`text-[10px] mt-1 truncate max-w-[60px] ${active ? "font-bold" : "font-medium"}`}>
+                <div className="relative">
+                  <item.icon size={19} strokeWidth={active ? 2.4 : 2} />
+                  {item.badge !== undefined && (
+                    <span className="absolute -top-1.5 -right-2.5 min-w-[16px] h-4 px-1 rounded-full bg-[#1565D8] text-white text-[9px] font-extrabold flex items-center justify-center">
+                      {item.badge}
+                    </span>
+                  )}
+                </div>
+                <span className={`text-[10px] mt-1 truncate max-w-[64px] ${active ? "font-bold" : "font-medium"}`}>
                   {item.shortLabel ?? item.label}
                 </span>
               </Link>
@@ -426,19 +474,23 @@ export function AppShell({ area, children }: { area: AppArea; children: React.Re
                     }`}
                   >
                     <item.icon size={16} />
-                    <span className="truncate">{item.label}</span>
+                    <span className="truncate flex-1">{item.label}</span>
+                    {item.badge !== undefined && (
+                      <span className="px-1.5 py-0.5 rounded-full bg-[#1565D8] text-white text-[10px] font-extrabold">
+                        {item.badge}
+                      </span>
+                    )}
                   </Link>
                 );
               })}
             </div>
           </div>
 
-          <div>
-            <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-2">Switch workspace</p>
-            <div className="grid grid-cols-2 gap-1.5">
-              {areas
-                .filter((a) => a.show)
-                .map((a) => (
+          {visibleAreas.length > 1 && (
+            <div>
+              <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-2">Switch workspace</p>
+              <div className="grid grid-cols-2 gap-1.5">
+                {visibleAreas.map((a) => (
                   <Link
                     key={a.id}
                     href={a.href}
@@ -450,8 +502,9 @@ export function AppShell({ area, children }: { area: AppArea; children: React.Re
                     <a.icon size={15} /> {a.label}
                   </Link>
                 ))}
+              </div>
             </div>
-          </div>
+          )}
 
           <div className="pt-2 border-t border-slate-100 flex items-center gap-2">
             <Link href="/" onClick={() => setMoreOpen(false)} className="btn-secondary btn-sm flex-1">

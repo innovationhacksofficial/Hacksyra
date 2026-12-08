@@ -28,6 +28,8 @@ export type UserRole =
   | "admin"
   | "super_admin";
 
+export type AccountType = "user" | "student" | "organizer";
+
 export type ExperienceLevel = "beginner" | "intermediate" | "advanced" | "expert";
 
 export type User = Timestamped & {
@@ -38,9 +40,12 @@ export type User = Timestamped & {
   photoURL?: string;
   emailVerified: boolean;
   roles: UserRole[];
+  userType?: AccountType;
   country?: string;
   timezone?: string;
   college?: string;
+  degree?: string;
+  graduationYear?: string;
   organization?: string;
   bio?: string;
   skills: string[];
@@ -70,8 +75,12 @@ export type UserProfile = {
   photoURL?: string;
   coverURL?: string;
   bio?: string;
+  userType?: AccountType;
   country?: string;
   college?: string;
+  degree?: string;
+  graduationYear?: string;
+  organization?: string;
   skills: string[];
   technologies: string[];
   interests: string[];
@@ -120,6 +129,7 @@ export type VerificationStatus =
   | "suspended";
 
 export type OrganizerPayoutDetails = {
+  payoutMode?: "free" | "paid";
   phone?: string;
   accountHolderName?: string;
   bankName?: string;
@@ -292,6 +302,7 @@ export type Hackathon = Timestamped & {
   // Judging
   hasPublicVoting: boolean;
   isBlindJudging: boolean;
+  notifyJudgesOnJudgingStart?: boolean;
 
   // Stats
   registrationCount: number;
@@ -401,7 +412,12 @@ export type EmbeddedScheduleItem = {
 
 export type JudgeInvite = {
   email: string;
+  username?: string;
   name?: string;
+  title?: string;
+  company?: string;
+  linkedinUrl?: string;
+  photoURL?: string;
   status: "invited" | "accepted" | "declined";
   uid?: string;
 };

@@ -92,3 +92,42 @@ export function validateTimeline(t: TimelineInput, opts: { now?: number; require
   return issues.filter((i) => (seen.has(i.field) ? false : (seen.add(i.field), true)));
 }
 
+/**
+ * Derives `startDate` and `endDate` from registration/submission windows when
+ * organizers configure only the simplified 4-date timeline UI.
+ */
+export function deriveHackathonWindow(t: Pick<TimelineInput, "registrationCloseDate" | "submissionOpenDate" | "submissionCloseDate">) {
+  const regCloseMs = toMillis(t.registrationCloseDate);
+  const subOpenMs = toMillis(t.submissionOpenDate);
+  const subCloseMs = toMillis(t.submissionCloseDate);
+
+  let derivedStart: DateLike | null = null;
+  if (subOpenMs != null && regCloseMs != null) {
+    if (subOpenMs >= regCloseMs && (subCloseMs == null || subOpenMs < subCloseMs)) {
+      derivedStart = t.submissionOpenDate ?? null;
+    } else if (subCloseMs != null && regCloseMs < subCloseMs) {
+      derivedStart = t.registrationCloseDate ?? null;
+    } else {
+      derivedStart = t.submissionOpenDate ?? null;
+    }
+  } else {
+    derivedStart = t.submissionOpenDate ?? t.registrationCloseDate ?? null;
+  }
+
+  return {
+    startDate: derivedStart,
+    endDate: t.submissionCloseDate ?? null,
+  };
+}
+
+/** Ensures `startDate`/`endDate` exist for validation when omitted or stale behind simplified inputs. */
+export function withDerivedTimeline(t: TimelineInput): TimelineInput {
+  if (t.startDate != null && t.endDate != null) return t;
+  const derived = deriveHackathonWindow(t);
+  return {
+    ...t,
+    startDate: t.startDate ?? derived.startDate ?? undefined,
+    endDate: t.endDate ?? derived.endDate ?? undefined,
+  };
+}
+

@@ -4,12 +4,23 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { motion, useReducedMotion } from "framer-motion";
+import { Home, ClipboardCheck, ShieldCheck, Users, SlidersHorizontal, type LucideIcon } from "lucide-react";
 import { PUBLIC_MOBILE_TABS } from "@/components/layout/nav-config";
 import { useAuth } from "@/components/providers/AuthProvider";
 
+type MobileTab = { href: string; label: string; icon: LucideIcon; exact?: boolean; isCenter?: boolean };
+
+const ADMIN_MOBILE_TABS: MobileTab[] = [
+  { href: "/", label: "Home", icon: Home, exact: true },
+  { href: "/admin/reviews", label: "Reviews", icon: ClipboardCheck },
+  { href: "/admin", label: "Admin", icon: ShieldCheck, isCenter: true, exact: true },
+  { href: "/admin/users", label: "Users", icon: Users },
+  { href: "/admin/settings", label: "Settings", icon: SlidersHorizontal },
+];
+
 export function MobileTabBar() {
   const pathname = usePathname();
-  const { firebaseUser } = useAuth();
+  const { firebaseUser, isAdmin } = useAuth();
   const reduced = useReducedMotion();
   const [visible, setVisible] = useState(true);
   const lastY = useRef(0);
@@ -36,11 +47,11 @@ export function MobileTabBar() {
     >
       <div className="bg-white/95 backdrop-blur-xl border-t border-slate-200/90 shadow-bar-top safe-bottom">
         <div className="grid grid-cols-5 items-end h-[64px] px-1 max-w-md mx-auto">
-          {PUBLIC_MOBILE_TABS.map((tab) => {
+          {(isAdmin ? ADMIN_MOBILE_TABS : PUBLIC_MOBILE_TABS).map((tab) => {
             const targetHref =
-              tab.href === "/organizer/create" && !firebaseUser
+              !isAdmin && tab.href === "/organizer/create" && !firebaseUser
                 ? "/signup?role=organizer&next=/organizer/create"
-                : tab.href === "/dashboard" && !firebaseUser
+                : !isAdmin && tab.href === "/dashboard" && !firebaseUser
                   ? "/login"
                   : tab.href;
 

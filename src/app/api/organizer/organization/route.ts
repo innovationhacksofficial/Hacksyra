@@ -10,6 +10,7 @@ import { ensureOrganizerRole } from "@/lib/server/users";
 
 const PayoutDetailsSchema = z
   .object({
+    payoutMode: z.enum(["free", "paid"]).optional(),
     phone: z.string().trim().max(24).optional().or(z.literal("")),
     accountHolderName: z.string().trim().max(120).optional().or(z.literal("")),
     bankName: z.string().trim().max(120).optional().or(z.literal("")),
@@ -35,6 +36,7 @@ const Body = z.object({
 function cleanPayoutDetails(raw?: z.infer<typeof PayoutDetailsSchema>) {
   if (!raw) return {};
   return {
+    payoutMode: raw.payoutMode ?? "free",
     phone: raw.phone?.trim() || "",
     accountHolderName: raw.accountHolderName?.trim() || "",
     bankName: raw.bankName?.trim() || "",
@@ -54,6 +56,14 @@ export const POST = route(
     const existing = await db.collection(COLLECTIONS.ORGANIZATIONS).where("ownerId", "==", user!.uid).limit(1).get();
     const now = FieldValue.serverTimestamp();
     const payoutDetails = cleanPayoutDetails(body.payoutDetails);
+
+    if (payoutDetails.payoutMode === "paid") {
+      const hasBank = Boolean(payoutDetails.accountHolderName && payoutDetails.bankName && payoutDetails.accountNumber && payoutDetails.ifscCode);
+      const hasUpi = Boolean(payoutDetails.upiId);
+      if (!hasBank && !hasUpi) {
+        throw Errors.badRequest("Paid mode requires your Bank Account details (Account Holder, Bank Name, Account Number, IFSC) or a UPI ID.");
+      }
+    }
 
     await ensureOrganizerRole(user!.uid);
 

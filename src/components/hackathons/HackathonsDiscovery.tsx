@@ -25,7 +25,6 @@ export function HackathonsDiscovery() {
   const [mode, setMode] = useState<string>("all");
   const [category, setCategory] = useState<string>("all");
   const [price, setPrice] = useState<"all" | "free" | "paid">("all");
-  const [difficulty, setDifficulty] = useState<string>("all");
   const [soloOnly, setSoloOnly] = useState(false);
   const [sort, setSort] = useState<HackathonSortOption>("starting_soon");
   const [view, setView] = useState<"grid" | "calendar">("grid");
@@ -51,7 +50,6 @@ export function HackathonsDiscovery() {
       if (category !== "all" && h.category !== category) return false;
       if (price === "free" && !h.isFree) return false;
       if (price === "paid" && h.isFree) return false;
-      if (difficulty !== "all" && h.difficulty !== difficulty) return false;
       if (soloOnly && !h.allowSolo) return false;
       if (q) {
         const hay = `${h.name} ${h.tagline ?? ""} ${h.organizerName ?? ""} ${h.city ?? ""} ${(h.technologies ?? []).join(" ")}`.toLowerCase();
@@ -67,14 +65,13 @@ export function HackathonsDiscovery() {
       if (sort === "newest") return (toMillis(b.createdAt) ?? 0) - (toMillis(a.createdAt) ?? 0);
       return (toMillis(a.startDate) ?? 0) - (toMillis(b.startDate) ?? 0);
     });
-  }, [hackathons, queryText, mode, category, price, difficulty, soloOnly, sort]);
+  }, [hackathons, queryText, mode, category, price, soloOnly, sort]);
 
   function resetAll() {
     setQueryText("");
     setMode("all");
     setCategory("all");
     setPrice("all");
-    setDifficulty("all");
     setSoloOnly(false);
   }
 
@@ -102,15 +99,7 @@ export function HackathonsDiscovery() {
         <option value="paid">Paid tickets</option>
       </Select>
 
-      <Select label="Difficulty" value={difficulty} onChange={(e) => setDifficulty(e.target.value)}>
-        <option value="all">Any level</option>
-        <option value="open">Open</option>
-        <option value="beginner">Beginner</option>
-        <option value="intermediate">Intermediate</option>
-        <option value="advanced">Advanced</option>
-      </Select>
-
-      <label className="flex items-center gap-2.5 text-sm font-medium text-slate-700 cursor-pointer pt-1">
+      <label className="flex items-center gap-2.5 text-sm font-bold text-slate-800 cursor-pointer pt-1">
         <input
           type="checkbox"
           checked={soloOnly}
@@ -132,21 +121,21 @@ export function HackathonsDiscovery() {
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
         <div>
           <span className="section-tag">Opportunity Feed</span>
-          <h1 className="font-display font-bold text-3xl sm:text-4xl text-slate-900 tracking-tight">
+          <h1 className="font-display font-extrabold text-3xl sm:text-4xl text-slate-900 tracking-tight">
             Discover Hackathons
           </h1>
-          <p className="text-sm sm:text-base text-slate-600 mt-1">
-            Only admin-approved live events appear here, synced in real time.
+          <p className="text-sm sm:text-base font-bold text-slate-700 mt-1">
+            Explore live events happening right now, synced in real time.
           </p>
         </div>
 
         <div className="flex items-center gap-2">
-          <div className="inline-flex bg-slate-100 p-1 rounded-xl border border-slate-200">
+          <div className="inline-flex bg-white p-1 rounded-xl border-2 border-[#1565D8]/60 shadow-xs">
             <button
               type="button"
               onClick={() => setView("grid")}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold ${
-                view === "grid" ? "bg-white text-[#1565D8] shadow-xs" : "text-slate-600"
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold ${
+                view === "grid" ? "bg-[#1565D8] text-white shadow-xs" : "text-slate-700 hover:text-[#1565D8]"
               }`}
             >
               <LayoutGrid size={14} /> Cards
@@ -154,8 +143,8 @@ export function HackathonsDiscovery() {
             <button
               type="button"
               onClick={() => setView("calendar")}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold ${
-                view === "calendar" ? "bg-white text-[#1565D8] shadow-xs" : "text-slate-600"
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold ${
+                view === "calendar" ? "bg-[#1565D8] text-white shadow-xs" : "text-slate-700 hover:text-[#1565D8]"
               }`}
             >
               <CalIcon size={14} /> Timeline
@@ -188,7 +177,7 @@ export function HackathonsDiscovery() {
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Desktop Filters Sidebar */}
-        <aside className="hidden lg:block lg:col-span-3 card p-5 sticky top-20">{filterForm}</aside>
+        <aside className="hidden lg:block lg:col-span-3 card !border-2 !border-[#1565D8] p-5 sticky top-20">{filterForm}</aside>
 
         {/* Results */}
         <div className="lg:col-span-9">

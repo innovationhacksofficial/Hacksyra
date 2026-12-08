@@ -77,6 +77,7 @@ export const SUB = {
   DISCUSSIONS: "discussions",
   REPLIES: "replies",
   JUDGES: "judges",
+  JUDGE_REQUESTS: "judgeRequests",
   MESSAGES: "messages",
   LIKES: "likes",
   COMMENTS: "comments",

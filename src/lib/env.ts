@@ -5,7 +5,7 @@
  * into the client bundle — do not refactor these into dynamic lookups.
  */
 
-const PLACEHOLDER = /^(your[-_]|rzp_test_your|re_your|sk-your|pk_test_your|sk_test_your|whsec_your)|your[-_]project|your_key_here|dummy|changeme|xxxx/i;
+const PLACEHOLDER = /^(your[-_]|rzp_test_your|re_your|xkeysib[-_]your|sk-your|pk_test_your|sk_test_your|whsec_your)|your[-_]project|your_key_here|dummy|changeme|xxxx/i;
 
 export function isRealValue(v: string | undefined | null): v is string {
   return typeof v === "string" && v.trim().length > 0 && !PLACEHOLDER.test(v.trim());
@@ -27,6 +27,7 @@ export const publicEnv = {
     appId: process.env.NEXT_PUBLIC_FIREBASE_APP_ID,
   },
   razorpayKeyId: process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID || "",
+  cloudinaryCloudName: process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME || "",
   githubAuthEnabled: process.env.NEXT_PUBLIC_AUTH_GITHUB_ENABLED === "true",
 };
 
@@ -45,6 +46,8 @@ export const isFirebaseClientConfigured =
 
 export const isRazorpayClientConfigured = isRealValue(publicEnv.razorpayKeyId);
 
+export const isCloudinaryClientConfigured = isRealValue(publicEnv.cloudinaryCloudName);
+
 // ─────────────────────────────────────────────────────────────
 // Server-only helpers (never import values into client components)
 // ─────────────────────────────────────────────────────────────
@@ -61,6 +64,15 @@ export const serverEnv = {
   },
   get resendApiKey() {
     return process.env.RESEND_API_KEY || "";
+  },
+  get brevoApiKey() {
+    return process.env.BREVO_API_KEY || "";
+  },
+  get brevoSenderEmail() {
+    return process.env.BREVO_SENDER_EMAIL || "";
+  },
+  get brevoSenderName() {
+    return process.env.BREVO_SENDER_NAME || process.env.NEXT_PUBLIC_APP_NAME || "HACKSYRA";
   },
   get emailFrom() {
     return process.env.EMAIL_FROM || "HACKSYRA <onboarding@resend.dev>";
@@ -83,6 +95,15 @@ export const serverEnv = {
   get upstashToken() {
     return process.env.UPSTASH_REDIS_REST_TOKEN || "";
   },
+  get cloudinaryCloudName() {
+    return process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME || process.env.CLOUDINARY_CLOUD_NAME || "";
+  },
+  get cloudinaryApiKey() {
+    return process.env.CLOUDINARY_API_KEY || "";
+  },
+  get cloudinaryApiSecret() {
+    return process.env.CLOUDINARY_API_SECRET || "";
+  },
   /** Dev-only: lets the listing fee / ticket be marked paid without Razorpay. Refused in production. */
   get paymentsDevBypass() {
     return (
@@ -96,5 +117,14 @@ export const serverEnv = {
 export const isRazorpayServerConfigured = () =>
   isRealValue(serverEnv.razorpayKeyId) && isRealValue(serverEnv.razorpayKeySecret);
 
+export const isBrevoConfigured = () => isRealValue(serverEnv.brevoApiKey);
+
 export const isResendConfigured = () => isRealValue(serverEnv.resendApiKey);
+
+export const isEmailConfigured = () => isBrevoConfigured() || isResendConfigured();
+
+export const isCloudinaryServerConfigured = () =>
+  isRealValue(serverEnv.cloudinaryCloudName) &&
+  isRealValue(serverEnv.cloudinaryApiKey) &&
+  isRealValue(serverEnv.cloudinaryApiSecret);
 

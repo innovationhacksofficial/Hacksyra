@@ -1,18 +1,17 @@
 import { nanoid } from "nanoid";
 import { adminDb, FieldValue } from "@/lib/firebase/admin";
 import { COLLECTIONS } from "@/lib/firebase/collections";
-import { isAdminRole } from "@/lib/auth/roles";
 import { ensureOrganizerRole } from "@/lib/server/users";
 import { audit } from "@/lib/server/audit";
-import { route, Errors } from "@/lib/server/api";
+import { route } from "@/lib/server/api";
+import { DEFAULT_JUDGING_CRITERIA } from "@/lib/domain/rubric";
 import type { Organization } from "@/types";
 
-/** POST /api/hackathons/draft — creates an empty draft hackathon (requires one-time verified organizer profile unless admin). */
+/** POST /api/hackathons/draft — creates an empty draft hackathon for any signed-in user. */
 export const POST = route(
   { auth: "required", rateLimit: { limit: 15, windowSec: 60, name: "draft-create" } },
   async ({ user, req }) => {
     const db = adminDb();
-    const isAdmin = isAdminRole(user!.role);
 
     const [uSnap, orgSnap] = await Promise.all([
       db.collection(COLLECTIONS.USERS).doc(user!.uid).get(),
@@ -20,14 +19,6 @@ export const POST = route(
     ]);
     const u = uSnap.data() as { displayName?: string; photoURL?: string; email?: string } | undefined;
     const org = orgSnap.empty ? null : (orgSnap.docs[0].data() as Organization);
-
-    if (!isAdmin && org?.verificationStatus !== "verified") {
-      throw Errors.forbidden(
-        org?.verificationStatus === "pending"
-          ? "Your organizer verification request is under admin review. Once approved, you can create hackathons anytime."
-          : "Complete one-time organizer verification first in Organizer → Profile & Verification."
-      );
-    }
 
     const id = `hack_${nanoid(12)}`;
     const now = FieldValue.serverTimestamp();
@@ -73,6 +64,7 @@ export const POST = route(
       allowMultipleProjects: false,
       hasPublicVoting: false,
       isBlindJudging: false,
+      notifyJudgesOnJudgingStart: true,
       registrationCount: 0,
       teamCount: 0,
       submissionCount: 0,
@@ -87,12 +79,10 @@ export const POST = route(
       sponsors: [],
       faq: [],
       schedule: [],
-      judgingCriteria: [
-        { id: "c1", name: "Impact & Usefulness", description: "How well does it solve a real problem?", weight: 40, maxScore: 10 },
-        { id: "c2", name: "Technical Execution", description: "Engineering depth and polish", weight: 35, maxScore: 10 },
-        { id: "c3", name: "Innovation & Demo", description: "Originality and clarity of presentation", weight: 25, maxScore: 10 },
-      ],
+      judgingCriteria: DEFAULT_JUDGING_CRITERIA.map((c) => ({ ...c })),
       judgeInvites: [],
+      judgeEmails: [],
+      judgeUids: [],
       registrationQuestions: [],
       stages: [],
       pricingDraft: { isFree: true, currency: "INR", tiers: [], coupons: [] },

@@ -260,10 +260,10 @@ export function PageHeader({
     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
       <div>
         <div className="flex items-center gap-2.5 flex-wrap">
-          <h1 className="font-display font-bold text-2xl sm:text-3xl text-slate-900 tracking-tight">{title}</h1>
+          <h1 className="font-display font-extrabold text-2xl sm:text-3xl text-slate-900 tracking-tight">{title}</h1>
           {badge}
         </div>
-        {description && <p className="text-sm text-slate-600 mt-1">{description}</p>}
+        {description && <p className="text-sm font-semibold text-slate-700 mt-1">{description}</p>}
       </div>
       {actions && <div className="flex items-center gap-2.5 flex-wrap">{actions}</div>}
     </div>

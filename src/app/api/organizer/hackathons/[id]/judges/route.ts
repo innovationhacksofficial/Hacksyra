@@ -2,16 +2,110 @@ import { z } from "zod";
 import { adminAuth, adminDb, FieldValue } from "@/lib/firebase/admin";
 import { COLLECTIONS, SUB } from "@/lib/firebase/collections";
 import { isAdminRole } from "@/lib/auth/roles";
+import { formatInZone, toDate } from "@/lib/domain/dates";
 import { sendEmail } from "@/lib/email/send";
-import { renderEmail, escapeHtml } from "@/lib/email/layout";
+import { judgeAddedEmail, judgingPeriodStartedEmail } from "@/lib/email/templates";
 import { route, Errors } from "@/lib/server/api";
 import { notify } from "@/lib/server/notify";
+import type { JudgingCriterion, JudgeInvite } from "@/types";
 
 const Body = z.object({
-  email: z.string().trim().email(),
-  name: z.string().trim().max(80).optional(),
-  action: z.enum(["add", "remove", "assign_all"]).default("add"),
+  email: z.string().trim().optional(),
+  username: z.string().trim().optional(),
+  requestUid: z.string().trim().optional(),
+  name: z.string().trim().min(1).max(80).optional(),
+  title: z.string().trim().max(120).optional(),
+  company: z.string().trim().max(120).optional(),
+  linkedinUrl: z.string().trim().max(300).optional(),
+  photoURL: z.string().trim().max(500).optional(),
+  action: z.enum(["add", "remove", "assign_all", "decline_request", "notify_start"]).default("add"),
 });
+
+async function loadUserProfileMeta(db: FirebaseFirestore.Firestore, uid: string) {
+  const [uSnap, pSnap] = await Promise.all([
+    db.collection(COLLECTIONS.USERS).doc(uid).get().catch(() => null),
+    db.collection(COLLECTIONS.USER_PROFILES).doc(uid).get().catch(() => null),
+  ]);
+  const u = (uSnap?.data() as {
+    email?: string;
+    displayName?: string;
+    username?: string;
+    photoURL?: string;
+    organization?: string;
+    linkedinUrl?: string;
+  } | undefined) ?? {};
+  const p = (pSnap?.data() as {
+    photoURL?: string;
+    organization?: string;
+    headline?: string;
+    socialLinks?: { platform: string; url: string }[];
+  } | undefined) ?? {};
+  return {
+    email: u.email?.trim().toLowerCase(),
+    name: u.displayName?.trim(),
+    username: u.username?.trim().toLowerCase(),
+    photoURL: u.photoURL || p.photoURL || undefined,
+    company: u.organization?.trim() || p.organization?.trim() || p.headline?.trim() || undefined,
+    linkedinUrl: u.linkedinUrl?.trim() || p.socialLinks?.find((s) => s.platform === "linkedin")?.url || undefined,
+  };
+}
+
+export const GET = route<undefined, { id: string }>(
+  { auth: "required" },
+  async ({ user, params }) => {
+    const db = adminDb();
+    const hRef = db.collection(COLLECTIONS.HACKATHONS).doc(params.id);
+    const hSnap = await hRef.get();
+    if (!hSnap.exists) throw Errors.notFound("Hackathon not found.");
+    const h = hSnap.data()!;
+    const coOrgs: string[] = Array.isArray(h.coOrganizerIds) ? h.coOrganizerIds : [];
+    if (!isAdminRole(user!.role) && h.organizerId !== user!.uid && !coOrgs.includes(user!.uid)) {
+      throw Errors.forbidden();
+    }
+
+    const rawJudges = (h.judgeInvites as JudgeInvite[]) ?? [];
+    const reqSnap = await hRef.collection(SUB.JUDGE_REQUESTS).limit(100).get();
+    const rawRequests = reqSnap.docs.map((d) => ({
+      id: d.id,
+      ...(d.data() as { uid?: string; email?: string; name?: string; expertise?: string; linkedinUrl?: string; note?: string; status?: string }),
+    }));
+
+    // Enrich missing photo/company/username from users & userProfiles so organizer console displays rich judge cards
+    const uidSet = new Set<string>();
+    rawJudges.forEach((j) => { if (j.uid) uidSet.add(j.uid); });
+    rawRequests.forEach((r) => { if (r.uid) uidSet.add(r.uid); });
+
+    const metaMap = new Map<string, Awaited<ReturnType<typeof loadUserProfileMeta>>>();
+    await Promise.all(
+      Array.from(uidSet).map(async (uid) => {
+        metaMap.set(uid, await loadUserProfileMeta(db, uid));
+      })
+    );
+
+    const judges = rawJudges.map((j) => {
+      const m = j.uid ? metaMap.get(j.uid) : undefined;
+      return {
+        ...j,
+        username: j.username || m?.username,
+        photoURL: j.photoURL || m?.photoURL,
+        company: j.company || j.title || m?.company,
+        linkedinUrl: j.linkedinUrl || m?.linkedinUrl,
+      };
+    });
+
+    const requests = rawRequests.map((r) => {
+      const m = r.uid ? metaMap.get(r.uid) : undefined;
+      return {
+        ...r,
+        username: m?.username,
+        photoURL: m?.photoURL,
+        company: m?.company || r.expertise,
+      };
+    });
+
+    return { judges, requests };
+  }
+);
 
 export const POST = route<z.infer<typeof Body>, { id: string }>(
   { auth: "required", body: Body, rateLimit: { limit: 30, windowSec: 60, name: "org-judges" } },
@@ -21,68 +115,237 @@ export const POST = route<z.infer<typeof Body>, { id: string }>(
     const hSnap = await hRef.get();
     if (!hSnap.exists) throw Errors.notFound("Hackathon not found.");
     const h = hSnap.data()!;
-    if (!isAdminRole(user!.role) && h.organizerId !== user!.uid) throw Errors.forbidden();
+    const coOrgs: string[] = Array.isArray(h.coOrganizerIds) ? h.coOrganizerIds : [];
+    if (!isAdminRole(user!.role) && h.organizerId !== user!.uid && !coOrgs.includes(user!.uid)) {
+      throw Errors.forbidden();
+    }
 
-    const email = body.email.toLowerCase();
-    const fbUser = await adminAuth().getUserByEmail(email).catch(() => null);
-    const judgeKey = fbUser?.uid ?? email.replace(/[^a-z0-9]/g, "_");
+    const now = FieldValue.serverTimestamp();
+    const tz = (h.eventTimezone as string) || "Asia/Kolkata";
+    const startDt = toDate(h.judgingStartDate);
+    const endDt = toDate(h.judgingEndDate);
+    const judgingStartFormatted = startDt ? formatInZone(startDt, tz) : undefined;
+    const judgingEndFormatted = endDt ? formatInZone(endDt, tz) : undefined;
+    const judgePortalLink = `/judge?hackathonId=${encodeURIComponent(params.id)}`;
+
+    // 1. Trigger "Judging Started" emails & in-app notifications with direct hackathon judging link
+    if (body.action === "notify_start") {
+      const recipients = new Map<string, { name: string; uid?: string }>();
+      for (const j of (h.judgeInvites ?? []) as JudgeInvite[]) {
+        const em = j.email?.trim().toLowerCase();
+        if (em) recipients.set(em, { name: j.name || "Judge", uid: j.uid });
+      }
+      const jSub = await hRef.collection(SUB.JUDGES).limit(100).get();
+      jSub.docs.forEach((d) => {
+        const data = d.data() as { email?: string; name?: string; uid?: string };
+        const em = data.email?.trim().toLowerCase();
+        if (em && !recipients.has(em)) recipients.set(em, { name: data.name || "Judge", uid: data.uid });
+      });
+
+      let emailSentCount = 0;
+      let notifiedCount = 0;
+      for (const [em, rec] of recipients.entries()) {
+        const tmpl = judgingPeriodStartedEmail({
+          recipientName: rec.name,
+          recipientRole: "judge",
+          hackathonId: params.id,
+          hackathonName: (h.name as string) || "HACKSYRA Hackathon",
+          judgingStartFormatted,
+          judgingEndFormatted,
+        });
+        const mailRes = await sendEmail({ to: em, subject: tmpl.subject, html: tmpl.html, tag: "judging_started" });
+        if (mailRes.sent) emailSentCount += 1;
+
+        let targetUid = rec.uid;
+        if (!targetUid) {
+          const authUser = await adminAuth().getUserByEmail(em).catch(() => null);
+          targetUid = authUser?.uid;
+        }
+        if (targetUid) {
+          await notify({
+            userId: targetUid,
+            type: "judge_invitation",
+            title: `Judging has started: ${h.name || "Hackathon"}`,
+            message: "Click to view all project submissions and evaluate with the judging rubric.",
+            linkUrl: judgePortalLink,
+            hackathonId: params.id,
+          });
+          notifiedCount += 1;
+        }
+      }
+
+      return { ok: true, totalJudges: recipients.size, notifiedCount, emailSentCount };
+    }
+
+    // 2. Decline an incoming judge permission request
+    if (body.action === "decline_request") {
+      const targetReqId = body.requestUid;
+      if (targetReqId) {
+        await hRef.collection(SUB.JUDGE_REQUESTS).doc(targetReqId).set(
+          { status: "declined", updatedAt: now },
+          { merge: true }
+        );
+      } else if (body.email) {
+        const lower = body.email.toLowerCase();
+        const matches = await hRef.collection(SUB.JUDGE_REQUESTS).where("email", "==", lower).get();
+        await Promise.all(
+          matches.docs.map((d) => d.ref.set({ status: "declined", updatedAt: now }, { merge: true }))
+        );
+      }
+      return { ok: true };
+    }
+
+    // Resolve judge by username OR email
+    const rawEmailInput = (body.email ?? "").trim();
+    const rawUsernameInput = (body.username ?? "").trim();
+    const looksLikeUsername =
+      Boolean(rawUsernameInput) || (Boolean(rawEmailInput) && (!rawEmailInput.includes("@") || rawEmailInput.startsWith("@")));
+
+    let resolvedUid: string | null = null;
+    let resolvedUsername: string | undefined;
+    let resolvedEmail = rawEmailInput.toLowerCase();
+    let profileMeta: Awaited<ReturnType<typeof loadUserProfileMeta>> | null = null;
+
+    if (looksLikeUsername) {
+      const cleanU = (rawUsernameInput || rawEmailInput).replace(/^@+/, "").toLowerCase();
+      if (!/^[a-z0-9_]{3,20}$/.test(cleanU)) {
+        throw Errors.badRequest("Enter a valid HACKSYRA @username (3–20 letters, numbers, or _) or email address.");
+      }
+      const uLock = await db.collection(COLLECTIONS.USERNAMES).doc(cleanU).get();
+      if (!uLock.exists) {
+        throw Errors.notFound(`No HACKSYRA user found with username @${cleanU}.`);
+      }
+      resolvedUid = (uLock.data() as { uid?: string })?.uid ?? null;
+      if (!resolvedUid) throw Errors.notFound(`No HACKSYRA user found with username @${cleanU}.`);
+      profileMeta = await loadUserProfileMeta(db, resolvedUid);
+      if (!profileMeta.email) throw Errors.notFound(`Account @${cleanU} does not have an email configured.`);
+      resolvedEmail = profileMeta.email;
+      resolvedUsername = cleanU;
+    } else {
+      if (!resolvedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(resolvedEmail)) {
+        throw Errors.badRequest("Enter a valid HACKSYRA @username or email address.");
+      }
+    }
+
+    const fbUser = resolvedUid
+      ? await adminAuth().getUser(resolvedUid).catch(() => null)
+      : await adminAuth().getUserByEmail(resolvedEmail).catch(() => null);
+    if (fbUser && !profileMeta) {
+      resolvedUid = fbUser.uid;
+      profileMeta = await loadUserProfileMeta(db, fbUser.uid);
+      resolvedUsername = profileMeta.username;
+    }
+
+    const judgeKey = fbUser?.uid ?? resolvedUid ?? resolvedEmail.replace(/[^a-z0-9]/g, "_");
     const jRef = hRef.collection(SUB.JUDGES).doc(judgeKey);
 
     if (body.action === "remove") {
       await jRef.delete();
-      const filtered = ((h.judgeInvites as { email: string }[]) ?? []).filter((j) => j.email.toLowerCase() !== email);
-      await hRef.update({ judgeInvites: filtered, updatedAt: FieldValue.serverTimestamp() });
+      const filtered = ((h.judgeInvites as JudgeInvite[]) ?? []).filter((j) => j.email.toLowerCase() !== resolvedEmail);
+      await hRef.update({
+        judgeInvites: filtered,
+        judgeEmails: filtered.map((j) => j.email.toLowerCase()),
+        judgeUids: filtered.map((j) => j.uid).filter((v): v is string => Boolean(v)),
+        updatedAt: now,
+      });
       return { ok: true };
     }
 
-    const now = FieldValue.serverTimestamp();
+    const displayName = body.name || profileMeta?.name || fbUser?.displayName || resolvedUsername || resolvedEmail.split("@")[0];
+    const companyOrTitle = body.company || body.title || profileMeta?.company || undefined;
+    const photoURL = body.photoURL || profileMeta?.photoURL || fbUser?.photoURL || undefined;
+    const linkedinUrl = body.linkedinUrl || profileMeta?.linkedinUrl || undefined;
+    const activeUid = fbUser?.uid ?? resolvedUid ?? null;
+
     await jRef.set({
-      uid: fbUser?.uid ?? null,
-      email,
-      name: body.name || fbUser?.displayName || email.split("@")[0],
+      uid: activeUid,
+      email: resolvedEmail,
+      ...(resolvedUsername ? { username: resolvedUsername } : {}),
+      name: displayName,
+      ...(body.title ? { title: body.title } : {}),
+      ...(companyOrTitle ? { company: companyOrTitle } : {}),
+      ...(linkedinUrl ? { linkedinUrl } : {}),
+      ...(photoURL ? { photoURL } : {}),
       hackathonId: params.id,
-      status: fbUser ? "accepted" : "invited",
+      status: activeUid ? "accepted" : "invited",
       addedBy: user!.uid,
       createdAt: now,
       updatedAt: now,
     });
 
-    // Assign this judge UID to all existing hackathon submissions when fbUser exists
-    if (fbUser) {
+    // If they had a pending judge permission request, mark it approved
+    const resolvedReqUid = body.requestUid || activeUid;
+    if (resolvedReqUid) {
+      await hRef
+        .collection(SUB.JUDGE_REQUESTS)
+        .doc(resolvedReqUid)
+        .set({ status: "approved", updatedAt: now }, { merge: true })
+        .catch(() => {});
+    }
+
+    // Assign this judge UID to all existing hackathon submissions so they can view & judge immediately
+    if (activeUid) {
       const subs = await db.collection(COLLECTIONS.SUBMISSIONS).where("hackathonId", "==", params.id).get();
       const batch = db.batch();
-      subs.docs.forEach((d) => batch.update(d.ref, { judgeIds: FieldValue.arrayUnion(fbUser.uid) }));
+      subs.docs.forEach((d) => batch.update(d.ref, { judgeIds: FieldValue.arrayUnion(activeUid) }));
       if (!subs.empty) await batch.commit();
 
       await notify({
-        userId: fbUser.uid,
+        userId: activeUid,
         type: "judge_invitation",
-        title: `You've been assigned as a judge for ${h.name}`,
-        message: "Open the Judge Portal to review submissions and score the rubric.",
-        linkUrl: "/judge",
+        title: `Approved as judge: ${h.name || "Hackathon"}`,
+        message: "You have been added to the judging panel. View project submissions and evaluate entries now.",
+        linkUrl: judgePortalLink,
         hackathonId: params.id,
-        email: { subject: `Judge assignment: ${h.name}` },
-      });
-    } else {
-      await sendEmail({
-        to: email,
-        subject: `Judge Invitation: ${h.name}`,
-        tag: "judge_invitation",
-        html: renderEmail({
-          title: `You're invited to judge ${h.name}`,
-          bodyHtml: `<p>Hi ${escapeHtml(body.name || "Judge")},</p><p>You have been invited to judge <strong>${escapeHtml(h.name)}</strong> on HACKSYRA. Sign up with this email address (${escapeHtml(email)}) to access the Judge Portal.</p>`,
-          cta: { label: "Open Judge Portal", url: "/judge" },
-        }),
       });
     }
 
-    const invites = ((h.judgeInvites as { email: string; name?: string; status: string; uid?: string }[]) ?? []).filter(
-      (j) => j.email.toLowerCase() !== email
-    );
-    invites.push({ email, name: body.name || fbUser?.displayName, status: fbUser ? "accepted" : "invited", uid: fbUser?.uid });
-    await hRef.update({ judgeInvites: invites, updatedAt: now });
+    const criteria = (h.judgingCriteria as JudgingCriterion[] | undefined) ?? [];
 
-    return { ok: true, uid: fbUser?.uid ?? null };
+    const emailTmpl = judgeAddedEmail({
+      judgeName: displayName,
+      hackathonId: params.id,
+      hackathonName: (h.name as string) || "HACKSYRA Hackathon",
+      organizerName: (h.organizerName as string) || "The organizer",
+      company: companyOrTitle,
+      judgingStartFormatted,
+      judgingEndFormatted,
+      criteriaNames: criteria.map((c) => c.name).filter(Boolean),
+    });
+
+    const emailRes = await sendEmail({
+      to: resolvedEmail,
+      subject: emailTmpl.subject,
+      html: emailTmpl.html,
+      tag: "judge_invitation",
+    });
+
+    const invites = ((h.judgeInvites as JudgeInvite[]) ?? []).filter((j) => j.email.toLowerCase() !== resolvedEmail);
+    const addedInvite: JudgeInvite = {
+      email: resolvedEmail,
+      ...(resolvedUsername ? { username: resolvedUsername } : {}),
+      name: displayName,
+      ...(companyOrTitle ? { company: companyOrTitle, title: companyOrTitle } : {}),
+      ...(linkedinUrl ? { linkedinUrl } : {}),
+      ...(photoURL ? { photoURL } : {}),
+      status: activeUid ? "accepted" : "invited",
+      ...(activeUid ? { uid: activeUid } : {}),
+    };
+    invites.push(addedInvite);
+
+    await hRef.update({
+      judgeInvites: invites,
+      judgeEmails: invites.map((j) => j.email.toLowerCase()),
+      judgeUids: invites.map((j) => j.uid).filter((v): v is string => Boolean(v)),
+      updatedAt: now,
+    });
+
+    return {
+      ok: true,
+      uid: activeUid,
+      judge: addedInvite,
+      emailSent: emailRes.sent,
+      emailReason: emailRes.reason ?? null,
+    };
   }
 );
-

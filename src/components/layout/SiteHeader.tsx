@@ -17,6 +17,10 @@ import {
   LogOut,
   UserCircle,
   Sparkles,
+  ClipboardCheck,
+  Users,
+  SlidersHorizontal,
+  ArrowLeftRight,
 } from "lucide-react";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { PUBLIC_NAV } from "@/components/layout/nav-config";
@@ -33,7 +37,9 @@ export function SiteHeader() {
   const [scrolled, setScrolled] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [switchOpen, setSwitchOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
+  const switchRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 8);
@@ -55,6 +61,7 @@ export function SiteHeader() {
 
   useEffect(() => {
     setMenuOpen(false);
+    setSwitchOpen(false);
     setSearchOpen(false);
   }, [pathname]);
 
@@ -66,6 +73,15 @@ export function SiteHeader() {
     document.addEventListener("mousedown", onDown);
     return () => document.removeEventListener("mousedown", onDown);
   }, [menuOpen]);
+
+  useEffect(() => {
+    if (!switchOpen) return;
+    const onDown = (e: MouseEvent) => {
+      if (switchRef.current && !switchRef.current.contains(e.target as Node)) setSwitchOpen(false);
+    };
+    document.addEventListener("mousedown", onDown);
+    return () => document.removeEventListener("mousedown", onDown);
+  }, [switchOpen]);
 
   const hostHref = firebaseUser ? "/organizer/create" : "/signup?role=organizer&next=/organizer/create";
   const displayName = user?.displayName || firebaseUser?.displayName || "Builder";
@@ -103,14 +119,15 @@ export function SiteHeader() {
 
           {/* Desktop nav links */}
           <nav aria-label="Main navigation" className="hidden lg:flex items-center gap-1">
-            {PUBLIC_NAV.map((item) => {
+            {PUBLIC_NAV.filter((item) => !(isAdmin && item.href === "/host")).map((item) => {
               const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
               return (
                 <Link
                   key={item.href}
                   href={item.href}
-                  className={`relative px-3.5 py-2 rounded-xl text-sm font-semibold transition-colors ${
-                    active ? "text-[#1565D8]" : "text-slate-600 hover:text-slate-900 hover:bg-slate-100/70"
+                  prefetch={true}
+                  className={`relative px-3.5 py-2 rounded-xl text-sm font-bold transition-colors ${
+                    active ? "text-[#1565D8]" : "text-slate-700 hover:text-slate-900 hover:bg-[#EEF4FF]/60"
                   }`}
                 >
                   {active && (
@@ -133,7 +150,7 @@ export function SiteHeader() {
               type="button"
               onClick={() => setSearchOpen(true)}
               aria-label="Open global search"
-              className="flex items-center gap-2.5 h-10 px-3 sm:px-3.5 rounded-xl bg-slate-100/90 hover:bg-slate-200/70 border border-slate-200/80 text-slate-500 hover:text-slate-800 text-sm transition-colors"
+              className="flex items-center gap-2.5 h-10 px-3 sm:px-3.5 rounded-xl bg-white hover:bg-[#EEF4FF]/60 border-2 border-[#1565D8]/45 text-slate-700 hover:border-[#1565D8] text-sm font-bold transition-colors"
             >
               <Search size={16} className="text-[#1565D8]" />
               <span className="hidden md:inline text-xs font-medium text-slate-500">Search...</span>
@@ -142,19 +159,74 @@ export function SiteHeader() {
               </kbd>
             </button>
 
-            {/* Tablet/Desktop Host CTA */}
-            <Link
-              href={hostHref}
-              className="hidden sm:inline-flex items-center gap-1.5 h-10 px-4 rounded-xl bg-[#EEF4FF] text-[#1565D8] hover:bg-[#1565D8] hover:text-white border border-[#B3D1FF] text-xs sm:text-sm font-semibold transition-all"
-            >
-              <Plus size={15} />
-              <span>Host a Hackathon</span>
-            </Link>
+            {/* Tablet/Desktop primary CTA: Admin Panel for admins, Host CTA for users/guests */}
+            {isAdmin ? (
+              <Link
+                href="/admin"
+                className="hidden sm:inline-flex items-center gap-1.5 h-10 px-4 rounded-xl bg-[#EEF4FF] text-[#1565D8] hover:bg-[#1565D8] hover:text-white border-2 border-[#1565D8]/45 hover:border-[#1565D8] text-xs sm:text-sm font-bold transition-all"
+              >
+                <ShieldCheck size={15} />
+                <span>Admin Panel</span>
+              </Link>
+            ) : (
+              <Link
+                href={hostHref}
+                className={`${firebaseUser ? "hidden lg:inline-flex" : "hidden sm:inline-flex"} items-center gap-1.5 h-10 px-4 rounded-xl bg-[#EEF4FF] text-[#1565D8] hover:bg-[#1565D8] hover:text-white border-2 border-[#1565D8]/45 hover:border-[#1565D8] text-xs sm:text-sm font-bold transition-all`}
+              >
+                <Plus size={15} />
+                <span>Host a Hackathon</span>
+              </Link>
+            )}
 
             {loading ? (
               <div className="w-20 h-10 rounded-xl skeleton" />
             ) : firebaseUser ? (
               <div className="flex items-center gap-1.5">
+                {!isAdmin && (
+                  <div ref={switchRef} className="relative">
+                    <button
+                      type="button"
+                      onClick={() => setSwitchOpen((v) => !v)}
+                      aria-expanded={switchOpen}
+                      aria-label="Switch workspace"
+                      className="h-10 px-3 rounded-xl border-2 border-[#1565D8]/45 hover:border-[#1565D8] bg-white hover:bg-[#EEF4FF]/60 flex items-center gap-2 text-xs font-bold text-slate-900 transition-colors"
+                    >
+                      <ArrowLeftRight size={14} className="text-[#1565D8]" />
+                      <span className="hidden sm:inline">Participant</span>
+                    </button>
+
+                    <AnimatePresence>
+                      {switchOpen && (
+                        <motion.div
+                          initial={reduced ? { opacity: 0 } : { opacity: 0, y: 6, scale: 0.97 }}
+                          animate={{ opacity: 1, y: 0, scale: 1 }}
+                          exit={reduced ? { opacity: 0 } : { opacity: 0, y: 6, scale: 0.97 }}
+                          transition={{ duration: reduced ? 0.01 : 0.15 }}
+                          className="absolute right-0 top-full mt-2 w-56 bg-white rounded-2xl border-2 border-slate-200 shadow-2xl p-1.5 z-modal"
+                        >
+                          <p className="px-3 py-1.5 text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+                            Switch workspace
+                          </p>
+                          {[
+                            { label: "Participant", href: "/dashboard", icon: LayoutDashboard },
+                            { label: "Organizer Console", href: "/organizer", icon: Trophy },
+                            { label: "Judge Portal", href: "/judge", icon: Gavel },
+                          ].map((ws) => (
+                            <Link
+                              key={ws.href}
+                              href={ws.href}
+                              prefetch={true}
+                              onClick={() => setSwitchOpen(false)}
+                              className="flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-bold text-slate-700 hover:bg-[#EEF4FF] hover:text-[#1565D8] transition-colors"
+                            >
+                              <ws.icon size={15} /> {ws.label}
+                            </Link>
+                          ))}
+                        </motion.div>
+                      )}
+                    </AnimatePresence>
+                  </div>
+                )}
                 <NotificationBell />
                 <div ref={menuRef} className="relative">
                   <button
@@ -183,50 +255,73 @@ export function SiteHeader() {
                         <div className="px-4 py-3 border-b border-slate-100 bg-slate-50/60">
                           <p className="text-sm font-bold text-slate-900 truncate">{displayName}</p>
                           <p className="text-xs text-slate-500 truncate">
-                            {user?.username ? `@${user.username}` : firebaseUser.email}
+                            {isAdmin ? `Super Admin · ${firebaseUser.email}` : user?.username ? `@${user.username}` : firebaseUser.email}
                           </p>
                         </div>
                         <div className="p-1.5 space-y-0.5">
-                          <Link
-                            href="/dashboard"
-                            className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm font-medium text-slate-700 hover:bg-[#EEF4FF] hover:text-[#1565D8]"
-                          >
-                            <LayoutDashboard size={15} /> Participant Dashboard
-                          </Link>
-                          <Link
-                            href="/organizer"
-                            className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm font-medium text-slate-700 hover:bg-[#EEF4FF] hover:text-[#1565D8]"
-                          >
-                            <Trophy size={15} /> Organizer Console
-                          </Link>
-                          <Link
-                            href="/judge"
-                            className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm font-medium text-slate-700 hover:bg-[#EEF4FF] hover:text-[#1565D8]"
-                          >
-                            <Gavel size={15} /> Judge Portal
-                          </Link>
-                          {isAdmin && (
-                            <Link
-                              href="/admin"
-                              className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm font-semibold text-[#1565D8] bg-[#EEF4FF]/60 hover:bg-[#EEF4FF]"
-                            >
-                              <ShieldCheck size={15} /> Admin Panel
-                            </Link>
+                          {isAdmin ? (
+                            <>
+                              <Link
+                                href="/admin"
+                                className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm font-semibold text-[#1565D8] bg-[#EEF4FF]/60 hover:bg-[#EEF4FF]"
+                              >
+                                <ShieldCheck size={15} /> Admin Panel
+                              </Link>
+                              <Link
+                                href="/admin/reviews"
+                                className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm font-medium text-slate-700 hover:bg-[#EEF4FF] hover:text-[#1565D8]"
+                              >
+                                <ClipboardCheck size={15} /> Review Queue
+                              </Link>
+                              <Link
+                                href="/admin/users"
+                                className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm font-medium text-slate-700 hover:bg-[#EEF4FF] hover:text-[#1565D8]"
+                              >
+                                <Users size={15} /> Users &amp; Students
+                              </Link>
+                              <Link
+                                href="/admin/settings"
+                                className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm font-medium text-slate-700 hover:bg-slate-100"
+                              >
+                                <SlidersHorizontal size={15} /> Platform Settings
+                              </Link>
+                            </>
+                          ) : (
+                            <>
+                              <Link
+                                href="/dashboard"
+                                className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm font-medium text-slate-700 hover:bg-[#EEF4FF] hover:text-[#1565D8]"
+                              >
+                                <LayoutDashboard size={15} /> Participant Dashboard
+                              </Link>
+                              <Link
+                                href="/organizer"
+                                className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm font-medium text-slate-700 hover:bg-[#EEF4FF] hover:text-[#1565D8]"
+                              >
+                                <Trophy size={15} /> Organizer Console
+                              </Link>
+                              <Link
+                                href="/judge"
+                                className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm font-medium text-slate-700 hover:bg-[#EEF4FF] hover:text-[#1565D8]"
+                              >
+                                <Gavel size={15} /> Judge Portal
+                              </Link>
+                              {user?.username && (
+                                <Link
+                                  href={`/u/${user.username}`}
+                                  className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm font-medium text-slate-700 hover:bg-slate-100"
+                                >
+                                  <UserCircle size={15} /> Public Profile
+                                </Link>
+                              )}
+                              <Link
+                                href="/dashboard/settings"
+                                className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm font-medium text-slate-700 hover:bg-slate-100"
+                              >
+                                <Settings size={15} /> Settings
+                              </Link>
+                            </>
                           )}
-                          {user?.username && (
-                            <Link
-                              href={`/u/${user.username}`}
-                              className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm font-medium text-slate-700 hover:bg-slate-100"
-                            >
-                              <UserCircle size={15} /> Public Profile
-                            </Link>
-                          )}
-                          <Link
-                            href="/dashboard/settings"
-                            className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm font-medium text-slate-700 hover:bg-slate-100"
-                          >
-                            <Settings size={15} /> Settings
-                          </Link>
                         </div>
                         <div className="p-1.5 border-t border-slate-100">
                           <button

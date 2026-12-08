@@ -1,14 +1,16 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { adminDb, FieldValue } from "@/lib/firebase/admin";
-import { COLLECTIONS, DOCS } from "@/lib/firebase/collections";
+import { COLLECTIONS, DOCS, SUB } from "@/lib/firebase/collections";
 import { serverEnv } from "@/lib/env";
 import { computeLiveStatus, LIVE_STATUSES } from "@/lib/domain/status";
-import { toMillis } from "@/lib/domain/dates";
+import { formatInZone, toDate, toMillis } from "@/lib/domain/dates";
 import { pickReminderWindow } from "@/lib/domain/reminders";
+import { sendEmail } from "@/lib/email/send";
+import { judgingPeriodStartedEmail } from "@/lib/email/templates";
 import { releaseExpiredReservations } from "@/lib/server/registrations";
 import { notify } from "@/lib/server/notify";
 import { audit } from "@/lib/server/audit";
-import type { Hackathon } from "@/types";
+import type { Hackathon, JudgeInvite } from "@/types";
 
 export const dynamic = "force-dynamic";
 
@@ -30,6 +32,7 @@ export async function GET(req: NextRequest) {
 
   let statusTransitions = 0;
   let remindersSent = 0;
+  let judgingStartEmailsSent = 0;
 
   for (const doc of liveSnap.docs) {
     const h = doc.data() as Hackathon;
@@ -94,6 +97,111 @@ export async function GET(req: NextRequest) {
         remindersSent += 1;
       }
     }
+
+    // Automated Brevo email trigger when judging period starts (default ON)
+    const judgingStartMs = toMillis(h.judgingStartDate);
+    const judgingEndMs = toMillis(h.judgingEndDate);
+    if (
+      h.notifyJudgesOnJudgingStart !== false &&
+      judgingStartMs != null &&
+      now >= judgingStartMs &&
+      (!judgingEndMs || now <= judgingEndMs + 7 * 86_400_000)
+    ) {
+      const jLogRef = db.collection(COLLECTIONS.REMINDER_LOG).doc(`${doc.id}_judging_started_${judgingStartMs}`);
+      const claimed = await db.runTransaction(async (tx) => {
+        const s = await tx.get(jLogRef);
+        if (s.exists) return false;
+        tx.set(jLogRef, {
+          hackathonId: doc.id,
+          event: "judging_started",
+          judgingStartMs,
+          sentAt: FieldValue.serverTimestamp(),
+        });
+        return true;
+      });
+
+      if (claimed) {
+        const tz = h.eventTimezone || "Asia/Kolkata";
+        const jStartDt = toDate(h.judgingStartDate);
+        const jEndDt = toDate(h.judgingEndDate);
+        const judgingStartFormatted = jStartDt ? formatInZone(jStartDt, tz) : undefined;
+        const judgingEndFormatted = jEndDt ? formatInZone(jEndDt, tz) : undefined;
+
+        const judgeRecipients = new Map<string, { name: string; uid?: string }>();
+        for (const j of (h.judgeInvites ?? []) as JudgeInvite[]) {
+          const email = j.email?.trim().toLowerCase();
+          if (email) judgeRecipients.set(email, { name: j.name || "Judge", uid: j.uid });
+        }
+        const jSubSnap = await doc.ref.collection(SUB.JUDGES).limit(100).get();
+        for (const jd of jSubSnap.docs) {
+          const data = jd.data() as { email?: string; name?: string; uid?: string };
+          const email = data.email?.trim().toLowerCase();
+          if (email && !judgeRecipients.has(email)) {
+            judgeRecipients.set(email, { name: data.name || "Judge", uid: data.uid });
+          }
+        }
+
+        const managerIds = Array.from(new Set([h.organizerId, ...(h.coOrganizerIds ?? [])].filter(Boolean)));
+        const managerRecipients = new Map<string, { name: string; uid?: string }>();
+        for (const uid of managerIds) {
+          const uSnap = await db.collection(COLLECTIONS.USERS).doc(uid).get();
+          const u = uSnap.data() as { email?: string; displayName?: string } | undefined;
+          const email = u?.email?.trim().toLowerCase();
+          if (email) managerRecipients.set(email, { name: u?.displayName || h.organizerName || "Organizer", uid });
+        }
+        const contact = h.contactEmail?.trim().toLowerCase();
+        if (contact && contact.includes("@") && !managerRecipients.has(contact)) {
+          managerRecipients.set(contact, { name: h.organizerName || "Hackathon Manager" });
+        }
+
+        for (const [email, rec] of judgeRecipients.entries()) {
+          const tmpl = judgingPeriodStartedEmail({
+            recipientName: rec.name,
+            recipientRole: "judge",
+            hackathonId: doc.id,
+            hackathonName: h.name,
+            judgingStartFormatted,
+            judgingEndFormatted,
+          });
+          await sendEmail({ to: email, subject: tmpl.subject, html: tmpl.html, tag: "judging_started" });
+          if (rec.uid) {
+            await notify({
+              userId: rec.uid,
+              type: "judge_invitation",
+              title: `Judging has started: ${h.name}`,
+              message: "Open the Judging Panel to review project submissions and score each criterion.",
+              linkUrl: `/judge?hackathonId=${encodeURIComponent(doc.id)}`,
+              hackathonId: doc.id,
+            });
+          }
+          judgingStartEmailsSent += 1;
+        }
+
+        for (const [email, rec] of managerRecipients.entries()) {
+          if (judgeRecipients.has(email)) continue;
+          const tmpl = judgingPeriodStartedEmail({
+            recipientName: rec.name,
+            recipientRole: "manager",
+            hackathonId: doc.id,
+            hackathonName: h.name,
+            judgingStartFormatted,
+            judgingEndFormatted,
+          });
+          await sendEmail({ to: email, subject: tmpl.subject, html: tmpl.html, tag: "judging_started" });
+          if (rec.uid) {
+            await notify({
+              userId: rec.uid,
+              type: "announcement",
+              title: `Judging started & judges notified: ${h.name}`,
+              message: `Sent judging period start notifications to ${judgeRecipients.size} judge(s).`,
+              linkUrl: "/organizer/judging",
+              hackathonId: doc.id,
+            });
+          }
+          judgingStartEmailsSent += 1;
+        }
+      }
+    }
   }
 
   return NextResponse.json({
@@ -102,6 +210,7 @@ export async function GET(req: NextRequest) {
     releasedReservations,
     statusTransitions,
     remindersSent,
+    judgingStartEmailsSent,
   });
 }
 

@@ -100,7 +100,7 @@ export default function ParticipantOverviewPage() {
     <div className="space-y-6 pb-8">
       <PageHeader
         title={`Welcome back, ${user?.displayName || firebaseUser?.displayName || "Builder"}`}
-        description="Track your registered hackathons, team activity, project submissions, and certificates in real time."
+        description="Participant Workspace — track live hackathons, teams, project submissions, and verified certificates."
         actions={
           <div className="flex items-center gap-2.5 flex-wrap">
             <Button variant="secondary" href="/hackathons" leftIcon={<Compass size={16} />}>

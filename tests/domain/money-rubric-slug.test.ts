@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { applyCoupon, formatMoney } from "@/lib/domain/money";
-import { validateRubric, weightedScore, aggregateScores, rubricTotal } from "@/lib/domain/rubric";
+import { DEFAULT_JUDGING_CRITERIA, rebalanceCriteriaWeights, validateRubric, weightedScore, aggregateScores, rubricTotal } from "@/lib/domain/rubric";
 import { slugify, isValidSlug, buildSearchKeywords } from "@/lib/domain/slug";
 
 const coupon = { type: "percentage" as const, value: 20, isActive: true, usedCount: 0 };
@@ -49,6 +49,14 @@ describe("rubric", () => {
     expect(s).toBe(82.5);
     expect(aggregateScores([{ totalScore: 80 }, { totalScore: 90 }, { totalScore: 10, hasConflict: true }, { totalScore: 0, isDraft: true }])).toBe(85);
     expect(aggregateScores([])).toBeNull();
+  });
+  it("provides 5 default Devpost-style criteria summing to 100 and rebalances cleanly", () => {
+    expect(DEFAULT_JUDGING_CRITERIA).toHaveLength(5);
+    expect(rubricTotal(DEFAULT_JUDGING_CRITERIA)).toBe(100);
+    expect(validateRubric(DEFAULT_JUDGING_CRITERIA)).toEqual([]);
+    const rebalanced = rebalanceCriteriaWeights(DEFAULT_JUDGING_CRITERIA.slice(0, 3));
+    expect(rubricTotal(rebalanced)).toBe(100);
+    expect(validateRubric(rebalanced)).toEqual([]);
   });
 });
 

@@ -29,6 +29,22 @@ export function homeForRole(role: UserRole | string | undefined | null): string 
   return "/dashboard";
 }
 
+/**
+ * Computes the post-authentication destination.
+ * Admins are never sent to /onboarding or non-admin user workspaces.
+ */
+export function resolvePostSignInPath(
+  role: UserRole | string | undefined | null,
+  next: string | null | undefined,
+  isNewUser: boolean
+): string {
+  const safe = safeNext(next);
+  if (isAdminRole(role)) {
+    return safe && (safe === "/admin" || safe.startsWith("/admin/")) ? safe : "/admin";
+  }
+  return safe ?? (isNewUser ? "/onboarding" : homeForRole(role));
+}
+
 export function safeNext(next: string | null | undefined): string | null {
   if (!next) return null;
   try {

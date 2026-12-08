@@ -1,14 +1,14 @@
 import { nanoid } from "nanoid";
 import { adminDb, FieldValue, Timestamp } from "@/lib/firebase/admin";
-import { COLLECTIONS } from "@/lib/firebase/collections";
+import { COLLECTIONS, DOCS } from "@/lib/firebase/collections";
 import { validateAllWizardSteps } from "@/lib/domain/hackathon-schema";
+import { nextStatusOnApprove } from "@/lib/domain/admin-logic";
 import { buildSearchKeywords, slugify } from "@/lib/domain/slug";
-import { canTransition } from "@/lib/domain/status";
+import { isLive } from "@/lib/domain/status";
 import { route, Errors } from "@/lib/server/api";
 import { audit } from "@/lib/server/audit";
-import { notifyAdmins } from "@/lib/server/notify";
-import { getListingFeePaise } from "@/lib/server/payments";
-import type { HackathonPricingDraft } from "@/types";
+import { notify } from "@/lib/server/notify";
+import type { HackathonPricingDraft, HackathonVisibility } from "@/types";
 
 export const POST = route<{ id: string } extends never ? never : undefined, { id: string }>(
   { auth: "required", rateLimit: { limit: 15, windowSec: 60, name: "hackathon-submit" } },
@@ -45,12 +45,11 @@ export const POST = route<{ id: string } extends never ? never : undefined, { id
       ? 0
       : Math.min(...(pricing.tiers.length ? pricing.tiers.map((t) => t.price) : [0]));
 
-    const feePaise = await getListingFeePaise();
-    const alreadyPaid = Boolean(h.listingFee?.paid) || feePaise === 0;
-    const nextStatus = alreadyPaid ? "pending_review" : "payment_pending";
-    if (!canTransition(h.status, nextStatus)) {
-      throw Errors.conflict(`Cannot transition from ${h.status} to ${nextStatus}.`);
-    }
+    const { status: nextStatus, isListed } = nextStatusOnApprove({
+      ...h,
+      visibility: (h.visibility as HackathonVisibility | undefined) ?? "public",
+    });
+    const wasLive = isLive(h.status);
 
     const searchKeywords = buildSearchKeywords(
       h.name,
@@ -105,7 +104,7 @@ export const POST = route<{ id: string } extends never ? never : undefined, { id
             saleEndDate: t.saleEndDate ? Timestamp.fromDate(new Date(t.saleEndDate)) : null,
             perPersonLimit: t.perPersonLimit ?? 1,
             isActive: true,
-            isPublic: false,
+            isPublic: true,
             order: idx,
             createdAt: now,
             updatedAt: now,
@@ -145,39 +144,55 @@ export const POST = route<{ id: string } extends never ? never : undefined, { id
         lowestTicketPriceInPaise,
         searchKeywords,
         status: nextStatus,
-        isListed: false,
+        isListed,
+        publicationDate: h.publicationDate ?? now,
+        approvedBy: user!.uid,
+        approvedAt: now,
         completionPercentage: 100,
-        completedSteps: [1, 2, 3, 4, 5, 6, 7, 8, 9],
+        completedSteps: [1, 2, 3, 4, 5, 6, 7],
         "pricingDraft.coupons": [],
-        ...(nextStatus === "pending_review" ? { "review.submittedAt": now } : {}),
-        ...(feePaise === 0 && !h.listingFee?.paid
-          ? { listingFee: { amountInPaise: 0, paid: true, paidAt: now, provider: "dev" } }
-          : {}),
+        listingFee: h.listingFee?.paid
+          ? h.listingFee
+          : { amountInPaise: 0, paid: true, paidAt: now, provider: "dev" },
         updatedAt: now,
       });
+
+      if (!wasLive && isListed) {
+        tx.set(
+          db.collection(COLLECTIONS.STATS).doc(DOCS.PLATFORM_STATS),
+          {
+            liveHackathons: FieldValue.increment(1),
+            totalHackathons: FieldValue.increment(1),
+            totalPrizePoolInPaise: FieldValue.increment(totalPrizeInPaise),
+            updatedAt: now,
+          },
+          { merge: true }
+        );
+      }
     });
 
     await audit({
       actorId: user!.uid,
       actorEmail: user!.email,
-      action: "hackathon.submitted",
+      action: "hackathon.published_live",
       resource: "hackathons",
       resourceId: hid,
-      metadata: { nextStatus, listingFeeInPaise: feePaise },
+      metadata: { nextStatus, isListed },
       req,
     });
 
-    if (nextStatus === "pending_review") {
-      await notifyAdmins({
-        type: "system",
-        title: "Hackathon submitted for review",
-        message: `${h.name} is ready for admin review.`,
-        linkUrl: `/admin/reviews/${hid}`,
-        hackathonId: hid,
-      });
-    }
+    await notify({
+      userId: h.organizerId as string,
+      type: "announcement",
+      title: `Your hackathon "${h.name}" is now live!`,
+      message: isListed
+        ? "Published directly on HACKSYRA and open for registrations."
+        : "Your hackathon is live via direct link.",
+      linkUrl: `/hackathons/${desiredSlug}`,
+      hackathonId: hid,
+    });
 
-    return { status: nextStatus, listingFeeInPaise: feePaise, slug: desiredSlug };
+    return { status: nextStatus, isListed, slug: desiredSlug };
   }
 );
 

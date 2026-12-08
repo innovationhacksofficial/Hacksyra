@@ -29,13 +29,16 @@ export const POST = route(
     const sub = subSnap.data()!;
 
     // Verify caller is assigned judge, organizer, or admin
-    const email = (user!.email ?? "").toLowerCase();
+    const email = (user!.email ?? "").trim().toLowerCase();
     const [jUid, jEmail] = await Promise.all([
       hRef.collection(SUB.JUDGES).where("uid", "==", user!.uid).limit(1).get(),
       email ? hRef.collection(SUB.JUDGES).where("email", "==", email).limit(1).get() : Promise.resolve(null),
     ]);
-    const isJudge = !jUid.empty || (jEmail ? !jEmail.empty : false) || (sub.judgeIds ?? []).includes(user!.uid);
-    const isOwner = h.organizerId === user!.uid || isAdminRole(user!.role);
+    const invitedOnDoc = (h.judgeInvites ?? []).some(
+      (j) => j.uid === user!.uid || (email !== "" && j.email?.trim().toLowerCase() === email)
+    );
+    const isJudge = !jUid.empty || (jEmail ? !jEmail.empty : false) || invitedOnDoc || (sub.judgeIds ?? []).includes(user!.uid);
+    const isOwner = h.organizerId === user!.uid || (h.coOrganizerIds ?? []).includes(user!.uid) || isAdminRole(user!.role);
     if (!isJudge && !isOwner) throw Errors.forbidden("You are not assigned to judge this hackathon.");
 
     const total = body.hasConflict ? 0 : weightedScore(h.judgingCriteria ?? [], body.scores);

@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { SLUG_RE, RESERVED_SLUGS } from "./slug";
-import { validateTimeline } from "./timeline";
+import { validateTimeline, withDerivedTimeline } from "./timeline";
 import { validateRubric } from "./rubric";
 
 export const CATEGORIES = [
@@ -30,12 +30,14 @@ export const step1Schema = z.object({
   category: z.enum(CATEGORIES),
   themes: z.array(z.string().trim().min(1)).max(10).default([]),
   technologies: z.array(z.string().trim().min(1)).max(15).default([]),
-  difficulty: z.enum(["beginner", "intermediate", "advanced", "open"]),
+  difficulty: z.enum(["beginner", "intermediate", "advanced", "open"]).default("open"),
   mode: z.enum(["online", "offline", "hybrid"]),
   visibility: z.enum(["public", "unlisted", "private", "invite_only"]),
   inviteCode: z.string().trim().max(40).optional(),
   coverImage: z.string().url().optional().or(z.literal("")),
   logoImage: z.string().url().optional().or(z.literal("")),
+  organizerName: z.string().trim().max(120).optional(),
+  organizerPhotoURL: z.string().url().optional().or(z.literal("")).or(z.null()),
   bannerImages: z.array(z.string().url()).max(5).default([]),
 });
 
@@ -80,14 +82,48 @@ export const step3Schema = z
     }
   });
 
-export const step5Schema = z
+export const step5Schema = z.object({
+  judgingCriteria: z
+    .array(
+      z.object({
+        id: z.string(),
+        name: z.string().trim().min(2),
+        description: z.string().default(""),
+        weight: z.number().int().min(1).max(100),
+        maxScore: z.number().int().min(1).max(100),
+      })
+    )
+    .superRefine((criteria, ctx) => {
+      for (const msg of validateRubric(criteria)) {
+        ctx.addIssue({ code: "custom", message: msg });
+      }
+    }),
+  isBlindJudging: z.boolean().default(false),
+  hasPublicVoting: z.boolean().default(false),
+  notifyJudgesOnJudgingStart: z.boolean().default(true),
+  judgeInvites: z
+    .array(
+      z.object({
+        email: z.string().trim().email("Invalid judge email"),
+        name: z.string().trim().min(1, "Judge full name is required").optional(),
+        title: z.string().optional(),
+        company: z.string().optional(),
+        linkedinUrl: z.string().optional(),
+        photoURL: z.string().optional(),
+        status: z.enum(["invited", "accepted", "declined"]).default("invited"),
+      })
+    )
+    .default([]),
+});
+
+export const teamConfigDefaultsSchema = z
   .object({
-    allowSolo: z.boolean(),
-    minTeamSize: z.number().int().min(1).max(20),
-    maxTeamSize: z.number().int().min(1).max(20),
+    allowSolo: z.boolean().default(true),
+    minTeamSize: z.number().int().min(1).max(20).default(1),
+    maxTeamSize: z.number().int().min(1).max(20).default(4),
     registrationCapacity: z.number().int().min(1).max(500000).optional().nullable(),
-    hasWaitlist: z.boolean(),
-    registrationMode: z.enum(["open", "application", "invite_only"]),
+    hasWaitlist: z.boolean().default(true),
+    registrationMode: z.enum(["open", "application", "invite_only"]).default("open"),
     publicTeamDiscovery: z.boolean().default(true),
     registrationQuestions: z
       .array(
@@ -146,36 +182,7 @@ export const step6Schema = z.object({
     .default([]),
 });
 
-export const step7Schema = z.object({
-  judgingCriteria: z
-    .array(
-      z.object({
-        id: z.string(),
-        name: z.string().trim().min(2),
-        description: z.string().default(""),
-        weight: z.number().int().min(1).max(100),
-        maxScore: z.number().int().min(1).max(100),
-      })
-    )
-    .superRefine((criteria, ctx) => {
-      for (const msg of validateRubric(criteria)) {
-        ctx.addIssue({ code: "custom", message: msg });
-      }
-    }),
-  isBlindJudging: z.boolean().default(false),
-  hasPublicVoting: z.boolean().default(false),
-  judgeInvites: z
-    .array(
-      z.object({
-        email: z.string().trim().email("Invalid judge email"),
-        name: z.string().optional(),
-        status: z.enum(["invited", "accepted", "declined"]).default("invited"),
-      })
-    )
-    .default([]),
-});
-
-export const step8Schema = z
+export const step7Schema = z
   .object({
     isFree: z.boolean(),
     currency: z.string().default("INR"),
@@ -216,6 +223,9 @@ export const step8Schema = z
     }
   });
 
+/** Backward-compatible alias */
+export const step8Schema = step7Schema;
+
 export type StepIssueMap = { step: number; title: string; errors: string[] };
 
 const STEP_TITLES = [
@@ -224,13 +234,12 @@ const STEP_TITLES = [
   "Details & Rules",
   "Location",
   "Dates & Timeline",
-  "Teams & Registration",
+  "Judging Panel",
   "Tracks & Prizes",
-  "Judging",
   "Pricing",
 ];
 
-/** Runs complete validation across steps 1–8 for both the Step 9 review checklist and server /submit. */
+/** Runs complete validation across steps 1–7 for both the Step 8 review checklist and server /submit. */
 export function validateAllWizardSteps(
   doc: Record<string, unknown>,
   opts: { requireFutureDates?: boolean; now?: number } = {}
@@ -247,20 +256,32 @@ export function validateAllWizardSteps(
   check(2, step2Schema, doc);
   check(3, step3Schema, doc);
 
-  const tlIssues = validateTimeline(doc as Record<string, unknown>, {
+  const tlInput = withDerivedTimeline(doc as Record<string, unknown>);
+  const tlIssues = validateTimeline(tlInput, {
     requireFuture: opts.requireFutureDates,
     now: opts.now,
   });
+  const judgingFields = new Set<string>(["judgingStartDate", "judgingEndDate"]);
+  const step4Issues = tlIssues.filter((i) => !judgingFields.has(i.field));
+  const step5JudgingDateIssues = tlIssues.filter((i) => judgingFields.has(i.field));
+
   if (!doc.eventTimezone || typeof doc.eventTimezone !== "string") {
-    tlIssues.unshift({ field: "startDate", message: "Event timezone is required." });
+    step4Issues.unshift({ field: "startDate", message: "Event timezone is required." });
   }
-  if (tlIssues.length) {
-    out.push({ step: 4, title: STEP_TITLES[4], errors: tlIssues.map((i) => i.message) });
+  if (step4Issues.length) {
+    out.push({ step: 4, title: STEP_TITLES[4], errors: step4Issues.map((i) => i.message) });
   }
 
-  check(5, step5Schema, doc);
+  const r5 = step5Schema.safeParse(doc);
+  const step5Errors = [
+    ...step5JudgingDateIssues.map((i) => i.message),
+    ...(r5.success ? [] : r5.error.issues.map((i) => i.message)),
+  ];
+  if (step5Errors.length) {
+    out.push({ step: 5, title: STEP_TITLES[5], errors: step5Errors });
+  }
+
   check(6, step6Schema, doc);
-  check(7, step7Schema, doc);
 
   const pricing = (doc.pricingDraft as Record<string, unknown>) ?? {
     isFree: doc.isFree ?? true,
@@ -268,7 +289,7 @@ export function validateAllWizardSteps(
     tiers: [],
     coupons: [],
   };
-  check(8, step8Schema, pricing);
+  check(7, step7Schema, pricing);
 
   return out;
 }

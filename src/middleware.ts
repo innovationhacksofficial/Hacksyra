@@ -40,6 +40,15 @@ export async function middleware(req: NextRequest) {
     return NextResponse.redirect(url);
   }
 
+  const userControlRoutes = ["/dashboard", "/organizer", "/judge", "/onboarding"];
+  const isUserControl = userControlRoutes.some((p) => pathname === p || pathname.startsWith(`${p}/`));
+  if (isUserControl && (session.role === "admin" || session.role === "super_admin")) {
+    const url = req.nextUrl.clone();
+    url.pathname = "/admin";
+    url.search = "";
+    return NextResponse.redirect(url);
+  }
+
   requestHeaders.set("x-hacksyra-uid", session.uid);
   return NextResponse.next({ request: { headers: requestHeaders } });
 }

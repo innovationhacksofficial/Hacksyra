@@ -11,7 +11,7 @@ import { useAuth } from "@/components/providers/AuthProvider";
 import { formatMajor, formatMoney } from "@/lib/domain/money";
 import { formatInZone, toDate } from "@/lib/domain/dates";
 import { computeLiveStatus } from "@/lib/domain/status";
-import { Countdown, StatusBadge } from "@/components/ui";
+import { Countdown, StatusBadge, Avatar } from "@/components/ui";
 import { useToast } from "@/components/ui/Toaster";
 import type { Hackathon } from "@/types";
 import type { WithId } from "@/lib/data/live";
@@ -139,28 +139,36 @@ export function HackathonCard({
       {/* Card body */}
       <div className="p-4 sm:p-5 flex-1 flex flex-col">
         <div className="flex items-start justify-between gap-2">
-          <h3 className="font-display font-bold text-base sm:text-lg text-slate-900 group-hover:text-[#1565D8] transition-colors line-clamp-2 leading-snug">
+          <h3 className="font-display font-extrabold text-base sm:text-lg text-slate-900 group-hover:text-[#1565D8] transition-colors line-clamp-2 leading-snug">
             {h.name}
           </h3>
-          <ArrowUpRight size={17} className="text-slate-400 group-hover:text-[#1565D8] shrink-0 mt-0.5 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+          <ArrowUpRight size={17} className="text-[#1565D8] shrink-0 mt-0.5 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
         </div>
 
-        <p className="text-xs text-slate-500 mt-1">
-          by <span className="font-semibold text-slate-700">{h.organizerName || "Organizer"}</span>
-        </p>
+        <div className="flex items-center gap-2 mt-2">
+          <Avatar
+            name={h.organizerName || "Organizer"}
+            src={h.organizerPhotoURL || h.logoImage}
+            size="xs"
+            className="!rounded-lg"
+          />
+          <p className="text-xs font-semibold text-slate-600 truncate">
+            Hosted by <span className="font-extrabold text-slate-900">{h.organizerName || "Organizer"}</span>
+          </p>
+        </div>
 
-        {h.tagline && <p className="text-xs sm:text-sm text-slate-600 line-clamp-2 mt-2 leading-relaxed">{h.tagline}</p>}
+        {h.tagline && <p className="text-xs sm:text-sm font-semibold text-slate-700 line-clamp-2 mt-2 leading-relaxed">{h.tagline}</p>}
 
         {/* Technologies */}
         {h.technologies?.length > 0 && (
           <div className="flex flex-wrap gap-1.5 mt-3">
             {h.technologies.slice(0, 3).map((tech) => (
-              <span key={tech} className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 text-[11px] font-medium">
+              <span key={tech} className="px-2.5 py-0.5 rounded-lg bg-[#EEF4FF] border border-[#1565D8]/35 text-[#1565D8] text-[11px] font-bold">
                 {tech}
               </span>
             ))}
             {h.technologies.length > 3 && (
-              <span className="px-2 py-0.5 rounded-md bg-slate-50 text-slate-400 text-[11px] font-medium">
+              <span className="px-2 py-0.5 rounded-lg bg-slate-100 border border-slate-300 text-slate-700 text-[11px] font-bold">
                 +{h.technologies.length - 3}
               </span>
             )}
@@ -168,15 +176,15 @@ export function HackathonCard({
         )}
 
         {/* Footer metadata */}
-        <div className="mt-auto pt-4 border-t border-slate-100 flex items-center justify-between gap-2 flex-wrap">
-          <div className="flex items-center gap-3 text-xs text-slate-600">
+        <div className="mt-auto pt-4 border-t-2 border-[#1565D8]/15 flex items-center justify-between gap-2 flex-wrap">
+          <div className="flex items-center gap-3 text-xs text-slate-700">
             {prizeLabel && (
               <span className="prize-pill">
                 <Trophy size={12} /> {prizeLabel}
               </span>
             )}
-            <span className="inline-flex items-center gap-1 font-medium text-slate-600 tabular-nums">
-              <Users size={13} className="text-slate-400" /> {h.registrationCount ?? 0}
+            <span className="inline-flex items-center gap-1 font-bold text-slate-800 tabular-nums">
+              <Users size={13} className="text-[#1565D8]" /> {h.registrationCount ?? 0}
             </span>
           </div>
 
@@ -184,7 +192,7 @@ export function HackathonCard({
             {targetDeadline ? (
               <Countdown target={targetDeadline} />
             ) : (
-              <span className="inline-flex items-center gap-1 text-xs text-slate-500">
+              <span className="inline-flex items-center gap-1 text-xs font-bold text-[#1565D8]">
                 <Calendar size={12} /> {toDate(h.startDate) ? formatInZone(h.startDate, undefined, { dateStyle: "medium" }) : "TBA"}
               </span>
             )}

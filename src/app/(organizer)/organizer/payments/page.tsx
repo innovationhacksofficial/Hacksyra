@@ -1,18 +1,20 @@
 "use client";
 
-import { useState } from "react";
+import { Suspense, useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { collection, doc, limit, query, where } from "firebase/firestore";
-import { CreditCard, Download, Landmark, RotateCcw, Wallet } from "lucide-react";
+import { ArrowLeft, Calendar, ChevronRight, CreditCard, Download, Landmark, RotateCcw, Search, Trophy, Wallet } from "lucide-react";
 import { clientDb } from "@/lib/firebase/client";
 import { COLLECTIONS } from "@/lib/firebase/collections";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { useLiveDoc, useLiveQuery } from "@/lib/data/live";
-import { sortByTime } from "@/lib/data/hooks";
+import { sortByTime, useMyHackathons } from "@/lib/data/hooks";
 import { api } from "@/lib/api-client";
 import { formatMoney } from "@/lib/domain/money";
 import { formatInZone, toDate } from "@/lib/domain/dates";
 import {
   Button,
+  CardSkeleton,
   ConfirmDialog,
   DataList,
   EmptyState,
@@ -22,7 +24,6 @@ import {
   PageHeader,
   StatCard,
   StatusBadge,
-  Tabs,
   useToast,
 } from "@/components/ui";
 import type { Organization } from "@/types";
@@ -31,30 +32,27 @@ import type { OrderDoc } from "@/types/commerce";
 type PayoutSummaryDoc = {
   grossRevenueInPaise?: number;
   ticketsSold?: number;
-  payoutDestination?: {
-    accountHolderName?: string;
-    bankName?: string;
-    ifscCode?: string;
-    upiId?: string;
-    razorpayAccountId?: string;
-  };
 };
 
-export default function OrganizerPaymentsPage() {
+function OrganizerPaymentsInner() {
   const { firebaseUser } = useAuth();
+  const params = useSearchParams();
   const toast = useToast();
-  const [tab, setTab] = useState("tickets");
+
+  const [selectedEventId, setSelectedEventId] = useState<string | null>(() => params.get("hackathonId"));
+  const [eventSearch, setEventSearch] = useState("");
   const [refundTarget, setRefundTarget] = useState<OrderDoc | null>(null);
   const [refundReason, setRefundReason] = useState("");
   const [refunding, setRefunding] = useState(false);
 
-  const { data: rawOrders, isLoading, error } = useLiveQuery<OrderDoc>(
+  const { data: myEvents, isLoading: eventsLoading, error: eventsError } = useMyHackathons(firebaseUser?.uid);
+
+  const { data: rawOrders, isLoading: ordersLoading, error: ordersError } = useLiveQuery<OrderDoc>(
     ["orders", "organizer", firebaseUser?.uid ?? null],
     firebaseUser?.uid
       ? () => query(collection(clientDb(), COLLECTIONS.ORDERS), where("organizerId", "==", firebaseUser.uid))
       : null
   );
-  const orders = sortByTime(rawOrders, (o) => o.createdAt, "desc");
 
   const { data: myOrgs } = useLiveQuery<Organization>(
     ["payments-org", firebaseUser?.uid ?? null],
@@ -69,38 +67,64 @@ export default function OrganizerPaymentsPage() {
     firebaseUser?.uid ? () => doc(clientDb(), COLLECTIONS.PAYOUTS, firebaseUser.uid) : null
   );
 
-  const ticketOrders = (orders ?? []).filter((o) => o.kind === "registration");
-  const listingOrders = (orders ?? []).filter((o) => o.kind === "listing_fee");
-  const activeList = tab === "tickets" ? ticketOrders : listingOrders;
+  // Only participant ticket orders belong in Organizer Event Payments
+  const participantOrders = useMemo(
+    () => (sortByTime(rawOrders, (o) => o.paidAt ?? o.createdAt, "desc") ?? []).filter((o) => o.kind === "registration"),
+    [rawOrders]
+  );
 
-  const grossTicketRevenue = ticketOrders
+  const ordersByEvent = useMemo(() => {
+    const map = new Map<string, OrderDoc[]>();
+    for (const o of participantOrders) {
+      const list = map.get(o.hackathonId) ?? [];
+      list.push(o);
+      map.set(o.hackathonId, list);
+    }
+    return map;
+  }, [participantOrders]);
+
+  const eventsList = useMemo(() => myEvents ?? [], [myEvents]);
+  const selectedEvent = useMemo(
+    () => (selectedEventId ? eventsList.find((e) => e.id === selectedEventId) ?? null : null),
+    [eventsList, selectedEventId]
+  );
+
+  const selectedEventOrders = useMemo(
+    () => (selectedEvent ? ordersByEvent.get(selectedEvent.id) ?? [] : []),
+    [ordersByEvent, selectedEvent]
+  );
+
+  const filteredEvents = useMemo(() => {
+    const q = eventSearch.trim().toLowerCase();
+    if (!q) return eventsList;
+    return eventsList.filter((e) => `${e.name ?? ""} ${e.slug ?? ""}`.toLowerCase().includes(q));
+  }, [eventsList, eventSearch]);
+
+  const grossParticipantRevenue = participantOrders
     .filter((o) => o.status === "paid")
     .reduce((sum, o) => sum + o.total, 0);
-  const listingFeesPaid = listingOrders
-    .filter((o) => o.status === "paid")
-    .reduce((sum, o) => sum + o.total, 0);
+  const totalPaidCount = participantOrders.filter((o) => o.status === "paid").length;
 
-  function exportCsv() {
-    if (!activeList.length) return;
+  function exportSelectedCsv() {
+    if (!selectedEvent || !selectedEventOrders.length) return;
+    const tz = selectedEvent.eventTimezone || "Asia/Kolkata";
     const rows = [
-      ["Order Number", "Kind", "Hackathon", "Participant", "Email", "Total (INR)", "Status", "Date"].join(","),
-      ...activeList.map((o) =>
+      ["Participant Name", "Participant Email", "Amount (INR)", "Date & Time", "Status", "Order Number"].join(","),
+      ...selectedEventOrders.map((o) =>
         [
-          o.orderNumber,
-          o.kind,
-          JSON.stringify(o.hackathonName ?? ""),
           JSON.stringify(o.userName ?? ""),
           o.userEmail ?? "",
           (o.total / 100).toFixed(2),
+          JSON.stringify(formatInZone(toDate(o.paidAt ?? o.createdAt), tz)),
           o.status,
-          toDate(o.createdAt)?.toISOString() ?? "",
+          o.orderNumber,
         ].join(",")
       ),
     ];
     const blob = new Blob([rows.join("\n")], { type: "text/csv;charset=utf-8;" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
-    a.download = `hacksyra-organizer-${tab}.csv`;
+    a.download = `hacksyra-${selectedEvent.slug || selectedEvent.id}-participant-payments.csv`;
     a.click();
   }
 
@@ -108,8 +132,6 @@ export default function OrganizerPaymentsPage() {
     if (!refundTarget || !refundReason.trim()) return;
     setRefunding(true);
     try {
-      // Find payment doc id or call by payment query? Let's pass orderId? Wait: /api/payments/refund expects paymentId.
-      // Let's look up payment via live query or pass paymentId directly. Let's fetch from payments collection!
       const { getDocs, limit: qLimit, where: qWhere, query: qFn } = await import("firebase/firestore");
       const pSnap = await getDocs(
         qFn(collection(clientDb(), COLLECTIONS.PAYMENTS), qWhere("orderId", "==", refundTarget.id), qLimit(1))
@@ -129,151 +151,265 @@ export default function OrganizerPaymentsPage() {
     }
   }
 
+  const error = eventsError ?? ordersError;
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 pb-8">
       <PageHeader
-        title="Ticketing & Payouts"
-        description="All ticket payments go through HACKSYRA's platform Razorpay account with verified webhooks and instant receipts."
+        title={selectedEvent ? selectedEvent.name || "Event Payments" : "Event Payments"}
+        description={
+          selectedEvent
+            ? "Participant ticket payments for this event with paid amount, date, and time."
+            : "Select an event below to view all participant payments with amount, date, and time."
+        }
         actions={
-          activeList.length > 0 ? (
-            <Button variant="secondary" size="sm" onClick={exportCsv} leftIcon={<Download size={14} />}>
-              Export CSV
-            </Button>
+          selectedEvent ? (
+            <div className="flex items-center gap-2">
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => setSelectedEventId(null)}
+                leftIcon={<ArrowLeft size={14} />}
+              >
+                All Events
+              </Button>
+              {selectedEventOrders.length > 0 && (
+                <Button variant="primary" size="sm" onClick={exportSelectedCsv} leftIcon={<Download size={14} />}>
+                  Export CSV
+                </Button>
+              )}
+            </div>
           ) : undefined
         }
       />
 
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <StatCard
-          label="Ticket Revenue (Paid)"
-          value={formatMoney(grossTicketRevenue)}
-          icon={<Wallet size={18} />}
-          tone="green"
-          hint={`${ticketOrders.filter((o) => o.status === "paid").length} paid registrations`}
-        />
-        <StatCard
-          label="Listing Fees Paid"
-          value={formatMoney(listingFeesPaid)}
-          icon={<CreditCard size={18} />}
-          tone="blue"
-        />
-        <StatCard
-          label="Pending / Refunded"
-          value={ticketOrders.filter((o) => o.status === "pending" || o.status === "refunded").length}
-          tone="amber"
-        />
-      </div>
-
-      {/* Saved Organizer Payout Account Card */}
-      <div className="card p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="flex items-start gap-3">
-          <div className="w-10 h-10 rounded-xl bg-[#EEF4FF] text-[#1565D8] flex items-center justify-center shrink-0">
-            <Landmark size={18} />
+      {!selectedEvent ? (
+        <>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <StatCard
+              label="Total Participant Revenue"
+              value={formatMoney(grossParticipantRevenue)}
+              icon={<Wallet size={18} />}
+              tone="green"
+              hint={`${totalPaidCount} paid participant(s) across ${eventsList.length} event(s)`}
+            />
+            <StatCard
+              label="Your Hosted Events"
+              value={eventsList.length}
+              icon={<Trophy size={18} />}
+              tone="blue"
+              hint="Click any event below to open its participant payments"
+            />
           </div>
-          <div className="text-xs space-y-1">
-            <p className="font-display font-bold text-sm text-slate-900">Payout Settlement Destination</p>
-            {org?.payoutDetails?.upiId || org?.payoutDetails?.bankName || org?.payoutDetails?.razorpayAccountId ? (
-              <p className="text-slate-600">
-                {org.payoutDetails.accountHolderName ? <strong>{org.payoutDetails.accountHolderName} · </strong> : null}
-                {org.payoutDetails.bankName ? `${org.payoutDetails.bankName} (${org.payoutDetails.ifscCode || "IFSC"})` : null}
-                {org.payoutDetails.upiId ? `${org.payoutDetails.bankName ? " · " : ""}UPI: ${org.payoutDetails.upiId}` : null}
-                {org.payoutDetails.razorpayAccountId ? ` · Razorpay: ${org.payoutDetails.razorpayAccountId}` : null}
-              </p>
-            ) : (
-              <p className="text-amber-700 font-medium">
-                Add your Bank Account, UPI ID/QR, or Razorpay Linked Account in Organizer Settings to receive ticket payouts.
-              </p>
-            )}
-            {payoutSummary?.ticketsSold ? (
-              <p className="text-emerald-700 font-semibold">
-                Ledger tracked: {formatMoney(payoutSummary.grossRevenueInPaise ?? 0)} across {payoutSummary.ticketsSold} paid ticket(s)
-              </p>
-            ) : null}
-          </div>
-        </div>
-        <Button variant="secondary" size="sm" href="/organizer/settings">
-          Update Bank / UPI Details
-        </Button>
-      </div>
 
-      <Tabs
-        items={[
-          { id: "tickets", label: "Participant Ticket Orders", badge: ticketOrders.length },
-          { id: "listing", label: "Hackathon Listing Fees", badge: listingOrders.length },
-        ]}
-        value={tab}
-        onChange={setTab}
-      />
-
-      {error ? (
-        <ErrorState message={error.message} />
-      ) : isLoading ? (
-        <ListSkeleton rows={4} />
-      ) : activeList.length === 0 ? (
-        <EmptyState
-          icon={<CreditCard size={22} />}
-          title={tab === "tickets" ? "No participant orders yet" : "No listing fee payments yet"}
-          description={
-            tab === "tickets"
-              ? "When participants buy paid tickets to your hackathons, every order appears here in real time."
-              : "Listing fees you pay to submit hackathons for review appear here."
-          }
-        />
-      ) : (
-        <DataList
-          items={activeList}
-          keyExtractor={(o) => o.id}
-          columns={[
-            {
-              key: "order",
-              header: "Order",
-              cell: (o) => (
-                <div>
-                  <p className="font-mono font-bold text-xs text-slate-900">{o.orderNumber}</p>
-                  <p className="text-xs text-slate-500">{formatInZone(toDate(o.createdAt))}</p>
-                </div>
-              ),
-            },
-            {
-              key: "hackathon",
-              header: "Hackathon",
-              cell: (o) => <span className="font-semibold text-slate-900">{o.hackathonName}</span>,
-            },
-            {
-              key: "buyer",
-              header: "Customer",
-              cell: (o) => (
-                <div className="text-xs">
-                  <p className="font-semibold text-slate-800">{o.userName}</p>
-                  <p className="text-slate-500">{o.userEmail}</p>
-                </div>
-              ),
-            },
-            {
-              key: "amount",
-              header: "Amount",
-              cell: (o) => <span className="font-display font-bold tabular-nums">{formatMoney(o.total, o.currency)}</span>,
-            },
-            { key: "status", header: "Status", cell: (o) => <StatusBadge status={o.status} /> },
-            {
-              key: "actions",
-              header: "Actions",
-              cell: (o) =>
-                o.kind === "registration" && o.status === "paid" ? (
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    onClick={() => setRefundTarget(o)}
-                    leftIcon={<RotateCcw size={13} />}
-                  >
-                    Refund
-                  </Button>
+          {/* Saved Organizer Payout Destination */}
+          <div className="card p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-xl bg-[#EEF4FF] text-[#1565D8] flex items-center justify-center shrink-0">
+                <Landmark size={18} />
+              </div>
+              <div className="text-xs space-y-1">
+                <p className="font-display font-bold text-sm text-slate-900">Payout Settlement Destination</p>
+                {org?.payoutDetails?.upiId || org?.payoutDetails?.bankName || org?.payoutDetails?.razorpayAccountId ? (
+                  <p className="text-slate-600">
+                    {org.payoutDetails.accountHolderName ? <strong>{org.payoutDetails.accountHolderName} · </strong> : null}
+                    {org.payoutDetails.bankName ? `${org.payoutDetails.bankName} (${org.payoutDetails.ifscCode || "IFSC"})` : null}
+                    {org.payoutDetails.upiId ? `${org.payoutDetails.bankName ? " · " : ""}UPI: ${org.payoutDetails.upiId}` : null}
+                    {org.payoutDetails.razorpayAccountId ? ` · Razorpay: ${org.payoutDetails.razorpayAccountId}` : null}
+                  </p>
                 ) : (
-                  <span className="text-xs text-slate-400">—</span>
-                ),
-            },
-          ]}
-        />
+                  <p className="text-amber-700 font-medium">
+                    Add your Bank Account or UPI ID in Organizer Settings to receive ticket payouts.
+                  </p>
+                )}
+                {payoutSummary?.ticketsSold ? (
+                  <p className="text-emerald-700 font-semibold">
+                    Ledger tracked: {formatMoney(payoutSummary.grossRevenueInPaise ?? 0)} across {payoutSummary.ticketsSold} paid ticket(s)
+                  </p>
+                ) : null}
+              </div>
+            </div>
+            <Button variant="secondary" size="sm" href="/organizer/settings">
+              Update Bank / UPI Details
+            </Button>
+          </div>
+
+          {eventsList.length > 3 && (
+            <div className="relative max-w-sm">
+              <Search size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
+              <Input
+                value={eventSearch}
+                onChange={(e) => setEventSearch(e.target.value)}
+                placeholder="Search your events..."
+                className="pl-9"
+              />
+            </div>
+          )}
+
+          {error ? (
+            <ErrorState message={error.message} />
+          ) : eventsLoading || ordersLoading ? (
+            <div className="space-y-3">
+              <CardSkeleton />
+              <CardSkeleton />
+            </div>
+          ) : filteredEvents.length === 0 ? (
+            <EmptyState
+              icon={<CreditCard size={22} />}
+              title={eventsList.length === 0 ? "No events created yet" : "No matching events"}
+              description={
+                eventsList.length === 0
+                  ? "Create a hackathon first; all your events and their participant payments will appear here."
+                  : "Try a different event name."
+              }
+              action={eventsList.length === 0 ? <Button href="/organizer/create">Create Hackathon</Button> : undefined}
+            />
+          ) : (
+            <div className="space-y-3">
+              {filteredEvents.map((ev) => {
+                const evOrders = ordersByEvent.get(ev.id) ?? [];
+                const paidOrders = evOrders.filter((o) => o.status === "paid");
+                const evRevenue = paidOrders.reduce((sum, o) => sum + o.total, 0);
+                return (
+                  <button
+                    key={ev.id}
+                    type="button"
+                    onClick={() => setSelectedEventId(ev.id)}
+                    className="w-full text-left card p-5 hover:border-[#1565D8]/60 hover:bg-[#F8FAFF] transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                  >
+                    <div className="space-y-1.5 min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="font-display font-bold text-base text-slate-900">
+                          {ev.name || "Untitled Hackathon"}
+                        </span>
+                        <StatusBadge status={ev.status} />
+                        <span className={ev.isFree ? "badge-green" : "badge-blue"}>
+                          {ev.isFree ? "Free Event" : "Paid Tickets"}
+                        </span>
+                      </div>
+                      <p className="text-xs text-slate-500 flex items-center gap-2 flex-wrap">
+                        <Calendar size={12} />
+                        <span>
+                          {ev.registrationOpenDate
+                            ? formatInZone(toDate(ev.registrationOpenDate), ev.eventTimezone || "Asia/Kolkata")
+                            : "Dates not set"}
+                        </span>
+                        <span>·</span>
+                        <span>{evOrders.length} participant payment record(s)</span>
+                      </p>
+                    </div>
+
+                    <div className="flex items-center gap-4 shrink-0">
+                      <div className="text-right">
+                        <p className="font-display font-bold text-lg text-[#1565D8] tabular-nums">
+                          {formatMoney(evRevenue, ev.currency || "INR")}
+                        </p>
+                        <p className="text-[11px] text-slate-500">{paidOrders.length} paid</p>
+                      </div>
+                      <span className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[#EEF4FF] text-[#1565D8] text-xs font-bold">
+                        View Payments <ChevronRight size={14} />
+                      </span>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </>
+      ) : (
+        <>
+          {selectedEventOrders.length > 0 && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <StatCard
+                label="Collected for This Event"
+                value={formatMoney(
+                  selectedEventOrders.filter((o) => o.status === "paid").reduce((s, o) => s + o.total, 0),
+                  selectedEvent.currency || "INR"
+                )}
+                icon={<Wallet size={18} />}
+                tone="green"
+                hint={`${selectedEventOrders.filter((o) => o.status === "paid").length} paid participant(s)`}
+              />
+              <StatCard
+                label="Total Participant Payment Entries"
+                value={selectedEventOrders.length}
+                icon={<CreditCard size={18} />}
+                tone="blue"
+              />
+            </div>
+          )}
+
+          {ordersError ? (
+            <ErrorState message={ordersError.message} />
+          ) : ordersLoading ? (
+            <ListSkeleton rows={4} />
+          ) : selectedEventOrders.length === 0 ? (
+            <EmptyState
+              icon={<CreditCard size={22} />}
+              title="No participant payments for this event yet"
+              description="Once participants pay for tickets in this hackathon, their name, amount, and payment date & time will appear here."
+              action={
+                <Button variant="secondary" onClick={() => setSelectedEventId(null)} leftIcon={<ArrowLeft size={14} />}>
+                  Back to All Events
+                </Button>
+              }
+            />
+          ) : (
+            <DataList
+              items={selectedEventOrders}
+              keyExtractor={(o) => o.id}
+              columns={[
+                {
+                  key: "participant",
+                  header: "Participant",
+                  cell: (o) => (
+                    <div className="text-xs">
+                      <p className="font-semibold text-sm text-slate-900">{o.userName || "Participant"}</p>
+                      <p className="text-slate-500">{o.userEmail || "—"}</p>
+                      {o.tierName && <p className="text-[11px] text-slate-400 mt-0.5">{o.tierName} · {o.orderNumber}</p>}
+                    </div>
+                  ),
+                },
+                {
+                  key: "amount",
+                  header: "Amount",
+                  cell: (o) => (
+                    <span className="font-display font-bold text-sm text-slate-900 tabular-nums">
+                      {formatMoney(o.total, o.currency)}
+                    </span>
+                  ),
+                },
+                {
+                  key: "datetime",
+                  header: "Date & Time",
+                  cell: (o) => (
+                    <span className="text-xs font-medium text-slate-700">
+                      {formatInZone(toDate(o.paidAt ?? o.createdAt), selectedEvent.eventTimezone || "Asia/Kolkata")}
+                    </span>
+                  ),
+                },
+                { key: "status", header: "Status", cell: (o) => <StatusBadge status={o.status} /> },
+                {
+                  key: "actions",
+                  header: "Actions",
+                  cell: (o) =>
+                    o.status === "paid" ? (
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => setRefundTarget(o)}
+                        leftIcon={<RotateCcw size={13} />}
+                      >
+                        Refund
+                      </Button>
+                    ) : (
+                      <span className="text-xs text-slate-400">—</span>
+                    ),
+                },
+              ]}
+            />
+          )}
+        </>
       )}
 
       <ConfirmDialog
@@ -295,5 +431,13 @@ export default function OrganizerPaymentsPage() {
         />
       </ConfirmDialog>
     </div>
+  );
+}
+
+export default function OrganizerPaymentsPage() {
+  return (
+    <Suspense fallback={<ListSkeleton rows={4} />}>
+      <OrganizerPaymentsInner />
+    </Suspense>
   );
 }

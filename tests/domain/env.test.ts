@@ -10,6 +10,7 @@ describe("env placeholder detection", () => {
     expect(isRealValue("-----BEGIN PRIVATE KEY-----\nYOUR_KEY_HERE\n-----END PRIVATE KEY-----\n")).toBe(false);
     expect(isRealValue("rzp_test_your_key_id")).toBe(false);
     expect(isRealValue("rzp_test_xxxxxxxxxxxxxxxx")).toBe(false);
+    expect(isRealValue("xkeysib-your-brevo-api-key")).toBe(false);
   });
 
   it("accepts real Firebase and Razorpay identifiers", () => {

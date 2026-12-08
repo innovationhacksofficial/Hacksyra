@@ -1,18 +1,18 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Timestamp } from "firebase/firestore";
-import { Check, AlertCircle, Plus, Trash2, Copy, Calendar } from "lucide-react";
+import { Check, AlertCircle, Plus, Trash2, Copy, Search, ChevronDown, X } from "lucide-react";
 import { nanoid } from "nanoid";
 import { slugify } from "@/lib/domain/slug";
 import { listTimeZones, utcToZonedInput, zonedTimeToUtc } from "@/lib/domain/timezone";
 import { formatInZone, toDate, viewerTimeZone } from "@/lib/domain/dates";
-import { validateTimeline } from "@/lib/domain/timeline";
+import { deriveHackathonWindow, validateTimeline, withDerivedTimeline } from "@/lib/domain/timeline";
 import { CATEGORIES } from "@/lib/domain/hackathon-schema";
 import { Button, Input, Select, Textarea } from "@/components/ui";
 import { MarkdownEditor } from "@/components/common/MarkdownEditor";
 import { ChipInput, ImageUploader } from "./WizardShared";
-import type { EmbeddedScheduleItem, Hackathon, HackathonFaqItem, HackathonStage } from "@/types";
+import type { Hackathon, HackathonFaqItem } from "@/types";
 import type { WithId } from "@/lib/data/live";
 
 type StepProps = {
@@ -92,7 +92,7 @@ export function Step1Basics({ data, patch }: StepProps) {
         onChange={(e) => patch({ tagline: e.target.value })}
       />
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
         <Select label="Category" required value={data.category || "ai_ml"} onChange={(e) => patch({ category: e.target.value as Hackathon["category"] })}>
           {CATEGORIES.map((c) => (
             <option key={c} value={c}>
@@ -105,13 +105,6 @@ export function Step1Basics({ data, patch }: StepProps) {
           <option value="online">Online</option>
           <option value="offline">In-person (Offline)</option>
           <option value="hybrid">Hybrid</option>
-        </Select>
-
-        <Select label="Difficulty" value={data.difficulty || "open"} onChange={(e) => patch({ difficulty: e.target.value as Hackathon["difficulty"] })}>
-          <option value="open">All levels</option>
-          <option value="beginner">Beginner friendly</option>
-          <option value="intermediate">Intermediate</option>
-          <option value="advanced">Advanced</option>
         </Select>
 
         <Select
@@ -154,9 +147,37 @@ export function Step1Basics({ data, patch }: StepProps) {
         </div>
       )}
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+      <div>
         <ChipInput label="Themes" values={data.themes ?? []} onChange={(themes) => patch({ themes })} placeholder="e.g. Rural Health, FinTech" />
-        <ChipInput label="Technologies" values={data.technologies ?? []} onChange={(technologies) => patch({ technologies })} placeholder="e.g. Python, Next.js, Solana" />
+      </div>
+
+      <div className="pt-3 border-t border-slate-200 space-y-4">
+        <div>
+          <h3 className="font-display font-bold text-sm text-slate-900">Host Company / Organization &amp; Branding</h3>
+          <p className="text-xs text-slate-500">Shown on hackathon discovery cards and on your public event page header.</p>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-start">
+          <div className="md:col-span-8">
+            <Input
+              label="Hosted By (Company / Organization Name)"
+              placeholder="e.g. Innovation Hacks, Acme Labs, VIT Chennai"
+              value={data.organizerName || ""}
+              onChange={(e) => patch({ organizerName: e.target.value })}
+              hint="Displayed as 'Hosted by <Company Name>' when anyone opens your hackathon."
+            />
+          </div>
+          <div className="md:col-span-4">
+            <ImageUploader
+              label="Company / Host Logo"
+              storagePath={`hackathons/${data.id}/host-logo`}
+              value={data.organizerPhotoURL || ""}
+              onChange={(url) => patch({ organizerPhotoURL: url ?? "" }, true)}
+              aspect="aspect-square"
+              hint="Square logo shown next to host name."
+            />
+          </div>
+        </div>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2">
@@ -168,12 +189,12 @@ export function Step1Basics({ data, patch }: StepProps) {
           hint="Recommended 16:9 banner shown on cards and hero."
         />
         <ImageUploader
-          label="Event Logo (optional)"
+          label="Event Emblem (optional)"
           storagePath={`hackathons/${data.id}/logo`}
           value={data.logoImage}
           onChange={(url) => patch({ logoImage: url ?? "" }, true)}
           aspect="aspect-[16/9]"
-          hint="Square/transparent emblem for organizer badge."
+          hint="Optional alternate event badge."
         />
       </div>
     </div>
@@ -231,55 +252,6 @@ export function Step2Details({ data, patch }: StepProps) {
         />
       </div>
 
-      {/* Eligibility */}
-      <div className="p-4 sm:p-5 rounded-2xl bg-slate-50 border border-slate-200 space-y-4">
-        <h3 className="font-display font-bold text-sm text-slate-900">Eligibility &amp; Approval</h3>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <label className="flex items-start gap-2.5 text-sm cursor-pointer">
-            <input
-              type="checkbox"
-              checked={Boolean(data.studentsOnly)}
-              onChange={(e) => patch({ studentsOnly: e.target.checked })}
-              className="mt-1 w-4 h-4 rounded accent-[#1565D8]"
-            />
-            <span>
-              <span className="font-semibold text-slate-900 block">Students only</span>
-              <span className="text-xs text-slate-500">Restrict to university / school students.</span>
-            </span>
-          </label>
-          <label className="flex items-start gap-2.5 text-sm cursor-pointer">
-            <input
-              type="checkbox"
-              checked={Boolean(data.requiresApproval)}
-              onChange={(e) => patch({ requiresApproval: e.target.checked })}
-              className="mt-1 w-4 h-4 rounded accent-[#1565D8]"
-            />
-            <span>
-              <span className="font-semibold text-slate-900 block">Manually approve participants</span>
-              <span className="text-xs text-slate-500">New registrations stay pending until you accept them.</span>
-            </span>
-          </label>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <Input
-            label="Minimum Age (optional)"
-            type="number"
-            min={13}
-            max={99}
-            placeholder="e.g. 16"
-            value={data.minAge ?? ""}
-            onChange={(e) => patch({ minAge: e.target.value ? Number(e.target.value) : undefined })}
-          />
-          <ChipInput
-            label="Restrict Email Domains (optional)"
-            values={data.emailDomainRestrictions ?? []}
-            onChange={(emailDomainRestrictions) => patch({ emailDomainRestrictions })}
-            placeholder="e.g. iitm.ac.in"
-          />
-        </div>
-      </div>
-
       {/* FAQ */}
       <div className="space-y-3">
         <div className="flex items-center justify-between">
@@ -332,13 +304,31 @@ export function Step2Details({ data, patch }: StepProps) {
 }
 
 export function Step3Location({ data, patch }: StepProps) {
-  const needsVenue = data.mode === "offline" || data.mode === "hybrid";
-  const needsOnline = data.mode === "online" || data.mode === "hybrid";
+  const mode = data.mode || "online";
+  const needsVenue = mode === "offline" || mode === "hybrid";
+  const needsOnline = mode === "online" || mode === "hybrid";
 
   return (
     <div className="space-y-5">
-      <div className="p-4 rounded-2xl bg-[#EEF4FF]/60 border border-[#DCE9FF] text-xs sm:text-sm text-slate-700">
-        Current format: <strong className="uppercase text-[#1565D8]">{data.mode}</strong> (change in Step 1 if needed).
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-end">
+        <Select
+          label="Location Type"
+          required
+          value={mode}
+          onChange={(e) => patch({ mode: e.target.value as Hackathon["mode"] })}
+        >
+          <option value="online">Virtual (Online)</option>
+          <option value="offline">Custom Location (Offline Event)</option>
+          <option value="hybrid">Hybrid (Virtual + Custom Location)</option>
+        </Select>
+
+        <div className="p-3.5 rounded-xl bg-[#EEF4FF]/60 border border-[#DCE9FF] text-xs sm:text-sm text-slate-700">
+          {mode === "online"
+            ? "Virtual event — participants join online."
+            : mode === "offline"
+              ? "Offline event — enter your custom venue & address below."
+              : "Hybrid event — enter both your virtual platform and custom venue address."}
+        </div>
       </div>
 
       {needsOnline && (
@@ -352,33 +342,215 @@ export function Step3Location({ data, patch }: StepProps) {
       )}
 
       {needsVenue && (
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <Input
-            label="Country"
-            placeholder="India"
-            value={data.country || ""}
-            onChange={(e) => patch({ country: e.target.value })}
+        <div className="p-4 sm:p-5 rounded-2xl bg-slate-50 border border-slate-200 space-y-4">
+          <p className="font-display font-bold text-sm text-slate-900">Custom Location &amp; Offline Address</p>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <Input
+              label="Country"
+              placeholder="India"
+              value={data.country || ""}
+              onChange={(e) => patch({ country: e.target.value })}
+            />
+            <Input
+              label="City"
+              required
+              placeholder="Bengaluru"
+              value={data.city || ""}
+              onChange={(e) => patch({ city: e.target.value })}
+            />
+            <Input
+              label="Venue Name"
+              required
+              placeholder="e.g. IIT Madras Research Park"
+              value={data.venueName || ""}
+              onChange={(e) => patch({ venueName: e.target.value })}
+            />
+            <Input
+              label="Offline Event Address"
+              placeholder="Enter full street address, landmark, PIN code"
+              value={data.venueAddress || ""}
+              onChange={(e) => patch({ venueAddress: e.target.value })}
+            />
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+const TIMEZONE_ALIASES: Record<string, string> = {
+  "Asia/Kolkata": "india ist kolkata mumbai delhi bengaluru chennai",
+  "Asia/Calcutta": "india ist kolkata",
+  UTC: "utc gmt universal coordinated",
+  "Europe/London": "uk britain england london bst gmt",
+  "America/New_York": "us usa est edt eastern new york",
+  "America/Los_Angeles": "us usa pst pdt pacific los angeles california",
+  "America/Chicago": "us usa cst cdt central chicago",
+  "Asia/Singapore": "singapore sgt",
+  "Asia/Dubai": "uae dubai gst",
+  "Asia/Tokyo": "japan tokyo jst",
+  "Australia/Sydney": "australia sydney aest",
+  "Europe/Berlin": "germany berlin cet",
+};
+
+function TimezoneSearchSelect({
+  value,
+  zones,
+  localTz,
+  onChange,
+}: {
+  value: string;
+  zones: string[];
+  localTz: string;
+  onChange: (tz: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const containerRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const t = window.setTimeout(() => inputRef.current?.focus(), 20);
+    const onDown = (e: MouseEvent) => {
+      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+        setOpen(false);
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("mousedown", onDown);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.clearTimeout(t);
+      document.removeEventListener("mousedown", onDown);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return zones;
+    const matches = zones.filter((z) => {
+      const alias = TIMEZONE_ALIASES[z] ?? "";
+      return z.toLowerCase().includes(q) || alias.includes(q);
+    });
+    // Prioritize zones with explicit alias match (e.g. typing "india" shows Asia/Kolkata first)
+    return matches.sort((a, b) => {
+      const aAlias = (TIMEZONE_ALIASES[a] ?? "").includes(q) ? 0 : 1;
+      const bAlias = (TIMEZONE_ALIASES[b] ?? "").includes(q) ? 0 : 1;
+      return aAlias - bAlias;
+    });
+  }, [zones, query]);
+
+  const quickPicks = useMemo(
+    () => Array.from(new Set(["Asia/Kolkata", localTz, "UTC", "America/New_York", "Europe/London", "Asia/Singapore"])).filter((z) =>
+      zones.includes(z)
+    ),
+    [zones, localTz]
+  );
+
+  return (
+    <div ref={containerRef} className="form-field relative">
+      <label className="label">
+        Event Timezone <span className="text-red-500">*</span>
+      </label>
+      <div
+        className={`input flex items-center gap-2 cursor-text ${
+          open ? "border-2 border-[#1565D8] ring-2 ring-[#1565D8]/15" : ""
+        }`}
+        onClick={() => {
+          setOpen(true);
+          inputRef.current?.focus();
+        }}
+      >
+        <Search size={15} className="text-[#1565D8] shrink-0" />
+        <input
+          ref={inputRef}
+          type="text"
+          value={open ? query : value}
+          onFocus={() => setOpen(true)}
+          onChange={(e) => {
+            if (!open) setOpen(true);
+            setQuery(e.target.value);
+          }}
+          placeholder={`Search timezone (selected: ${value})...`}
+          aria-label="Search Event Timezone"
+          className="flex-1 min-w-0 bg-transparent text-sm font-semibold text-slate-900 placeholder:text-slate-400 outline-none"
+        />
+        {open && query ? (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              setQuery("");
+              inputRef.current?.focus();
+            }}
+            aria-label="Clear search"
+            className="p-1 text-slate-400 hover:text-slate-700 rounded-lg"
+          >
+            <X size={14} />
+          </button>
+        ) : (
+          <ChevronDown
+            size={16}
+            className={`text-slate-400 shrink-0 transition-transform ${open ? "rotate-180 text-[#1565D8]" : ""}`}
           />
-          <Input
-            label="City"
-            required
-            placeholder="Bengaluru"
-            value={data.city || ""}
-            onChange={(e) => patch({ city: e.target.value })}
-          />
-          <Input
-            label="Venue Name"
-            required
-            placeholder="e.g. IIT Madras Research Park"
-            value={data.venueName || ""}
-            onChange={(e) => patch({ venueName: e.target.value })}
-          />
-          <Input
-            label="Full Address"
-            placeholder="Street, Landmark, PIN code"
-            value={data.venueAddress || ""}
-            onChange={(e) => patch({ venueAddress: e.target.value })}
-          />
+        )}
+      </div>
+
+      {open && (
+        <div className="absolute left-0 right-0 top-full mt-2 z-30 bg-white rounded-2xl border-2 border-[#1565D8]/40 shadow-2xl overflow-hidden">
+          {!query && quickPicks.length > 0 && (
+            <div className="px-2.5 py-2 border-b border-slate-100 flex flex-wrap gap-1.5 bg-slate-50/70">
+              {quickPicks.map((qp) => (
+                <button
+                  key={qp}
+                  type="button"
+                  onClick={() => {
+                    onChange(qp);
+                    setOpen(false);
+                    setQuery("");
+                  }}
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors ${
+                    qp === value
+                      ? "bg-[#1565D8] text-white border-[#1565D8]"
+                      : "bg-white text-[#1565D8] border-[#DCE9FF] hover:bg-[#EEF4FF]"
+                  }`}
+                >
+                  {qp === localTz ? `${qp} (Local)` : qp}
+                </button>
+              ))}
+            </div>
+          )}
+
+          <div className="max-h-60 overflow-y-auto p-1.5 space-y-0.5">
+            {filtered.length === 0 ? (
+              <p className="px-3 py-4 text-center text-xs text-slate-500">No matching timezones for &ldquo;{query}&rdquo;</p>
+            ) : (
+              filtered.map((z) => {
+                const selected = z === value;
+                return (
+                  <button
+                    key={z}
+                    type="button"
+                    onClick={() => {
+                      onChange(z);
+                      setOpen(false);
+                      setQuery("");
+                    }}
+                    className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs sm:text-sm text-left transition-colors ${
+                      selected ? "bg-[#EEF4FF] text-[#1565D8] font-bold" : "text-slate-700 hover:bg-slate-50 font-medium"
+                    }`}
+                  >
+                    <span className="truncate">{z}</span>
+                    {selected && <Check size={14} className="shrink-0 text-[#1565D8]" />}
+                  </button>
+                );
+              })
+            )}
+          </div>
         </div>
       )}
     </div>
@@ -389,45 +561,70 @@ export function Step4Timeline({ data, patch }: StepProps) {
   const tz = data.eventTimezone || "Asia/Kolkata";
   const localTz = viewerTimeZone();
   const zones = listTimeZones();
-  const issues = validateTimeline(data, { requireFuture: false });
+
+  const syncedInput = withDerivedTimeline({
+    registrationOpenDate: data.registrationOpenDate,
+    registrationCloseDate: data.registrationCloseDate,
+    submissionOpenDate: data.submissionOpenDate,
+    submissionCloseDate: data.submissionCloseDate,
+  });
+  const step4Fields = new Set<string>([
+    "registrationOpenDate",
+    "registrationCloseDate",
+    "submissionOpenDate",
+    "submissionCloseDate",
+  ]);
+  const issues = validateTimeline(syncedInput, { requireFuture: false })
+    .filter((i) => step4Fields.has(i.field) || i.field === "endDate")
+    .map((i) =>
+      i.field === "endDate"
+        ? { field: "submissionCloseDate" as const, message: "Project submissions close must be after registration closes and submissions open." }
+        : i
+    );
   const issueMap = new Map(issues.map((i) => [i.field, i.message]));
 
-  const dateFields: { key: keyof Hackathon; label: string; required?: boolean }[] = [
-    { key: "registrationOpenDate", label: "Registration Opens", required: true },
-    { key: "registrationCloseDate", label: "Registration Closes", required: true },
-    { key: "teamFormationDeadline", label: "Team Formation Deadline" },
-    { key: "startDate", label: "Hackathon Starts", required: true },
-    { key: "endDate", label: "Hackathon Ends", required: true },
-    { key: "submissionOpenDate", label: "Project Submissions Open", required: true },
-    { key: "submissionCloseDate", label: "Project Submissions Close", required: true },
-    { key: "judgingStartDate", label: "Judging Starts" },
-    { key: "judgingEndDate", label: "Judging Ends" },
-    { key: "resultsAnnouncementDate", label: "Results Announced" },
-    { key: "certificateReleaseDate", label: "Certificates Released" },
+  const dateFields: { key: "registrationOpenDate" | "registrationCloseDate" | "submissionOpenDate" | "submissionCloseDate"; label: string }[] = [
+    { key: "registrationOpenDate", label: "Registration Opens" },
+    { key: "registrationCloseDate", label: "Registration Closes" },
+    { key: "submissionOpenDate", label: "Project Submissions Open" },
+    { key: "submissionCloseDate", label: "Project Submissions Close" },
   ];
 
-  function handleDateChange(key: keyof Hackathon, localStr: string) {
-    if (!localStr) {
-      patch({ [key]: null });
-      return;
+  function handleDateChange(key: "registrationOpenDate" | "registrationCloseDate" | "submissionOpenDate" | "submissionCloseDate", localStr: string) {
+    let nextVal: Timestamp | null = null;
+    if (localStr) {
+      const utc = zonedTimeToUtc(localStr, tz);
+      if (!utc) return;
+      nextVal = Timestamp.fromDate(utc);
     }
-    const utc = zonedTimeToUtc(localStr, tz);
-    if (utc) patch({ [key]: Timestamp.fromDate(utc) });
-  }
 
-  const schedule: EmbeddedScheduleItem[] = data.schedule ?? [];
-  const stages: HackathonStage[] = data.stages ?? [];
+    const nextDates = {
+      registrationOpenDate: key === "registrationOpenDate" ? nextVal : data.registrationOpenDate,
+      registrationCloseDate: key === "registrationCloseDate" ? nextVal : data.registrationCloseDate,
+      submissionOpenDate: key === "submissionOpenDate" ? nextVal : data.submissionOpenDate,
+      submissionCloseDate: key === "submissionCloseDate" ? nextVal : data.submissionCloseDate,
+    };
+    const derived = deriveHackathonWindow(nextDates);
+    const derivedStart = toDate(derived.startDate);
+    const derivedEnd = toDate(derived.endDate);
+
+    const update: Record<string, unknown> = {
+      [key]: nextVal,
+      startDate: derivedStart ? Timestamp.fromDate(derivedStart) : null,
+      endDate: derivedEnd ? Timestamp.fromDate(derivedEnd) : null,
+    };
+    patch(update);
+  }
 
   return (
     <div className="space-y-6">
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-end">
-        <Select label="Event Timezone" required value={tz} onChange={(e) => patch({ eventTimezone: e.target.value })}>
-          {zones.map((z) => (
-            <option key={z} value={z}>
-              {z}
-            </option>
-          ))}
-        </Select>
+        <TimezoneSearchSelect
+          value={tz}
+          zones={zones}
+          localTz={localTz}
+          onChange={(nextTz) => patch({ eventTimezone: nextTz })}
+        />
         <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-600">
           Inputs below are in <strong>{tz}</strong>. Your local device timezone is <strong>{localTz}</strong>.
         </div>
@@ -447,11 +644,11 @@ export function Step4Timeline({ data, patch }: StepProps) {
         {dateFields.map((f) => {
           const val = toDate(data[f.key] as never);
           const inputVal = val ? utcToZonedInput(val, tz) : "";
-          const err = issueMap.get(f.key as never);
+          const err = issueMap.get(f.key);
           return (
             <div key={f.key} className="form-field">
               <label className="label">
-                {f.label} {f.required && <span className="text-red-500">*</span>}
+                {f.label} <span className="text-red-500">*</span>
               </label>
               <input
                 type="datetime-local"
@@ -466,182 +663,6 @@ export function Step4Timeline({ data, patch }: StepProps) {
             </div>
           );
         })}
-      </div>
-
-      {/* Unstop-style Stages / Rounds */}
-      <div className="pt-4 border-t border-slate-200 space-y-3">
-        <div className="flex items-center justify-between">
-          <div>
-            <h3 className="font-display font-bold text-sm text-slate-900">Rounds &amp; Stages (Optional)</h3>
-            <p className="text-xs text-slate-500">Define multi-round milestones (e.g. Idea Pitch → Prototype → Grand Finale).</p>
-          </div>
-          <Button
-            variant="secondary"
-            size="sm"
-            leftIcon={<Plus size={14} />}
-            onClick={() => {
-              const now = Timestamp.now();
-              patch({
-                stages: [
-                  ...stages,
-                  { id: nanoid(6), name: `Round ${stages.length + 1}`, kind: "custom", startDate: now, endDate: now },
-                ],
-              });
-            }}
-          >
-            Add stage
-          </Button>
-        </div>
-
-        {stages.map((st) => (
-          <div key={st.id} className="p-4 rounded-2xl border border-slate-200 bg-white space-y-3">
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <Input
-                label="Stage Name"
-                value={st.name}
-                onChange={(e) =>
-                  patch({ stages: stages.map((x) => (x.id === st.id ? { ...x, name: e.target.value } : x)) })
-                }
-              />
-              <Select
-                label="Type"
-                value={st.kind}
-                onChange={(e) =>
-                  patch({ stages: stages.map((x) => (x.id === st.id ? { ...x, kind: e.target.value as HackathonStage["kind"] } : x)) })
-                }
-              >
-                <option value="registration">Registration</option>
-                <option value="submission">Submission</option>
-                <option value="shortlisting">Shortlisting</option>
-                <option value="final">Grand Finale</option>
-                <option value="custom">Custom</option>
-              </Select>
-              <div className="flex items-end justify-end">
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => patch({ stages: stages.filter((x) => x.id !== st.id) })}
-                  leftIcon={<Trash2 size={14} className="text-red-600" />}
-                >
-                  Remove
-                </Button>
-              </div>
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <Input
-                label="Starts"
-                type="datetime-local"
-                value={utcToZonedInput(toDate(st.startDate), tz)}
-                onChange={(e) => {
-                  const u = zonedTimeToUtc(e.target.value, tz);
-                  if (u) patch({ stages: stages.map((x) => (x.id === st.id ? { ...x, startDate: Timestamp.fromDate(u) } : x)) });
-                }}
-              />
-              <Input
-                label="Ends"
-                type="datetime-local"
-                value={utcToZonedInput(toDate(st.endDate), tz)}
-                onChange={(e) => {
-                  const u = zonedTimeToUtc(e.target.value, tz);
-                  if (u) patch({ stages: stages.map((x) => (x.id === st.id ? { ...x, endDate: Timestamp.fromDate(u) } : x)) });
-                }}
-              />
-            </div>
-          </div>
-        ))}
-      </div>
-
-      {/* Event Schedule Items */}
-      <div className="pt-4 border-t border-slate-200 space-y-3">
-        <div className="flex items-center justify-between">
-          <div>
-            <h3 className="font-display font-bold text-sm text-slate-900">Event Schedule</h3>
-            <p className="text-xs text-slate-500">Workshops, ceremonies, mentor hours, and demo day slots.</p>
-          </div>
-          <Button
-            variant="secondary"
-            size="sm"
-            leftIcon={<Calendar size={14} />}
-            onClick={() =>
-              patch({
-                schedule: [
-                  ...schedule,
-                  { id: nanoid(6), title: "", type: "workshop", startTime: Timestamp.now(), location: "" },
-                ],
-              })
-            }
-          >
-            Add session
-          </Button>
-        </div>
-
-        {schedule.map((item) => (
-          <div key={item.id} className="p-4 rounded-2xl border border-slate-200 bg-white space-y-3">
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <Input
-                label="Session Title"
-                placeholder="Opening Keynote"
-                value={item.title}
-                onChange={(e) =>
-                  patch({ schedule: schedule.map((x) => (x.id === item.id ? { ...x, title: e.target.value } : x)) })
-                }
-              />
-              <Select
-                label="Type"
-                value={item.type}
-                onChange={(e) =>
-                  patch({
-                    schedule: schedule.map((x) =>
-                      x.id === item.id ? { ...x, type: e.target.value as EmbeddedScheduleItem["type"] } : x
-                    ),
-                  })
-                }
-              >
-                <option value="ceremony">Ceremony</option>
-                <option value="workshop">Workshop</option>
-                <option value="mentoring">Mentoring</option>
-                <option value="judging">Judging</option>
-                <option value="demo">Demo</option>
-                <option value="award">Awards</option>
-                <option value="break">Break</option>
-                <option value="other">Other</option>
-              </Select>
-              <Input
-                label="Time"
-                type="datetime-local"
-                value={utcToZonedInput(toDate(item.startTime), tz)}
-                onChange={(e) => {
-                  const u = zonedTimeToUtc(e.target.value, tz);
-                  if (u) {
-                    patch({
-                      schedule: schedule.map((x) => (x.id === item.id ? { ...x, startTime: Timestamp.fromDate(u) } : x)),
-                    });
-                  }
-                }}
-              />
-            </div>
-            <div className="flex flex-col sm:flex-row gap-3 items-end">
-              <div className="flex-1 w-full">
-                <Input
-                  label="Room or Meeting Link"
-                  placeholder="Hall A or https://meet.google.com/..."
-                  value={item.location || item.meetingLink || ""}
-                  onChange={(e) =>
-                    patch({ schedule: schedule.map((x) => (x.id === item.id ? { ...x, location: e.target.value } : x)) })
-                  }
-                />
-              </div>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => patch({ schedule: schedule.filter((x) => x.id !== item.id) })}
-                leftIcon={<Trash2 size={14} className="text-red-600" />}
-              >
-                Remove
-              </Button>
-            </div>
-          </div>
-        ))}
       </div>
     </div>
   );
