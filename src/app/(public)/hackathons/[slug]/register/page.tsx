@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { collection, doc, query, where } from "firebase/firestore";
@@ -18,13 +18,24 @@ import {
   User,
   Users,
   Mail,
-  KeyRound,
   Plus,
   PartyPopper,
   Bell,
   FileCode2,
   Award,
+  Crown,
+  Clock,
+  Check,
   Ticket,
+  Github,
+  Youtube,
+  Presentation,
+  X,
+  ExternalLink,
+  Eye,
+  Rocket,
+  Send,
+  Globe,
 } from "lucide-react";
 import { clientDb } from "@/lib/firebase/client";
 import { COLLECTIONS } from "@/lib/firebase/collections";
@@ -35,8 +46,10 @@ import { api, ApiClientError } from "@/lib/api-client";
 import { openRazorpayCheckout } from "@/lib/payments/checkout";
 import { uploadToStorage } from "@/lib/storage/upload";
 import { formatMoney } from "@/lib/domain/money";
-import { formatInZone, toDate } from "@/lib/domain/dates";
-import { isRegistrationOpenAt } from "@/lib/domain/status";
+import { formatInZone, toDate, toMillis } from "@/lib/domain/dates";
+import { isRegistrationOpenAt, isSubmissionOpenAt } from "@/lib/domain/status";
+import { MarkdownEditor } from "@/components/common/MarkdownEditor";
+import { ProjectShowcaseView } from "@/components/hackathons/ProjectSubmissionPreview";
 import {
   Button,
   CopyButton,
@@ -50,9 +63,51 @@ import {
   Textarea,
   useToast,
 } from "@/components/ui";
-import { QrDisplay } from "@/components/payments/QrDisplay";
-import type { Registration, Team, TicketTier } from "@/types";
-import type { TicketDoc } from "@/types/commerce";
+import type { Project, Registration, SubmissionWithMeta, Team, TicketTier } from "@/types";
+
+const PRIMARY_BTN_CLS =
+  "!rounded-2xl !bg-gradient-to-r !from-[#1565D8] !via-[#0284C7] !to-[#2563EB] !text-white !font-bold !border-0 !shadow-[0_10px_24px_-6px_rgba(21,101,216,0.45)] hover:!shadow-[0_14px_28px_-6px_rgba(21,101,216,0.58)] hover:!-translate-y-0.5 active:!scale-[0.98] !transition-all !duration-200";
+const PREVIEW_BTN_CLS =
+  "!rounded-2xl !bg-gradient-to-r !from-emerald-600 !via-teal-600 !to-sky-600 !text-white !font-bold !border-0 !shadow-[0_10px_24px_-6px_rgba(5,150,105,0.45)] hover:!shadow-[0_14px_28px_-6px_rgba(5,150,105,0.58)] hover:!-translate-y-0.5 active:!scale-[0.98] !transition-all !duration-200";
+const SECONDARY_BTN_CLS =
+  "!rounded-2xl !border-slate-200 !font-semibold hover:!border-[#1565D8]/45 hover:!bg-[#EEF4FF]/60 hover:!-translate-y-0.5 active:!scale-[0.98] !transition-all !duration-200";
+
+function extractStorySection(markdown: string, heading: string): string {
+  const escaped = heading.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const re = new RegExp(`^##\\s+${escaped}\\s*\\n([\\s\\S]*?)(?=^##\\s+|(?![\\s\\S]))`, "im");
+  const m = markdown.match(re);
+  return m?.[1]?.trim() ?? "";
+}
+
+const SUGGESTED_TECHS = [
+  "React",
+  "Next.js",
+  "TypeScript",
+  "Python",
+  "Firebase",
+  "Tailwind CSS",
+  "Node.js",
+  "Gemini API",
+  "OpenAI",
+  "PostgreSQL",
+  "MongoDB",
+  "Flutter",
+  "Docker",
+];
+
+type TeamMemberSummary = {
+  uid: string;
+  displayName: string;
+  photoURL: string | null;
+  email: string | null;
+  isCaptain: boolean;
+};
+
+type TeamInviteSummary = {
+  id: string;
+  inviteeEmail: string;
+  status: string;
+};
 
 type RegApiResponse = {
   requiresPayment: boolean;
@@ -90,15 +145,18 @@ export default function RegisterHackathonPage() {
   }, [rawTiers, hackathon?.id]);
 
   const regId = hackathon?.id && firebaseUser?.uid ? `${hackathon.id}_${firebaseUser.uid}` : null;
-  const { data: existingReg } = useLiveDoc<Registration>(
-    ["registration", regId],
-    regId ? () => doc(clientDb(), COLLECTIONS.REGISTRATIONS, regId) : null
+  const { data: myRegs } = useLiveQuery<Registration>(
+    ["my-regs", firebaseUser?.uid ?? null],
+    firebaseUser?.uid
+      ? () => query(collection(clientDb(), COLLECTIONS.REGISTRATIONS), where("userId", "==", firebaseUser.uid))
+      : null
   );
-  const ticketId = existingReg?.ticketId;
-  const { data: myTicket } = useLiveDoc<TicketDoc>(
-    ["ticket", ticketId ?? null],
-    ticketId ? () => doc(clientDb(), COLLECTIONS.TICKETS, ticketId) : null
+  const [confirmedFallback, setConfirmedFallback] = useState<Partial<Registration> | null>(null);
+  const liveReg = useMemo(
+    () => (hackathon?.id ? myRegs?.find((r) => r.hackathonId === hackathon.id) ?? null : null),
+    [myRegs, hackathon?.id]
   );
+  const existingReg = liveReg ?? (confirmedFallback as Registration | null);
 
   // Live team & secret invite code when registered participant is in a team
   const teamId = existingReg?.teamId;
@@ -109,6 +167,33 @@ export default function RegisterHackathonPage() {
   const { data: myTeamMeta } = useLiveDoc<{ inviteCode?: string }>(
     ["reg-team-meta", teamId ?? null],
     teamId ? () => doc(clientDb(), COLLECTIONS.TEAMS, teamId, "private", "meta") : null
+  );
+  const { data: myProjects } = useLiveQuery<Project>(
+    ["my-projects", firebaseUser?.uid ?? null],
+    firebaseUser?.uid
+      ? () => query(collection(clientDb(), COLLECTIONS.PROJECTS), where("memberIds", "array-contains", firebaseUser.uid))
+      : null
+  );
+  const existingProject = useMemo(() => {
+    if (!myProjects?.length) return null;
+    if (myTeam?.projectId) {
+      const byTeam = myProjects.find((p) => p.id === myTeam.projectId);
+      if (byTeam) return byTeam;
+    }
+    if (hackathon?.id) {
+      return myProjects.find((p) => (p.linkedHackathons ?? []).includes(hackathon.id)) ?? null;
+    }
+    return null;
+  }, [myProjects, myTeam?.projectId, hackathon?.id]);
+  const { data: mySubmissions } = useLiveQuery<SubmissionWithMeta>(
+    ["my-submissions", firebaseUser?.uid ?? null],
+    firebaseUser?.uid
+      ? () => query(collection(clientDb(), COLLECTIONS.SUBMISSIONS), where("memberIds", "array-contains", firebaseUser.uid))
+      : null
+  );
+  const existingSubmission = useMemo(
+    () => (hackathon?.id ? mySubmissions?.find((s) => s.hackathonId === hackathon.id) ?? null : null),
+    [mySubmissions, hackathon?.id]
   );
 
   // Registration form fields (pre-filled from user profile)
@@ -128,12 +213,139 @@ export default function RegisterHackathonPage() {
   const [devCheckout, setDevCheckout] = useState<RegApiResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  // Inline post-registration team setup & invite states
-  const [quickTeamMode, setQuickTeamMode] = useState<"create" | "join">("create");
+  // Inline post-registration team setup, roster & project submission stepper states
+  const [submissionStep, setSubmissionStep] = useState<"team" | "overview" | "details" | "submit">("team");
   const [newTeamName, setNewTeamName] = useState("");
-  const [joinCodeInput, setJoinCodeInput] = useState("");
   const [inviteEmail, setInviteEmail] = useState("");
   const [teamBusy, setTeamBusy] = useState(false);
+  const [teamMembers, setTeamMembers] = useState<TeamMemberSummary[]>([]);
+  const [teamInvites, setTeamInvites] = useState<TeamInviteSummary[]>([]);
+  const [loadingMembers, setLoadingMembers] = useState(false);
+
+  // Step 2: Project overview states
+  const [projectId, setProjectId] = useState("");
+  const [projectName, setProjectName] = useState("");
+  const [shortDescription, setShortDescription] = useState("");
+  const [savingOverview, setSavingOverview] = useState(false);
+  const [overviewSaved, setOverviewSaved] = useState(false);
+  const overviewHydratedRef = useRef<string | null>(null);
+
+  // Step 3: Project details states (one-by-one story sections)
+  const [ourIdea, setOurIdea] = useState("");
+  const [keyFeatures, setKeyFeatures] = useState("");
+  const [howWeDeveloped, setHowWeDeveloped] = useState("");
+  const [challengesFaced, setChallengesFaced] = useState("");
+  const [keyLearnings, setKeyLearnings] = useState("");
+  const [futurePlans, setFuturePlans] = useState("");
+  const [technologies, setTechnologies] = useState<string[]>([]);
+  const [techInput, setTechInput] = useState("");
+  const [githubUrl, setGithubUrl] = useState("");
+  const [youtubeUrl, setYoutubeUrl] = useState("");
+  const [pptxUrl, setPptxUrl] = useState("");
+  const [liveUrl, setLiveUrl] = useState("");
+  const [savingDetails, setSavingDetails] = useState(false);
+  const [detailsSaved, setDetailsSaved] = useState(false);
+
+  // Step 4: Submit & preview states
+  const [submissionTrackIds, setSubmissionTrackIds] = useState<string[]>([]);
+  const [agreedTerms, setAgreedTerms] = useState(false);
+  const [submittingProject, setSubmittingProject] = useState(false);
+  const [previewOpen, setPreviewOpen] = useState(false);
+
+  const memberKey = myTeam?.memberIds?.join(",") ?? "";
+
+  const refreshTeamMembers = useCallback(async () => {
+    if (!teamId) {
+      setTeamMembers([]);
+      setTeamInvites([]);
+      return;
+    }
+    setLoadingMembers(true);
+    try {
+      const res = await api<{ members: TeamMemberSummary[]; invitations: TeamInviteSummary[] }>(
+        `/api/teams/${teamId}/members`
+      );
+      setTeamMembers(res.members ?? []);
+      setTeamInvites(res.invitations ?? []);
+    } catch {
+      /* ignore transient fetch errors */
+    } finally {
+      setLoadingMembers(false);
+    }
+  }, [teamId]);
+
+  useEffect(() => {
+    void refreshTeamMembers();
+  }, [refreshTeamMembers, memberKey]);
+
+  useEffect(() => {
+    if (!teamId) return;
+    const onFocus = () => void refreshTeamMembers();
+    window.addEventListener("focus", onFocus);
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === "visible") void refreshTeamMembers();
+    }, 10000);
+    return () => {
+      window.removeEventListener("focus", onFocus);
+      window.clearInterval(timer);
+    };
+  }, [teamId, refreshTeamMembers]);
+
+  useEffect(() => {
+    if (!existingProject || overviewHydratedRef.current === existingProject.id) return;
+    overviewHydratedRef.current = existingProject.id;
+    setProjectId(existingProject.id);
+    setProjectName(existingProject.title ?? "");
+    setShortDescription(existingProject.tagline ?? "");
+    if (existingProject.title && existingProject.tagline) {
+      setOverviewSaved(true);
+    }
+    const existingStory = existingProject.description?.trim() ?? "";
+    const existingTagline = existingProject.tagline?.trim() ?? "";
+    const parsedIdea = existingProject.inspiration?.trim() || extractStorySection(existingStory, "Our Idea");
+    const parsedFeatures = existingProject.achievements?.trim() || extractStorySection(existingStory, "Key Features");
+    const parsedHow = existingProject.howItWorks?.trim() || extractStorySection(existingStory, "How we developed");
+    const parsedChallenges = existingProject.challenges?.trim() || extractStorySection(existingStory, "Challenges Faced");
+    const parsedLearnings = existingProject.lessonsLearned?.trim() || extractStorySection(existingStory, "Key Learnings");
+    const parsedFuture = existingProject.futurePlans?.trim() || extractStorySection(existingStory, "Future Plans");
+
+    const norm = (s: string) => s.trim().replace(/[.!?\s]+$/g, "").toLowerCase();
+    const isStorySameAsTagline = Boolean(existingStory && existingTagline && norm(existingStory) === norm(existingTagline));
+    const hasOtherSections = Boolean(parsedFeatures || parsedHow || parsedChallenges || parsedLearnings || parsedFuture);
+    const isParsedIdeaSameAsTagline = Boolean(parsedIdea && existingTagline && norm(parsedIdea) === norm(existingTagline));
+    const cleanInitialIdea = isParsedIdeaSameAsTagline && !hasOtherSections ? "" : parsedIdea;
+
+    if (cleanInitialIdea || hasOtherSections) {
+      setOurIdea(cleanInitialIdea);
+      setKeyFeatures(parsedFeatures);
+      setHowWeDeveloped(parsedHow);
+      setChallengesFaced(parsedChallenges);
+      setKeyLearnings(parsedLearnings);
+      setFuturePlans(parsedFuture);
+      setDetailsSaved(true);
+    } else if (existingStory && !isStorySameAsTagline && !isParsedIdeaSameAsTagline) {
+      setOurIdea(existingStory);
+      setDetailsSaved(true);
+    }
+    if (existingProject.technologies?.length) {
+      setTechnologies(existingProject.technologies);
+    }
+    if (existingProject.repositoryUrl) setGithubUrl(existingProject.repositoryUrl);
+    if (existingProject.demoVideoUrl) setYoutubeUrl(existingProject.demoVideoUrl);
+    if (existingProject.documentationUrl) setPptxUrl(existingProject.documentationUrl);
+    if (existingProject.liveUrl) setLiveUrl(existingProject.liveUrl);
+  }, [existingProject]);
+
+  useEffect(() => {
+    if (!hackathon) return;
+    setSubmissionTrackIds((prev) => {
+      if (prev.length > 0) return prev;
+      if (existingSubmission?.trackIds?.length) return existingSubmission.trackIds;
+      if (existingReg?.trackId) return [existingReg.trackId];
+      if (hackathon.tracks?.length) return [hackathon.tracks[0].id];
+      return ["general"];
+    });
+  }, [hackathon, existingSubmission?.trackIds, existingReg?.trackId]);
 
   useEffect(() => {
     if (user || firebaseUser) {
@@ -223,36 +435,204 @@ export default function RegisterHackathonPage() {
     }
   }
 
-  async function handleQuickJoinTeam(e: React.FormEvent) {
+  async function handleSendTeamInvite(e: React.FormEvent) {
     e.preventDefault();
-    if (!joinCodeInput.trim()) return;
+    if (!teamId || !inviteEmail.trim()) return;
+    const targetEmail = inviteEmail.trim();
     setTeamBusy(true);
     try {
-      await api("/api/teams/join", {
+      const res = await api<{ ok: boolean; id: string; emailSent?: boolean }>(`/api/teams/${teamId}/invite`, {
         method: "POST",
-        body: { inviteCode: joinCodeInput.trim().toUpperCase() },
+        body: { email: targetEmail },
       });
-      setJoinCodeInput("");
-      toast.success("Joined team!", "Your registration is now synced with your team.");
+      setInviteEmail("");
+      await refreshTeamMembers();
+      if (res.emailSent) {
+        toast.success("Teammate invited!", `Email invite sent to ${targetEmail}`);
+      } else {
+        toast.success(
+          "Invitation created!",
+          `Share the invite link or have ${targetEmail} accept it in Dashboard → Teams.`
+        );
+      }
     } catch (err) {
-      toast.error("Couldn't join team", err instanceof Error ? err.message : undefined);
+      toast.error("Couldn't invite teammate", err instanceof Error ? err.message : undefined);
     } finally {
       setTeamBusy(false);
     }
   }
 
-  async function handleSendTeamInvite(e: React.FormEvent) {
+  async function handleSaveProjectOverview(e: React.FormEvent) {
     e.preventDefault();
-    if (!teamId || !inviteEmail.trim()) return;
-    setTeamBusy(true);
+    if (!hackathon) return;
+    const cleanTitle = projectName.trim();
+    const cleanTagline = shortDescription.trim();
+    if (cleanTitle.length < 2) {
+      toast.error("Project name is required", "Enter at least 2 characters.");
+      return;
+    }
+    if (cleanTagline.length < 2) {
+      toast.error("Short description is required", "Provide a short tagline for your project.");
+      return;
+    }
+    setSavingOverview(true);
     try {
-      await api(`/api/teams/${teamId}/invite`, { method: "POST", body: { email: inviteEmail.trim() } });
-      toast.success("Teammate invited!", `Invite sent to ${inviteEmail.trim()}`);
-      setInviteEmail("");
+      const saved = await api<{ id: string; title: string; tagline: string }>(
+        "/api/projects/overview",
+        {
+          method: "POST",
+          body: {
+            hackathonId: hackathon.id,
+            teamId: teamId || undefined,
+            projectId: projectId || undefined,
+            title: cleanTitle,
+            tagline: cleanTagline,
+          },
+        }
+      );
+      setProjectId(saved.id);
+      overviewHydratedRef.current = saved.id;
+      setOverviewSaved(true);
+      toast.success("Project overview saved!", "Now fill in your project details.");
+      setSubmissionStep("details");
+      window.scrollTo({ top: 0, behavior: "smooth" });
     } catch (err) {
-      toast.error("Couldn't invite teammate", err instanceof Error ? err.message : undefined);
+      toast.error("Couldn't save project overview", err instanceof Error ? err.message : undefined);
     } finally {
-      setTeamBusy(false);
+      setSavingOverview(false);
+    }
+  }
+
+  function addTechnology(raw: string) {
+    const items = raw
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    if (!items.length) return;
+    setTechnologies((prev) => Array.from(new Set([...prev, ...items])));
+    setTechInput("");
+    setDetailsSaved(false);
+  }
+
+  function removeTechnology(tech: string) {
+    setTechnologies((prev) => prev.filter((t) => t !== tech));
+    setDetailsSaved(false);
+  }
+
+  async function handleSaveProjectDetails(e: React.FormEvent) {
+    e.preventDefault();
+    if (!hackathon) return;
+    if (!projectId) {
+      toast.error("Save Project overview first");
+      setSubmissionStep("overview");
+      return;
+    }
+    const sections = [
+      { title: "Our Idea", body: ourIdea.trim() },
+      { title: "Key Features", body: keyFeatures.trim() },
+      { title: "How we developed", body: howWeDeveloped.trim() },
+      { title: "Challenges Faced", body: challengesFaced.trim() },
+      { title: "Key Learnings", body: keyLearnings.trim() },
+      { title: "Future Plans", body: futurePlans.trim() },
+    ];
+    const missingSection = sections.find((s) => !s.body);
+    if (missingSection) {
+      toast.error(`${missingSection.title} is required`, `Please fill in "${missingSection.title}" before continuing.`);
+      return;
+    }
+    const cleanStory = sections.map((s) => `## ${s.title}\n${s.body}`).join("\n\n");
+    const pendingItems = techInput
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const nextTechs = Array.from(new Set([...technologies, ...pendingItems]));
+    if (pendingItems.length) {
+      setTechnologies(nextTechs);
+      setTechInput("");
+    }
+    if (!nextTechs.length) {
+      toast.error("Technologies Used is required", "Enter at least one technology (press Enter or Add).");
+      return;
+    }
+    if (!githubUrl.trim()) {
+      toast.error("GitHub Repo Link is required", "Enter your project's GitHub repository URL.");
+      return;
+    }
+    if (!youtubeUrl.trim()) {
+      toast.error("YouTube Video Link is required", "Enter your demo video YouTube link.");
+      return;
+    }
+    if (!pptxUrl.trim()) {
+      toast.error("PPTX Link is required", "Enter your presentation / PPTX link.");
+      return;
+    }
+
+    setSavingDetails(true);
+    try {
+      await api("/api/projects/details", {
+        method: "POST",
+        body: {
+          hackathonId: hackathon.id,
+          projectId,
+          teamId: teamId || undefined,
+          description: cleanStory,
+          technologies: nextTechs,
+          repositoryUrl: githubUrl.trim(),
+          demoVideoUrl: youtubeUrl.trim(),
+          documentationUrl: pptxUrl.trim(),
+          liveUrl: liveUrl.trim(),
+        },
+      });
+      setDetailsSaved(true);
+      toast.success("Project details saved!", "Review and submit your project.");
+      setSubmissionStep("submit");
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    } catch (err) {
+      toast.error("Couldn't save project details", err instanceof Error ? err.message : undefined);
+    } finally {
+      setSavingDetails(false);
+    }
+  }
+
+  function toggleSubmissionTrack(tid: string) {
+    if (!hackathon?.allowMultipleTracks) {
+      setSubmissionTrackIds([tid]);
+      return;
+    }
+    setSubmissionTrackIds((prev) =>
+      prev.includes(tid) ? (prev.length > 1 ? prev.filter((x) => x !== tid) : prev) : [...prev, tid]
+    );
+  }
+
+  async function handleFinalSubmitProject(e: React.FormEvent) {
+    e.preventDefault();
+    if (!hackathon) return;
+    if (!projectId) {
+      toast.error("Complete Project overview & details first");
+      setSubmissionStep("overview");
+      return;
+    }
+    if (!agreedTerms) {
+      toast.error("Please accept the Official Rules and Terms of Service");
+      return;
+    }
+    setSubmittingProject(true);
+    try {
+      const chosenTracks = submissionTrackIds.length > 0 ? submissionTrackIds : ["general"];
+      await api("/api/submissions/submit", {
+        method: "POST",
+        body: {
+          hackathonId: hackathon.id,
+          projectId,
+          trackIds: chosenTracks,
+        },
+      });
+      toast.success("🎉 Project submitted!", "Your project has been submitted for judging.");
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    } catch (err) {
+      toast.error("Couldn't submit project", err instanceof Error ? err.message : undefined);
+    } finally {
+      setSubmittingProject(false);
     }
   }
 
@@ -269,228 +649,952 @@ export default function RegisterHackathonPage() {
         ? `${window.location.origin}/dashboard/teams?code=${encodeURIComponent(myTeamMeta.inviteCode)}`
         : "";
 
+    const stepperItems = [
+      { id: "team" as const, label: "Manage team", unlocked: true },
+      { id: "overview" as const, label: "Project overview", unlocked: isConfirmed },
+      { id: "details" as const, label: "Project details", unlocked: isConfirmed && (overviewSaved || Boolean(projectId)) },
+      { id: "submit" as const, label: "Submit", unlocked: isConfirmed && (detailsSaved || existingSubmission?.status === "submitted") },
+    ];
+
+    const filteredTechSuggestions = SUGGESTED_TECHS.filter(
+      (t) =>
+        !technologies.includes(t) &&
+        (!techInput.trim() || t.toLowerCase().includes(techInput.trim().toLowerCase()))
+    ).slice(0, 8);
+    const subOpenMs = toMillis(hackathon.submissionOpenDate) ?? toMillis(hackathon.startDate);
+    const subCloseMs = toMillis(hackathon.submissionCloseDate) ?? toMillis(hackathon.endDate);
+    const nowMs = Date.now();
+    const submissionNotStarted = Boolean(subOpenMs && nowMs < subOpenMs);
+    const submissionClosed = Boolean(subCloseMs && nowMs >= subCloseMs);
+    const submissionDeadlineOpen = isSubmissionOpenAt(hackathon, nowMs);
+
+    if (previewOpen && isConfirmed) {
+      return (
+        <ProjectShowcaseView
+          projectName={projectName || existingProject?.title || ""}
+          shortDescription={shortDescription || existingProject?.tagline || ""}
+          heroBanner={hackathon.coverImage || hackathon.bannerImages?.[0]}
+          sections={[
+            { title: "Our Idea", body: ourIdea },
+            { title: "Key Features", body: keyFeatures },
+            { title: "How we developed", body: howWeDeveloped },
+            { title: "Challenges Faced", body: challengesFaced },
+            { title: "Key Learnings", body: keyLearnings },
+            { title: "Future Plans", body: futurePlans },
+          ]}
+          fallbackMarkdown={existingProject?.description}
+          technologies={technologies}
+          githubUrl={githubUrl}
+          youtubeUrl={youtubeUrl}
+          pptxUrl={pptxUrl}
+          liveUrl={liveUrl}
+          teamName={myTeam?.name}
+          teamMembers={teamMembers}
+          submittedHackathons={[
+            {
+              hackathonId: hackathon.id,
+              hackathonName: hackathon.name,
+              hackathonSlug: hackathon.slug,
+              hackathonLogo: hackathon.logoImage,
+              status: existingSubmission?.status || "submitted",
+              trackNames: submissionTrackIds.map(
+                (id) => hackathon.tracks?.find((t) => t.id === id)?.name ?? (id === "general" ? "General" : id)
+              ),
+              submittedAtLabel:
+                existingSubmission?.submittedAt || existingSubmission?.updatedAt
+                  ? formatInZone(toDate(existingSubmission.submittedAt ?? existingSubmission.updatedAt), hackathon.eventTimezone)
+                  : undefined,
+            },
+          ]}
+          onBack={() => {
+            setPreviewOpen(false);
+            window.scrollTo({ top: 0, behavior: "smooth" });
+          }}
+          backLabel="Back to Submission"
+          onEditProject={() => {
+            setPreviewOpen(false);
+            setSubmissionStep("overview");
+            window.scrollTo({ top: 0, behavior: "smooth" });
+          }}
+        />
+      );
+    }
+
+    const deadlineLabel = (() => {
+      if (!subCloseMs) return "Submissions open";
+      const diff = subCloseMs - nowMs;
+      if (diff <= 0) return "Submission closed";
+      const days = Math.ceil(diff / 86_400_000);
+      if (days >= 1) return `${days} ${days === 1 ? "day" : "days"} to deadline`;
+      const hours = Math.max(1, Math.ceil(diff / 3_600_000));
+      return `${hours} ${hours === 1 ? "hour" : "hours"} to deadline`;
+    })();
+
     return (
       <div className="w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 py-6 sm:py-8 space-y-6">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-          {/* Left Column: Status + QR Check-in Pass + Navigation */}
-          <div className="lg:col-span-5 card border-2 border-[#1565D8]/45 p-6 sm:p-7 space-y-6">
-            <div className="text-center space-y-2.5">
-              <div className="w-16 h-16 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-600 flex items-center justify-center mx-auto">
-                {isConfirmed ? <PartyPopper size={30} /> : <CheckCircle2 size={30} />}
-              </div>
-              <div>
-                <StatusBadge status={existingReg.status} />
-              </div>
-              <h1 className="font-display font-extrabold text-2xl sm:text-3xl text-slate-900">
-                {isConfirmed ? `Congratulations! You're in!` : hackathon.name}
-              </h1>
+        {/* Top Hackathon Title + Deadline Pill + Preview Button (like Image 2) */}
+        {isConfirmed && (
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <Link
+                href={`/hackathons/${hackathon.slug}`}
+                className="font-display font-bold text-sm sm:text-base text-slate-900 hover:text-[#1565D8] truncate"
+              >
+                {hackathon.name}
+              </Link>
+            </div>
+            <div className="flex items-center gap-3 shrink-0">
+              <span className="inline-flex items-center px-3.5 py-1.5 rounded-full bg-[#1D6FB8] text-white text-xs font-semibold shadow-xs">
+                {deadlineLabel}
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  setPreviewOpen(true);
+                  window.scrollTo({ top: 0, behavior: "smooth" });
+                }}
+                className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-md border border-slate-400 bg-white hover:bg-slate-50 text-slate-900 text-xs sm:text-sm font-semibold shadow-2xs transition-colors cursor-pointer"
+              >
+                <span>Preview</span>
+                <ExternalLink size={14} className="text-slate-700" />
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Devpost-style 4-Step Submission Stepper */}
+        {isConfirmed && (
+          <nav aria-label="Submission steps" className="card border border-slate-200 p-2 overflow-x-auto">
+            <ol className="flex items-center min-w-max gap-1 sm:gap-2">
+              {stepperItems.map((item, idx) => {
+                const isActive = submissionStep === item.id;
+                const isDone =
+                  (item.id === "team" && submissionStep !== "team") ||
+                  (item.id === "overview" && overviewSaved && submissionStep !== "overview") ||
+                  (item.id === "details" && detailsSaved && submissionStep !== "details") ||
+                  (item.id === "submit" && existingSubmission?.status === "submitted" && submissionStep !== "submit");
+                const canClick = item.unlocked;
+                return (
+                  <li key={item.id} className="flex items-center gap-1 sm:gap-2 flex-1">
+                    <button
+                      type="button"
+                      disabled={!canClick}
+                      onClick={() => {
+                        if (canClick) {
+                          setSubmissionStep(item.id);
+                          window.scrollTo({ top: 0, behavior: "smooth" });
+                        }
+                      }}
+                      className={`w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-all ${
+                        isActive
+                          ? "bg-[#E2E8F0]/80 text-slate-900 border border-slate-300 shadow-xs"
+                          : isDone
+                            ? "bg-emerald-50/70 text-emerald-800 border border-emerald-200 hover:bg-emerald-50 cursor-pointer"
+                            : canClick
+                              ? "text-slate-700 hover:bg-slate-50 cursor-pointer"
+                              : "text-slate-400 cursor-not-allowed"
+                      }`}
+                    >
+                      <span
+                        className={`w-5 h-5 rounded-full flex items-center justify-center text-[11px] font-bold shrink-0 ${
+                          isDone
+                            ? "bg-emerald-600 text-white"
+                            : isActive
+                              ? "border-2 border-slate-700 text-slate-900"
+                              : "border border-slate-300 text-slate-400"
+                        }`}
+                      >
+                        {isDone ? <Check size={12} /> : idx + 1}
+                      </span>
+                      <span>{item.label}</span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ol>
+          </nav>
+        )}
+
+        {submissionStep === "details" && isConfirmed ? (
+          <form onSubmit={handleSaveProjectDetails} className="space-y-6">
+            <div className="space-y-1">
+              <h1 className="font-display font-extrabold text-2xl sm:text-3xl text-slate-900">Project details</h1>
               <p className="text-sm text-slate-600">
-                {isConfirmed
-                  ? `You are officially registered for ${hackathon.name}. Confirmation triggered for ${existingReg.userEmail || firebaseUser.email}.`
-                  : existingReg.status === "waitlisted"
-                    ? "You are on the priority waitlist. We'll notify and email you automatically if a spot opens."
-                    : "Your registration application is with the organizer. You'll receive your QR pass once approved."}
+                Tell the story of your build, list the technologies used, and attach your GitHub, YouTube, and PPTX links.
               </p>
             </div>
 
-            {myTicket && (
-              <div className="p-5 rounded-2xl bg-[#F8FAFC] border border-slate-200 flex flex-col sm:flex-row items-center justify-center gap-5">
-                <QrDisplay value={myTicket.qrCode} size={150} />
-                <div className="text-center sm:text-left text-xs space-y-1.5">
-                  <span className="badge-blue">Official QR Check-In Pass</span>
-                  <p className="font-mono font-bold text-base text-[#1565D8]">{myTicket.ticketNumber}</p>
-                  <p className="font-semibold text-sm text-slate-900">{myTicket.attendeeName}</p>
-                  <p className="text-slate-500">{myTicket.tierName}</p>
-                  {existingReg.trackName && <p className="text-slate-600">Track: <strong>{existingReg.trackName}</strong></p>}
+            <div className="card border border-slate-200 p-6 sm:p-8 space-y-6">
+              {/* Project Story Sections (One by One) + Markdown & LaTeX Tips */}
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+                <div className="lg:col-span-8 space-y-5">
+                  {[
+                    {
+                      label: "1. Our Idea",
+                      required: true,
+                      value: ourIdea,
+                      onChange: setOurIdea,
+                      placeholder: "What problem are you solving and what inspired your idea?",
+                    },
+                    {
+                      label: "2. Key Features",
+                      required: true,
+                      value: keyFeatures,
+                      onChange: setKeyFeatures,
+                      placeholder: "List the core capabilities and highlights of your solution...",
+                    },
+                    {
+                      label: "3. How we developed",
+                      required: true,
+                      value: howWeDeveloped,
+                      onChange: setHowWeDeveloped,
+                      placeholder: "Explain the architecture, workflow, and how you built it...",
+                    },
+                    {
+                      label: "4. Challenges Faced",
+                      required: true,
+                      value: challengesFaced,
+                      onChange: setChallengesFaced,
+                      placeholder: "What technical or product hurdles did your team run into?",
+                    },
+                    {
+                      label: "5. Key Learnings",
+                      required: true,
+                      value: keyLearnings,
+                      onChange: setKeyLearnings,
+                      placeholder: "What new skills, insights, or lessons did you take away?",
+                    },
+                    {
+                      label: "6. Future Plans",
+                      required: true,
+                      value: futurePlans,
+                      onChange: setFuturePlans,
+                      placeholder: "What are your next milestones or roadmap after this hackathon?",
+                    },
+                  ].map((sec) => (
+                    <MarkdownEditor
+                      key={sec.label}
+                      label={sec.label}
+                      required={sec.required}
+                      rows={4}
+                      value={sec.value}
+                      onChange={(next) => {
+                        sec.onChange(next);
+                        setDetailsSaved(false);
+                      }}
+                      placeholder={sec.placeholder}
+                    />
+                  ))}
                 </div>
-              </div>
-            )}
 
-            <div className="flex flex-wrap gap-2.5 justify-center pt-1">
-              <Button href={`/hackathons/${hackathon.slug}`}>Open Hackathon Page</Button>
-              <Button variant="secondary" href="/dashboard/teams">
-                Manage Teams
-              </Button>
-              <Button variant="secondary" href="/dashboard/tickets">
-                My Tickets
-              </Button>
-            </div>
-          </div>
-
-          {/* Right Column: Team Setup + Next Steps */}
-          <div className="lg:col-span-7 space-y-6">
-            {isConfirmed && (hackathon.maxTeamSize ?? 4) > 1 && (
-              <div className="card border-2 border-[#DCE9FF] bg-[#EEF4FF]/50 p-5 sm:p-6 space-y-4">
-                <div className="flex items-center justify-between gap-2">
-                  <h2 className="font-display font-bold text-base text-slate-900 flex items-center gap-2">
-                    <Users size={17} className="text-[#1565D8]" /> Team Setup &amp; Invites
-                  </h2>
-                  <span className="text-xs font-semibold text-slate-500">
-                    Team size: {hackathon.minTeamSize ?? 1}–{hackathon.maxTeamSize ?? 4}
-                  </span>
-                </div>
-
-                {myTeam ? (
-                  <div className="space-y-3">
-                    <div className="flex flex-wrap items-center justify-between gap-2 bg-white p-3.5 rounded-xl border border-slate-200">
-                      <div>
-                        <p className="font-display font-bold text-sm text-slate-900">{myTeam.name}</p>
-                        <p className="text-xs text-slate-500">
-                          {myTeam.memberIds.length}/{myTeam.maxSize} members joined
-                        </p>
-                      </div>
-                      <StatusBadge status={myTeam.status} />
+                {/* Markdown & LaTeX Tips Card */}
+                <aside className="lg:col-span-4 lg:sticky lg:top-24 rounded-xl border border-slate-200 bg-slate-50/80 p-4 sm:p-5 space-y-4 text-xs text-slate-700">
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <h3 className="font-display font-bold text-sm text-slate-900">Markdown tips</h3>
+                      <a
+                        href="https://help.devpost.com/article/193-markdown-tips#Adding-Markdown-to-your-project-description-jpj7m"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-[#1565D8] font-semibold hover:underline inline-flex items-center gap-1"
+                      >
+                        learn more <ExternalLink size={11} />
+                      </a>
                     </div>
+                    <p className="font-semibold text-slate-800">Text formatting</p>
+                    <ul className="space-y-1 font-mono text-[11px] text-slate-600 bg-white border border-slate-200 rounded-lg p-2.5">
+                      <li>## Headline</li>
+                      <li>**bold**</li>
+                      <li>_ italics _</li>
+                      <li>[link](http://foo.bar)</li>
+                      <li>![Alt text](/path/to/img.jpg)</li>
+                    </ul>
+                    <p className="font-semibold text-slate-800 pt-1">Code block example</p>
+                    <pre className="font-mono text-[11px] text-slate-700 bg-white border border-slate-200 rounded-lg p-2.5 overflow-x-auto">
+                      {`\`\`\`ruby\nputs "Hello World!"\n\`\`\``}
+                    </pre>
+                  </div>
 
-                    {myTeamMeta?.inviteCode && (
-                      <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-white border border-slate-200 text-xs">
-                        <div>
-                          <span className="text-slate-500 mr-1.5">Team Invite Code:</span>
-                          <span className="font-mono font-bold text-sm text-[#1565D8] tracking-wider">{myTeamMeta.inviteCode}</span>
-                        </div>
-                        <div className="flex items-center gap-2">
-                          <CopyButton value={myTeamMeta.inviteCode} label="Copy Code" />
-                          {inviteShareUrl && <CopyButton value={inviteShareUrl} label="Copy Link" />}
-                        </div>
-                      </div>
-                    )}
+                  <div className="space-y-2 pt-3 border-t border-slate-200">
+                    <div className="flex items-center justify-between gap-2">
+                      <h3 className="font-display font-bold text-sm text-slate-900">LaTeX math tips</h3>
+                      <a
+                        href="https://help.devpost.com/article/193-markdown-tips#Adding-LaTeX-math-to-your-project-description-W0VQC"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-[#1565D8] font-semibold hover:underline inline-flex items-center gap-1"
+                      >
+                        learn more <ExternalLink size={11} />
+                      </a>
+                    </div>
+                    <ul className="space-y-1.5 text-[11px] text-slate-600 bg-white border border-slate-200 rounded-lg p-2.5">
+                      <li>
+                        <code className="font-mono text-slate-800">\( ... \)</code> for in-line math
+                      </li>
+                      <li>
+                        <code className="font-mono text-slate-800">$$ ... $$</code> for displayed equations
+                      </li>
+                    </ul>
+                  </div>
+                </aside>
+              </div>
 
-                    {myTeam.memberIds.length < myTeam.maxSize && (
-                      <form onSubmit={handleSendTeamInvite} className="flex flex-col sm:flex-row gap-2">
-                        <div className="flex-1">
-                          <Input
-                            type="email"
-                            required
-                            placeholder="Invite teammate by email (e.g. friend@college.edu)"
-                            leftAdornment={<Mail size={14} />}
-                            value={inviteEmail}
-                            onChange={(e) => setInviteEmail(e.target.value)}
-                          />
-                        </div>
-                        <Button type="submit" loading={teamBusy}>
-                          Send Invite
-                        </Button>
-                      </form>
+              {/* Technologies Used (Tag-chip input matching Image 1) */}
+              <div className="space-y-2.5 pt-5 border-t border-slate-200">
+                <label htmlFor="tech-input" className="block text-sm font-bold text-slate-900">
+                  Technologies Used <span className="text-red-500">*</span>
+                </label>
+                <div className="rounded-xl border border-slate-200 bg-white p-2.5 focus-within:border-[#1565D8] focus-within:ring-2 focus-within:ring-[#1565D8]/15 transition-all">
+                  {technologies.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5 mb-2">
+                      {technologies.map((tech) => (
+                        <span
+                          key={tech}
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#EEF4FF] border border-[#B3D1FF] text-[#1565D8] text-xs font-semibold"
+                        >
+                          <span>{tech}</span>
+                          <button
+                            type="button"
+                            onClick={() => removeTechnology(tech)}
+                            aria-label={`Remove ${tech}`}
+                            className="hover:text-red-600 transition-colors"
+                          >
+                            <X size={12} />
+                          </button>
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                  <div className="flex items-center gap-2">
+                    <input
+                      id="tech-input"
+                      type="text"
+                      value={techInput}
+                      onChange={(e) => setTechInput(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" || e.key === ",") {
+                          e.preventDefault();
+                          if (techInput.trim()) addTechnology(techInput);
+                        }
+                      }}
+                      placeholder="Languages, frameworks, platforms, cloud services, databases, APIs, etc."
+                      className="w-full text-sm text-slate-900 placeholder:text-slate-400 outline-none bg-transparent py-1 px-1"
+                    />
+                    {techInput.trim() && (
+                      <Button type="button" size="sm" variant="secondary" onClick={() => addTechnology(techInput)}>
+                        Add
+                      </Button>
                     )}
                   </div>
-                ) : (
-                  <div className="space-y-3">
-                    <div className="flex gap-2">
+                </div>
+                {techInput.trim().length > 0 && filteredTechSuggestions.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="text-[11px] text-slate-500 mr-1">Suggestions:</span>
+                    {filteredTechSuggestions.map((t) => (
                       <button
+                        key={t}
                         type="button"
-                        onClick={() => setQuickTeamMode("create")}
-                        className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition-colors ${
-                          quickTeamMode === "create"
-                            ? "bg-[#1565D8] text-white border-[#1565D8]"
-                            : "bg-white text-slate-600 border-slate-200"
-                        }`}
+                        onClick={() => addTechnology(t)}
+                        className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-[#EEF4FF] hover:text-[#1565D8] text-xs font-medium text-slate-700 transition-colors"
                       >
-                        Create a Team
+                        + {t}
                       </button>
-                      <button
-                        type="button"
-                        onClick={() => setQuickTeamMode("join")}
-                        className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition-colors ${
-                          quickTeamMode === "join"
-                            ? "bg-[#1565D8] text-white border-[#1565D8]"
-                            : "bg-white text-slate-600 border-slate-200"
-                        }`}
-                      >
-                        Join with Code
-                      </button>
-                    </div>
-
-                    {quickTeamMode === "create" ? (
-                      <form onSubmit={handleQuickCreateTeam} className="flex flex-col sm:flex-row gap-2">
-                        <div className="flex-1">
-                          <Input
-                            required
-                            placeholder="Enter your team name (e.g. Neural Ninjas)"
-                            value={newTeamName}
-                            onChange={(e) => setNewTeamName(e.target.value)}
-                          />
-                        </div>
-                        <Button type="submit" loading={teamBusy} leftIcon={<Plus size={14} />}>
-                          Create Team
-                        </Button>
-                      </form>
-                    ) : (
-                      <form onSubmit={handleQuickJoinTeam} className="flex flex-col sm:flex-row gap-2">
-                        <div className="flex-1">
-                          <Input
-                            required
-                            placeholder="Enter 8-character team invite code"
-                            leftAdornment={<KeyRound size={14} />}
-                            value={joinCodeInput}
-                            onChange={(e) => setJoinCodeInput(e.target.value.toUpperCase())}
-                          />
-                        </div>
-                        <Button type="submit" loading={teamBusy}>
-                          Join Team
-                        </Button>
-                      </form>
-                    )}
+                    ))}
                   </div>
                 )}
               </div>
+
+              {/* Project Links */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-5 border-t border-slate-200">
+                <Input
+                  label="GitHub Repo Link"
+                  type="url"
+                  required
+                  placeholder="https://github.com/username/repo"
+                  leftAdornment={<Github size={15} />}
+                  value={githubUrl}
+                  onChange={(e) => {
+                    setGithubUrl(e.target.value);
+                    setDetailsSaved(false);
+                  }}
+                />
+                <Input
+                  label="YouTube Video Link"
+                  type="url"
+                  required
+                  placeholder="https://youtube.com/watch?v=..."
+                  leftAdornment={<Youtube size={15} />}
+                  value={youtubeUrl}
+                  onChange={(e) => {
+                    setYoutubeUrl(e.target.value);
+                    setDetailsSaved(false);
+                  }}
+                />
+                <Input
+                  label="PPTX Link"
+                  type="url"
+                  required
+                  placeholder="https://docs.google.com/presentation/..."
+                  leftAdornment={<Presentation size={15} />}
+                  value={pptxUrl}
+                  onChange={(e) => {
+                    setPptxUrl(e.target.value);
+                    setDetailsSaved(false);
+                  }}
+                />
+                <Input
+                  label="Live Deployment Link (optional)"
+                  type="url"
+                  placeholder="https://your-project.vercel.app"
+                  leftAdornment={<Globe size={15} />}
+                  value={liveUrl}
+                  onChange={(e) => {
+                    setLiveUrl(e.target.value);
+                    setDetailsSaved(false);
+                  }}
+                />
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-3">
+              <Button type="submit" size="lg" className={PRIMARY_BTN_CLS} loading={savingDetails} rightIcon={<ArrowRight size={16} />}>
+                Save &amp; Next
+              </Button>
+              <Button
+                type="button"
+                size="lg"
+                variant="secondary"
+                className={SECONDARY_BTN_CLS}
+                leftIcon={<ArrowLeft size={15} />}
+                onClick={() => {
+                  setSubmissionStep("overview");
+                  window.scrollTo({ top: 0, behavior: "smooth" });
+                }}
+              >
+                Back to Project Overview
+              </Button>
+            </div>
+          </form>
+        ) : submissionStep === "submit" && isConfirmed ? (
+          <form onSubmit={handleFinalSubmitProject} className="max-w-3xl space-y-6">
+            <div className="space-y-1.5">
+              <h1 className="font-display font-extrabold text-2xl sm:text-3xl text-slate-900">Submit project</h1>
+              <p className="text-sm text-slate-600">
+                After submitting, you can still edit your project until the submission deadline.
+              </p>
+            </div>
+
+            {existingSubmission?.status === "submitted" && (
+              <div className="card border-2 border-emerald-200 bg-gradient-to-br from-emerald-50 via-white to-teal-50/60 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div className="flex items-start gap-3">
+                  <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white flex items-center justify-center shrink-0 shadow-sm">
+                    <CheckCircle2 size={22} />
+                  </div>
+                  <div className="space-y-1">
+                    <p className="font-display font-bold text-base text-emerald-950">
+                      Project submitted! ({existingSubmission.projectTitle || projectName})
+                    </p>
+                    <p className="text-xs text-emerald-800">
+                      Submitted {formatInZone(toDate(existingSubmission.submittedAt ?? existingSubmission.updatedAt), hackathon.eventTimezone)}. Click Preview Project to inspect your submission and YouTube demo.
+                    </p>
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  <Button
+                    type="button"
+                    size="sm"
+                    className={PREVIEW_BTN_CLS}
+                    leftIcon={<Eye size={14} />}
+                    onClick={() => setPreviewOpen(true)}
+                  >
+                    Preview Project
+                  </Button>
+                  <Button variant="secondary" size="sm" className={SECONDARY_BTN_CLS} href="/dashboard/submissions">
+                    My Submissions
+                  </Button>
+                </div>
+              </div>
             )}
 
-            <div className="card border-2 border-slate-200 p-5 sm:p-6 space-y-3">
-              <h2 className="font-display font-bold text-base text-slate-900">What Happens Next</h2>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-                {[
-                  {
-                    step: "1",
-                    title: "Form or Invite Teammates",
-                    desc: "Create a team above or manage invites & team chat anytime.",
-                    icon: Users,
-                    href: "/dashboard/teams",
-                  },
-                  {
-                    step: "2",
-                    title: "Follow Live Organizer Updates",
-                    desc: "Announcements, rules, and Q&A sync live in real time.",
-                    icon: Bell,
-                    href: `/hackathons/${hackathon.slug}`,
-                  },
-                  {
-                    step: "3",
-                    title: "Build & Submit Your Project",
-                    desc: "Upload your GitHub repo, live demo, and pitch before deadline.",
-                    icon: FileCode2,
-                    href: "/dashboard/submissions",
-                  },
-                  {
-                    step: "4",
-                    title: "QR Check-In & Certificate",
-                    desc: "Use your QR ticket at check-in and download verified certificates.",
-                    icon: Award,
-                    href: "/dashboard/certificates",
-                  },
-                ].map((item) => {
-                  const Icon = item.icon;
-                  return (
-                    <Link
-                      key={item.step}
-                      href={item.href}
-                      className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 hover:border-[#1565D8]/50 transition-colors flex items-start gap-3"
+            {(hackathon.tracks ?? []).length > 0 && (
+              <div className="card border border-slate-200 p-5 space-y-3">
+                <p className="font-display font-bold text-sm text-slate-900">
+                  Select Track{hackathon.allowMultipleTracks ? "s" : ""}
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  {(hackathon.tracks ?? []).map((tr) => {
+                    const active = submissionTrackIds.includes(tr.id);
+                    return (
+                      <button
+                        key={tr.id}
+                        type="button"
+                        onClick={() => toggleSubmissionTrack(tr.id)}
+                        className={`px-3.5 py-2 rounded-xl text-xs font-semibold border transition-all ${
+                          active
+                            ? "bg-gradient-to-r from-[#1565D8] to-[#0284C7] text-white border-[#1565D8] shadow-xs"
+                            : "bg-white text-slate-700 border-slate-200 hover:border-[#1565D8]/40"
+                        }`}
+                      >
+                        {tr.name}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            <div className="space-y-3">
+              <h2 className="font-display font-bold text-xl text-slate-900">Terms &amp; conditions</h2>
+              <label className="flex items-start gap-3 p-4 rounded-xl bg-slate-50 border border-slate-200 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={agreedTerms}
+                  onChange={(e) => setAgreedTerms(e.target.checked)}
+                  className="mt-0.5 w-4 h-4 rounded border-slate-300 text-[#1565D8] focus:ring-[#1565D8]"
+                />
+                <span className="text-sm text-slate-700 leading-relaxed">
+                  <span className="text-red-500 mr-1">*</span>
+                  I, and all of my team members, have read and agree to be bound by the{" "}
+                  <Link
+                    href={`/hackathons/${hackathon.slug}?tab=rules`}
+                    target="_blank"
+                    className="text-[#1565D8] font-semibold hover:underline"
+                  >
+                    Official Rules
+                  </Link>{" "}
+                  and the HACKSYRA{" "}
+                  <Link
+                    href="/terms"
+                    target="_blank"
+                    className="text-[#1565D8] font-semibold hover:underline"
+                  >
+                    Terms of Service
+                  </Link>
+                  .
+                </span>
+              </label>
+            </div>
+
+            {!submissionDeadlineOpen && (
+              <p className="text-xs font-semibold text-red-600 bg-red-50 border border-red-200 rounded-xl px-4 py-3">
+                {submissionNotStarted && subOpenMs
+                  ? `Submissions open on ${formatInZone(new Date(subOpenMs), hackathon.eventTimezone)}.`
+                  : submissionClosed
+                    ? "The submission deadline for this hackathon has closed."
+                    : "Project submissions are currently unavailable."}
+              </p>
+            )}
+
+            <div className="flex flex-wrap items-center gap-3 pt-1">
+              <Button
+                type="submit"
+                size="lg"
+                className={PRIMARY_BTN_CLS}
+                loading={submittingProject}
+                disabled={!agreedTerms || !submissionDeadlineOpen}
+                leftIcon={<Send size={16} />}
+              >
+                {existingSubmission?.status === "submitted" ? "Update submission" : "Submit project"}
+              </Button>
+              {existingSubmission?.status === "submitted" && (
+                <Button
+                  type="button"
+                  size="lg"
+                  className={PREVIEW_BTN_CLS}
+                  leftIcon={<Eye size={16} />}
+                  onClick={() => setPreviewOpen(true)}
+                >
+                  Preview Project
+                </Button>
+              )}
+              <Button
+                type="button"
+                size="lg"
+                variant="secondary"
+                className={SECONDARY_BTN_CLS}
+                onClick={() => {
+                  setSubmissionStep("details");
+                  window.scrollTo({ top: 0, behavior: "smooth" });
+                }}
+              >
+                Cancel
+              </Button>
+            </div>
+          </form>
+        ) : submissionStep === "overview" && isConfirmed ? (
+          <form onSubmit={handleSaveProjectOverview} className="space-y-6">
+            <div className="space-y-1">
+              <h1 className="font-display font-extrabold text-2xl sm:text-3xl text-slate-900">Project overview</h1>
+              <p className="text-sm text-slate-600">
+                Enter your project name and short description for <strong>{hackathon.name}</strong>.
+              </p>
+            </div>
+
+            <div className="card border border-slate-200 p-6 sm:p-8 space-y-6">
+              <h2 className="font-display font-bold text-xl text-slate-900">General info</h2>
+
+              <div className="max-w-3xl space-y-6">
+                <div className="space-y-1.5">
+                  <label htmlFor="project-name-input" className="block text-sm font-bold text-slate-900">
+                    <span className="text-red-500 mr-1">*</span>Project name
+                  </label>
+                  <p className="text-xs text-slate-500">You can change this at any time.</p>
+                  <input
+                    id="project-name-input"
+                    type="text"
+                    required
+                    maxLength={60}
+                    value={projectName}
+                    onChange={(e) => {
+                      setProjectName(e.target.value);
+                      setOverviewSaved(false);
+                    }}
+                    placeholder="Enter your project name"
+                    className="input w-full"
+                  />
+                  <p className="text-xs text-slate-500 text-right tabular-nums">
+                    {Math.max(0, 60 - projectName.length)} characters left
+                  </p>
+                </div>
+
+                <div className="space-y-1.5">
+                  <label htmlFor="short-desc-input" className="block text-sm font-bold text-slate-900">
+                    <span className="text-red-500 mr-1">*</span>Short Description
+                  </label>
+                  <p className="text-xs text-slate-500">
+                    Provide a short tagline for the project. You can change this later.
+                  </p>
+                  <textarea
+                    id="short-desc-input"
+                    required
+                    maxLength={200}
+                    rows={5}
+                    value={shortDescription}
+                    onChange={(e) => {
+                      setShortDescription(e.target.value);
+                      setOverviewSaved(false);
+                    }}
+                    placeholder="Provide a short tagline or elevator pitch..."
+                    className="input w-full min-h-[120px] resize-y"
+                  />
+                  <p className="text-xs text-slate-500 text-right tabular-nums">
+                    {Math.max(0, 200 - shortDescription.length)} characters left
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-3">
+              <Button
+                type="submit"
+                size="lg"
+                className={PRIMARY_BTN_CLS}
+                loading={savingOverview}
+                rightIcon={<ArrowRight size={16} />}
+              >
+                Save &amp; Next
+              </Button>
+              <Button
+                type="button"
+                size="lg"
+                variant="secondary"
+                className={SECONDARY_BTN_CLS}
+                leftIcon={<ArrowLeft size={15} />}
+                onClick={() => setSubmissionStep("team")}
+              >
+                Back to Manage Team
+              </Button>
+            </div>
+          </form>
+        ) : (
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            {/* Left Column: Registration Confirmation (no QR code, no My Tickets) */}
+            <div className="lg:col-span-5 card border-2 border-[#1565D8]/45 p-6 sm:p-7 space-y-6">
+              <div className="text-center space-y-2.5">
+                <div className="w-16 h-16 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-600 flex items-center justify-center mx-auto">
+                  {isConfirmed ? <PartyPopper size={30} /> : <CheckCircle2 size={30} />}
+                </div>
+                <div>
+                  <StatusBadge status={existingReg.status} />
+                </div>
+                <h1 className="font-display font-extrabold text-2xl sm:text-3xl text-slate-900">
+                  {isConfirmed ? `Congratulations! You're in!` : hackathon.name}
+                </h1>
+                <p className="text-sm text-slate-600">
+                  {isConfirmed
+                    ? `You are officially registered for ${hackathon.name}. Confirmation triggered for ${existingReg.userEmail || firebaseUser.email}.`
+                    : existingReg.status === "waitlisted"
+                      ? "You are on the priority waitlist. We'll notify and email you automatically if a spot opens."
+                      : "Your registration application is with the organizer. You'll be notified once approved."}
+                </p>
+              </div>
+
+              <div className="p-4 rounded-2xl bg-[#F8FAFC] border border-slate-200 text-xs space-y-1.5">
+                <p className="font-semibold text-sm text-slate-900">
+                  {existingReg.userName || fullName || user?.displayName || firebaseUser.displayName || "Builder"}
+                </p>
+                <p className="text-slate-500">{existingReg.userEmail || firebaseUser.email}</p>
+                {existingReg.trackName && (
+                  <p className="text-slate-600">
+                    Track: <strong>{existingReg.trackName}</strong>
+                  </p>
+                )}
+              </div>
+
+              <div className="flex flex-wrap gap-2.5 justify-center pt-1">
+                <Button className={PRIMARY_BTN_CLS} href={`/hackathons/${hackathon.slug}`}>
+                  Open Hackathon Page
+                </Button>
+                <Button variant="secondary" className={SECONDARY_BTN_CLS} href="/dashboard/teams">
+                  Manage Teams
+                </Button>
+              </div>
+            </div>
+
+            {/* Right Column: Team Setup, Live Members & Save & Next */}
+            <div className="lg:col-span-7 space-y-6">
+              {isConfirmed && (hackathon.maxTeamSize ?? 4) > 1 && (
+                <div className="card border-2 border-[#DCE9FF] bg-[#EEF4FF]/50 p-5 sm:p-6 space-y-4">
+                  <div className="flex items-center justify-between gap-2">
+                    <h2 className="font-display font-bold text-base text-slate-900 flex items-center gap-2">
+                      <Users size={17} className="text-[#1565D8]" /> Team Setup &amp; Invites
+                    </h2>
+                    <span className="text-xs font-semibold text-slate-500">
+                      Team size: {hackathon.minTeamSize ?? 1}–{hackathon.maxTeamSize ?? 4}
+                    </span>
+                  </div>
+
+                  {myTeam ? (
+                    <div className="space-y-4">
+                      <div className="flex flex-wrap items-center justify-between gap-2 bg-white p-3.5 rounded-xl border border-slate-200">
+                        <div>
+                          <p className="font-display font-bold text-sm text-slate-900">{myTeam.name}</p>
+                          <p className="text-xs text-slate-500">
+                            {myTeam.memberIds.length}/{myTeam.maxSize} members joined
+                          </p>
+                        </div>
+                        <StatusBadge status={myTeam.status} />
+                      </div>
+
+                      {myTeamMeta?.inviteCode && (
+                        <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-white border border-slate-200 text-xs">
+                          <div>
+                            <span className="text-slate-500 mr-1.5">Team Invite Code:</span>
+                            <span className="font-mono font-bold text-sm text-[#1565D8] tracking-wider">{myTeamMeta.inviteCode}</span>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <CopyButton value={myTeamMeta.inviteCode} label="Copy Code" />
+                            {inviteShareUrl && <CopyButton value={inviteShareUrl} label="Copy Link" />}
+                          </div>
+                        </div>
+                      )}
+
+                      {myTeam.memberIds.length < myTeam.maxSize && (
+                        <form onSubmit={handleSendTeamInvite} className="flex flex-col sm:flex-row gap-2">
+                          <div className="flex-1">
+                            <Input
+                              type="email"
+                              required
+                              placeholder="Enter teammate's email ID (e.g. friend@college.edu)"
+                              leftAdornment={<Mail size={14} />}
+                              value={inviteEmail}
+                              onChange={(e) => setInviteEmail(e.target.value)}
+                            />
+                          </div>
+                          <Button type="submit" className={PRIMARY_BTN_CLS} loading={teamBusy}>
+                            Send Invite
+                          </Button>
+                        </form>
+                      )}
+
+                      {/* Live Team Members (Photo & Name) + Pending Email Invites */}
+                      <div className="space-y-2.5 pt-2 border-t border-[#DCE9FF]">
+                        <div className="flex items-center justify-between">
+                          <p className="text-xs font-bold uppercase tracking-wider text-slate-600">
+                            Team Members ({teamMembers.length || myTeam.memberIds.length}/{myTeam.maxSize})
+                          </p>
+                          {loadingMembers && <span className="text-[11px] text-slate-400">Syncing...</span>}
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                          {teamMembers.map((m) => {
+                            const initials = (m.displayName || "B")
+                              .split(" ")
+                              .map((part) => part[0])
+                              .join("")
+                              .slice(0, 2)
+                              .toUpperCase();
+                            return (
+                              <div
+                                key={m.uid}
+                                className="flex items-center gap-3 p-3 rounded-xl bg-white border border-slate-200 shadow-xs"
+                              >
+                                {m.photoURL ? (
+                                  <img
+                                    src={m.photoURL}
+                                    alt={m.displayName}
+                                    referrerPolicy="no-referrer"
+                                    className="w-10 h-10 rounded-full object-cover border border-slate-200 shrink-0"
+                                  />
+                                ) : (
+                                  <div className="w-10 h-10 rounded-full bg-[#1565D8] text-white font-display font-bold text-xs flex items-center justify-center shrink-0">
+                                    {initials}
+                                  </div>
+                                )}
+                                <div className="min-w-0 flex-1">
+                                  <div className="flex items-center gap-1.5">
+                                    <p className="font-display font-bold text-sm text-slate-900 truncate">
+                                      {m.displayName}
+                                    </p>
+                                    {m.isCaptain && (
+                                      <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-amber-50 text-amber-700 border border-amber-200 text-[10px] font-bold shrink-0">
+                                        <Crown size={10} /> Lead
+                                      </span>
+                                    )}
+                                  </div>
+                                  {m.email && (
+                                    <p className="text-[11px] text-slate-500 truncate">{m.email}</p>
+                                  )}
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+
+                        {teamInvites.length > 0 && (
+                          <div className="space-y-1.5 pt-1">
+                            <p className="text-[11px] font-semibold text-slate-500">
+                              Waiting for teammate acceptance via email:
+                            </p>
+                            <div className="flex flex-wrap gap-2">
+                              {teamInvites.map((inv) => (
+                                <span
+                                  key={inv.id}
+                                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-amber-200 text-xs text-slate-700"
+                                >
+                                  <Clock size={12} className="text-amber-500" />
+                                  <span>{inv.inviteeEmail}</span>
+                                  <span className="text-[10px] font-bold text-amber-700 bg-amber-50 px-1.5 py-0.5 rounded">
+                                    Pending
+                                  </span>
+                                </span>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  ) : (
+                    <form onSubmit={handleQuickCreateTeam} className="flex flex-col sm:flex-row gap-2">
+                      <div className="flex-1">
+                        <Input
+                          required
+                          placeholder="Enter your team name (e.g. Neural Ninjas)"
+                          value={newTeamName}
+                          onChange={(e) => setNewTeamName(e.target.value)}
+                        />
+                      </div>
+                      <Button type="submit" className={PRIMARY_BTN_CLS} loading={teamBusy} leftIcon={<Plus size={14} />}>
+                        Create Team
+                      </Button>
+                    </form>
+                  )}
+
+                  <div className="flex justify-end pt-3 border-t border-[#DCE9FF]">
+                    <Button
+                      type="button"
+                      size="lg"
+                      className={PRIMARY_BTN_CLS}
+                      onClick={() => {
+                        setSubmissionStep("overview");
+                        window.scrollTo({ top: 0, behavior: "smooth" });
+                      }}
+                      rightIcon={<ArrowRight size={16} />}
                     >
-                      <div className="w-8 h-8 rounded-lg bg-[#EEF4FF] text-[#1565D8] flex items-center justify-center shrink-0">
-                        <Icon size={15} />
-                      </div>
-                      <div>
-                        <p className="font-bold text-slate-900">
-                          {item.step}. {item.title}
-                        </p>
-                        <p className="text-slate-500 mt-0.5 leading-relaxed">{item.desc}</p>
-                      </div>
-                    </Link>
-                  );
-                })}
+                      Save &amp; Next
+                    </Button>
+                  </div>
+                </div>
+              )}
+
+              {isConfirmed && (hackathon.maxTeamSize ?? 4) <= 1 && (
+                <div className="card border-2 border-[#DCE9FF] bg-[#EEF4FF]/50 p-5 flex items-center justify-between gap-4">
+                  <div>
+                    <p className="font-display font-bold text-base text-slate-900">Ready to start your project?</p>
+                    <p className="text-xs text-slate-600">Continue to enter your project name, short description, and thumbnail.</p>
+                  </div>
+                  <Button
+                    type="button"
+                    size="lg"
+                    className={PRIMARY_BTN_CLS}
+                    onClick={() => {
+                      setSubmissionStep("overview");
+                      window.scrollTo({ top: 0, behavior: "smooth" });
+                    }}
+                    rightIcon={<ArrowRight size={16} />}
+                  >
+                    Save &amp; Next
+                  </Button>
+                </div>
+              )}
+
+              <div className="card border-2 border-slate-200 p-5 sm:p-6 space-y-3">
+                <h2 className="font-display font-bold text-base text-slate-900">What Happens Next</h2>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                  {[
+                    {
+                      step: "1",
+                      title: "Form or Invite Teammates",
+                      desc: "Create a team above or manage invites & team chat anytime.",
+                      icon: Users,
+                      href: "/dashboard/teams",
+                    },
+                    {
+                      step: "2",
+                      title: "Follow Live Organizer Updates",
+                      desc: "Announcements, rules, and Q&A sync live in real time.",
+                      icon: Bell,
+                      href: `/hackathons/${hackathon.slug}`,
+                    },
+                    {
+                      step: "3",
+                      title: "Build & Submit Your Project",
+                      desc: "Upload your GitHub repo, live demo, and pitch before deadline.",
+                      icon: FileCode2,
+                      href: "/dashboard/submissions",
+                    },
+                    {
+                      step: "4",
+                      title: "Demo Day & Certificates",
+                      desc: "Present your build to judges and download verified certificates.",
+                      icon: Award,
+                      href: "/dashboard/certificates",
+                    },
+                  ].map((item) => {
+                    const Icon = item.icon;
+                    return (
+                      <Link
+                        key={item.step}
+                        href={item.href}
+                        className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 hover:border-[#1565D8]/50 transition-colors flex items-start gap-3"
+                      >
+                        <div className="w-8 h-8 rounded-lg bg-[#EEF4FF] text-[#1565D8] flex items-center justify-center shrink-0">
+                          <Icon size={15} />
+                        </div>
+                        <div>
+                          <p className="font-bold text-slate-900">
+                            {item.step}. {item.title}
+                          </p>
+                          <p className="text-slate-500 mt-0.5 leading-relaxed">{item.desc}</p>
+                        </div>
+                      </Link>
+                    );
+                  })}
+                </div>
               </div>
             </div>
           </div>
-        </div>
+        )}
       </div>
     );
   }
@@ -552,6 +1656,20 @@ export default function RegisterHackathonPage() {
       });
 
       if (!resp.requiresPayment) {
+        const selectedTrackName = selectedTrackId
+          ? hackathon.tracks?.find((t) => t.id === selectedTrackId)?.name
+          : undefined;
+        setConfirmedFallback({
+          id: resp.registrationId ?? regId ?? `${hackathon.id}_${firebaseUser!.uid}`,
+          hackathonId: hackathon.id,
+          userId: firebaseUser!.uid,
+          userEmail: firebaseUser!.email ?? undefined,
+          status: (resp.status as Registration["status"]) || "confirmed",
+          ticketId: resp.ticketId,
+          trackId: selectedTrackId || undefined,
+          trackName: selectedTrackName,
+          registrationType: "individual",
+        });
         toast.success("🎉 Congratulations! You're registered!");
         return;
       }
@@ -574,7 +1692,7 @@ export default function RegisterHackathonPage() {
         },
       });
 
-      await api("/api/payments/verify", {
+      const verifyResp = await api<{ status?: string; ticketId?: string; registrationId?: string }>("/api/payments/verify", {
         method: "POST",
         body: {
           orderId: resp.orderId,
@@ -583,12 +1701,38 @@ export default function RegisterHackathonPage() {
           razorpaySignature: rzp.razorpay_signature,
         },
       });
+      setConfirmedFallback({
+        id: verifyResp.registrationId ?? resp.registrationId ?? regId ?? `${hackathon.id}_${firebaseUser!.uid}`,
+        hackathonId: hackathon.id,
+        userId: firebaseUser!.uid,
+        userEmail: firebaseUser!.email ?? undefined,
+        status: (verifyResp.status as Registration["status"]) || "confirmed",
+        ticketId: verifyResp.ticketId ?? resp.ticketId,
+        registrationType: "individual",
+      });
       toast.success("🎉 Payment verified & ticket issued!");
     } catch (err) {
+      if (err instanceof ApiClientError && err.status === 409) {
+        const existingStatus = (err.details as { status?: Registration["status"] } | undefined)?.status ?? "confirmed";
+        if (["confirmed", "checked_in", "pending_approval", "waitlisted"].includes(existingStatus)) {
+          setConfirmedFallback({
+            id: regId ?? `${hackathon.id}_${firebaseUser!.uid}`,
+            hackathonId: hackathon.id,
+            userId: firebaseUser!.uid,
+            userEmail: firebaseUser!.email ?? undefined,
+            status: existingStatus,
+            registrationType: "individual",
+          });
+          toast.info("Already registered", "Loading your registration details.");
+          return;
+        }
+      }
       if (err instanceof ApiClientError && err.code === "not_configured") {
         setError("Payments aren't configured yet. Add Razorpay keys or enable PAYMENTS_DEV_BYPASS=true in .env.local.");
       } else {
-        setError(err instanceof Error ? err.message : "Could not complete registration.");
+        const msg = err instanceof Error ? err.message : "Could not complete registration.";
+        setError(msg);
+        toast.error("Registration failed", msg);
       }
     } finally {
       setSubmitting(false);
@@ -596,12 +1740,21 @@ export default function RegisterHackathonPage() {
   }
 
   async function completeDevPayment() {
-    if (!devCheckout?.orderId) return;
+    if (!devCheckout?.orderId || !hackathon) return;
     setSubmitting(true);
     try {
-      await api("/api/payments/verify", {
+      const verifyResp = await api<{ status?: string; ticketId?: string; registrationId?: string }>("/api/payments/verify", {
         method: "POST",
         body: { orderId: devCheckout.orderId, devBypass: true },
+      });
+      setConfirmedFallback({
+        id: verifyResp.registrationId ?? devCheckout.registrationId ?? regId ?? `${hackathon.id}_${firebaseUser!.uid}`,
+        hackathonId: hackathon.id,
+        userId: firebaseUser!.uid,
+        userEmail: firebaseUser!.email ?? undefined,
+        status: (verifyResp.status as Registration["status"]) || "confirmed",
+        ticketId: verifyResp.ticketId ?? devCheckout.ticketId,
+        registrationType: "individual",
       });
       setDevCheckout(null);
       toast.success("🎉 Payment verified & registration confirmed!");
@@ -919,9 +2072,9 @@ export default function RegisterHackathonPage() {
             <Button
               type="submit"
               size="lg"
-              className="w-full"
+              className={`w-full ${PRIMARY_BTN_CLS}`}
               loading={submitting}
-              leftIcon={hackathon.isFree || displayTotal === 0 ? <CheckCircle2 size={18} /> : <CreditCard size={18} />}
+              leftIcon={hackathon.isFree || displayTotal === 0 ? <Rocket size={18} /> : <CreditCard size={18} />}
               rightIcon={<ArrowRight size={17} />}
             >
               {hackathon.isFree || displayTotal === 0 ? "Confirm Registration" : `Pay ${formatMoney(displayTotal)} & Register`}

@@ -47,7 +47,10 @@ export const metadata: Metadata = {
     description: "Discover global hackathons, build in teams, and host events in minutes.",
   },
   icons: {
-    icon: "/logos/favicon-32x32.png",
+    icon: [
+      { url: "/logos/favicon-32x32.png", sizes: "32x32", type: "image/png" },
+      { url: "/favicon-16x16.png", sizes: "16x16", type: "image/png" },
+    ],
     shortcut: "/favicon.ico",
     apple: "/logos/apple-touch-icon.png",
   },

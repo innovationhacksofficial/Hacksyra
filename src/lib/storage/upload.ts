@@ -3,7 +3,7 @@
 import { getDownloadURL, ref, uploadBytesResumable } from "firebase/storage";
 import { api } from "@/lib/api-client";
 import { isCloudinaryClientConfigured } from "@/lib/env";
-import { clientStorage, firebaseReady } from "@/lib/firebase/client";
+import { clientAuth, clientStorage, firebaseReady } from "@/lib/firebase/client";
 
 export type UploadOpts = {
   maxMb?: number;
@@ -69,6 +69,41 @@ async function uploadToCloudinary(path: string, file: File, opts: UploadOpts): P
   });
 }
 
+async function uploadViaLocalApi(path: string, file: File, opts: UploadOpts): Promise<{ url: string; path: string }> {
+  opts.onProgress?.(20);
+  const headers: Record<string, string> = {};
+  if (firebaseReady()) {
+    const u = clientAuth().currentUser;
+    if (u) {
+      try {
+        headers.Authorization = `Bearer ${await u.getIdToken()}`;
+      } catch {
+        /* fall back to cookie */
+      }
+    }
+  }
+  const form = new FormData();
+  form.append("file", file);
+  form.append("path", path);
+
+  const res = await fetch("/api/uploads/local", {
+    method: "POST",
+    headers,
+    body: form,
+    credentials: "same-origin",
+  });
+  const json = (await res.json().catch(() => ({}))) as {
+    url?: string;
+    path?: string;
+    error?: { message?: string };
+  };
+  if (!res.ok || !json.url) {
+    throw new Error(json.error?.message || `Upload failed (${res.status}).`);
+  }
+  opts.onProgress?.(100);
+  return { url: json.url, path: json.path ?? path };
+}
+
 export function uploadToStorage(path: string, file: File, opts: UploadOpts = {}): Promise<{ url: string; path: string }> {
   const maxMb = opts.maxMb ?? 8;
   const accept = opts.accept ?? ["image/"];
@@ -85,7 +120,7 @@ export function uploadToStorage(path: string, file: File, opts: UploadOpts = {})
   }
 
   if (!firebaseReady()) {
-    return Promise.reject(new Error("Storage isn't configured in this environment."));
+    return uploadViaLocalApi(path, file, opts);
   }
 
   const storageRef = ref(clientStorage(), path);
@@ -97,7 +132,26 @@ export function uploadToStorage(path: string, file: File, opts: UploadOpts = {})
       (snap) => {
         if (snap.totalBytes > 0) opts.onProgress?.(Math.round((snap.bytesTransferred / snap.totalBytes) * 100));
       },
-      (err) => reject(err),
+      async (err) => {
+        // If Firebase Storage bucket isn't provisioned (404 / storage/unknown), fall back to local API upload
+        const code = err.code ?? "";
+        const status = (err as unknown as { status_?: number }).status_;
+        if (
+          status === 404 ||
+          code === "storage/unknown" ||
+          code === "storage/bucket-not-found" ||
+          code === "storage/retry-limit-exceeded"
+        ) {
+          try {
+            const fallback = await uploadViaLocalApi(path, file, opts);
+            resolve(fallback);
+          } catch (fallbackErr) {
+            reject(fallbackErr);
+          }
+          return;
+        }
+        reject(err);
+      },
       async () => {
         try {
           const url = await getDownloadURL(task.snapshot.ref);

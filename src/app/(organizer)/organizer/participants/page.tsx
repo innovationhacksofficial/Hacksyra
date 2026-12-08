@@ -4,7 +4,7 @@ import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { collection, query, where } from "firebase/firestore";
 import jsQR from "jsqr";
-import { Check, Download, Eye, ExternalLink, QrCode, Search, Users, X } from "lucide-react";
+import { Check, Crown, Download, Eye, ExternalLink, FileCode2, Github, Presentation, QrCode, Search, Sparkles, Users, X, Youtube } from "lucide-react";
 import { clientDb, firebaseReady } from "@/lib/firebase/client";
 import { COLLECTIONS } from "@/lib/firebase/collections";
 import { useAuth } from "@/components/providers/AuthProvider";
@@ -12,6 +12,8 @@ import { useLiveQuery } from "@/lib/data/live";
 import { sortByTime, useMyHackathons } from "@/lib/data/hooks";
 import { api } from "@/lib/api-client";
 import { formatInZone, toDate } from "@/lib/domain/dates";
+import { Markdown } from "@/components/common/Markdown";
+import { YouTubePreviewPlayer } from "@/components/hackathons/ProjectSubmissionPreview";
 import {
   Button,
   CardSkeleton,
@@ -24,7 +26,14 @@ import {
   StatusBadge,
   useToast,
 } from "@/components/ui";
-import type { Registration } from "@/types";
+import type { Project, Registration, Submission, Team } from "@/types";
+
+type ParticipantDetailsPayload = {
+  team: Team | null;
+  members: { uid: string; displayName: string; photoURL: string | null; email: string | null; isCaptain: boolean }[];
+  project: Project | null;
+  submission: Submission | null;
+};
 
 function ParticipantsInner() {
   const { firebaseUser, notConfigured } = useAuth();
@@ -39,6 +48,32 @@ function ParticipantsInner() {
   const [search, setSearch] = useState("");
   const [busyId, setBusyId] = useState<string | null>(null);
   const [selectedReg, setSelectedReg] = useState<Registration | null>(null);
+  const [regDetails, setRegDetails] = useState<ParticipantDetailsPayload | null>(null);
+  const [loadingDetails, setLoadingDetails] = useState(false);
+
+  useEffect(() => {
+    if (!selectedReg) {
+      setRegDetails(null);
+      return;
+    }
+    let active = true;
+    setLoadingDetails(true);
+    api<ParticipantDetailsPayload>(
+      `/api/organizer/participant-details?hackathonId=${encodeURIComponent(selectedReg.hackathonId)}&userId=${encodeURIComponent(selectedReg.userId)}`
+    )
+      .then((res) => {
+        if (active) setRegDetails(res);
+      })
+      .catch(() => {
+        if (active) setRegDetails(null);
+      })
+      .finally(() => {
+        if (active) setLoadingDetails(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [selectedReg]);
 
   // Check-in Modal + QR Camera Scanner state
   const [scanOpen, setScanOpen] = useState(false);
@@ -326,8 +361,8 @@ function ParticipantsInner() {
         />
       )}
 
-      {/* Full Participant Registration Details Modal */}
-      <Modal open={!!selectedReg} onClose={() => setSelectedReg(null)} title={selectedReg?.userName || "Participant Details"} maxWidth="max-w-xl">
+      {/* Full Participant Registration, Team & Project Details Modal */}
+      <Modal open={!!selectedReg} onClose={() => setSelectedReg(null)} title={selectedReg?.userName || "Participant Details"} maxWidth="max-w-3xl">
         {selectedReg && (
           <div className="space-y-4 text-xs sm:text-sm">
             <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
@@ -411,6 +446,159 @@ function ParticipantsInner() {
                     </div>
                   );
                 })}
+              </div>
+            )}
+
+            {/* Team Members & Project Submission Details */}
+            {loadingDetails ? (
+              <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 text-xs text-slate-500">
+                Loading team and project details...
+              </div>
+            ) : regDetails && (
+              <div className="space-y-4 pt-2 border-t border-slate-200">
+                {/* Team & Teammates */}
+                <div className="p-4 rounded-2xl bg-[#EEF4FF]/50 border border-[#DCE9FF] space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="font-display font-bold text-sm text-slate-900 flex items-center gap-2">
+                      <Users size={15} className="text-[#1565D8]" />
+                      {regDetails.team ? `Team: ${regDetails.team.name}` : "Solo Participant"}
+                    </p>
+                    {regDetails.team && <StatusBadge status={regDetails.team.status} />}
+                  </div>
+                  {regDetails.members.length > 0 && (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      {regDetails.members.map((m) => {
+                        const initials = (m.displayName || "B")
+                          .split(" ")
+                          .map((p) => p[0])
+                          .join("")
+                          .slice(0, 2)
+                          .toUpperCase();
+                        return (
+                          <div key={m.uid} className="flex items-center gap-2.5 p-2.5 rounded-xl bg-white border border-slate-200">
+                            {m.photoURL ? (
+                              <img
+                                src={m.photoURL}
+                                alt={m.displayName}
+                                referrerPolicy="no-referrer"
+                                className="w-8 h-8 rounded-full object-cover border border-slate-200 shrink-0"
+                              />
+                            ) : (
+                              <div className="w-8 h-8 rounded-full bg-[#1565D8] text-white text-[10px] font-bold flex items-center justify-center shrink-0">
+                                {initials}
+                              </div>
+                            )}
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-center gap-1">
+                                <span className="font-semibold text-xs text-slate-900 truncate">{m.displayName}</span>
+                                {m.isCaptain && (
+                                  <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 border border-amber-200 text-[9px] font-bold shrink-0">
+                                    <Crown size={9} /> Lead
+                                  </span>
+                                )}
+                              </div>
+                              {m.email && <p className="text-[11px] text-slate-500 truncate">{m.email}</p>}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+
+                {/* Project Overview, Details, Media & Links */}
+                {regDetails.project ? (
+                  <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <p className="text-[11px] font-bold uppercase tracking-wider text-[#1565D8] flex items-center gap-1.5">
+                          <FileCode2 size={13} /> Project &amp; Submission Details
+                        </p>
+                        <h3 className="font-display font-bold text-base sm:text-lg text-slate-900 mt-0.5">
+                          {regDetails.project.title || "Untitled Project"}
+                        </h3>
+                        {regDetails.project.tagline && (
+                          <p className="text-xs text-slate-600 mt-0.5">{regDetails.project.tagline}</p>
+                        )}
+                      </div>
+                      <StatusBadge status={regDetails.submission?.status || regDetails.project.status || "draft"} />
+                    </div>
+
+                    {regDetails.project.demoVideoUrl && (
+                      <YouTubePreviewPlayer url={regDetails.project.demoVideoUrl} title={regDetails.project.title} />
+                    )}
+
+                    {(regDetails.project.repositoryUrl || regDetails.project.liveUrl || regDetails.project.demoVideoUrl || regDetails.project.documentationUrl) && (
+                      <div className="flex flex-wrap gap-2">
+                        {regDetails.project.liveUrl && (
+                          <a
+                            href={regDetails.project.liveUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700"
+                          >
+                            <ExternalLink size={13} /> Live Deployment
+                          </a>
+                        )}
+                        {regDetails.project.repositoryUrl && (
+                          <a
+                            href={regDetails.project.repositoryUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800"
+                          >
+                            <Github size={13} /> GitHub Repo <ExternalLink size={11} />
+                          </a>
+                        )}
+                        {regDetails.project.demoVideoUrl && (
+                          <a
+                            href={regDetails.project.demoVideoUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-red-600 text-white text-xs font-semibold hover:bg-red-700"
+                          >
+                            <Youtube size={13} /> Watch on YouTube <ExternalLink size={11} />
+                          </a>
+                        )}
+                        {regDetails.project.documentationUrl && (
+                          <a
+                            href={regDetails.project.documentationUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#1565D8] text-white text-xs font-semibold hover:bg-[#1254B8]"
+                          >
+                            <Presentation size={13} /> PPTX Link <ExternalLink size={11} />
+                          </a>
+                        )}
+                      </div>
+                    )}
+
+                    {(regDetails.project.technologies?.length ?? 0) > 0 && (
+                      <div className="space-y-1.5">
+                        <p className="text-xs font-bold text-slate-700 flex items-center gap-1">
+                          <Sparkles size={12} className="text-[#1565D8]" /> Technologies Used
+                        </p>
+                        <div className="flex flex-wrap gap-1.5">
+                          {regDetails.project.technologies.map((tech) => (
+                            <span key={tech} className="px-2.5 py-0.5 rounded-lg bg-white border border-[#B3D1FF] text-[#1565D8] text-[11px] font-semibold">
+                              {tech}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {regDetails.project.description && (
+                      <div className="rounded-xl bg-white border border-slate-200 p-3.5 text-xs">
+                        <Markdown content={regDetails.project.description} />
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 text-xs text-slate-500">
+                    Participant has not started a project draft for this hackathon yet.
+                  </div>
+                )}
               </div>
             )}
 

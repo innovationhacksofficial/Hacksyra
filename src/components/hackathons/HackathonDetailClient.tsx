@@ -101,9 +101,15 @@ export function HackathonDetailClient({ slug }: { slug: string }) {
   const { data: rows, isLoading } = useHackathonBySlug(slug);
   const h = rows?.[0];
 
-  const { data: bookmark } = useLiveDoc<BookmarkDoc>(
-    ["bm", firebaseUser?.uid ?? null, h?.id ?? null],
-    firebaseUser?.uid && h?.id ? () => doc(clientDb(), COLLECTIONS.BOOKMARKS, `${firebaseUser.uid}_${h.id}`) : null
+  const { data: myBookmarks } = useLiveQuery<BookmarkDoc>(
+    ["my-bookmarks", firebaseUser?.uid ?? null],
+    firebaseUser?.uid
+      ? () => query(collection(clientDb(), COLLECTIONS.BOOKMARKS), where("userId", "==", firebaseUser.uid))
+      : null
+  );
+  const bookmark = useMemo(
+    () => (h?.id ? myBookmarks?.find((b) => b.hackathonId === h.id) ?? null : null),
+    [myBookmarks, h?.id]
   );
 
   const { data: follow } = useLiveDoc<Follow>(
@@ -113,9 +119,15 @@ export function HackathonDetailClient({ slug }: { slug: string }) {
       : null
   );
 
-  const { data: myReg } = useLiveDoc<Registration>(
-    ["reg", h?.id ?? null, firebaseUser?.uid ?? null],
-    h?.id && firebaseUser?.uid ? () => doc(clientDb(), COLLECTIONS.REGISTRATIONS, `${h.id}_${firebaseUser.uid}`) : null
+  const { data: myRegs } = useLiveQuery<Registration>(
+    ["my-regs", firebaseUser?.uid ?? null],
+    firebaseUser?.uid
+      ? () => query(collection(clientDb(), COLLECTIONS.REGISTRATIONS), where("userId", "==", firebaseUser.uid))
+      : null
+  );
+  const myReg = useMemo(
+    () => (h?.id ? myRegs?.find((r) => r.hackathonId === h.id) ?? null : null),
+    [myRegs, h?.id]
   );
 
   const { data: announcements } = useLiveQuery<Announcement>(

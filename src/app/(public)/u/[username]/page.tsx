@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { collection, doc, limit, query, where } from "firebase/firestore";
@@ -11,8 +11,19 @@ import { useAuth } from "@/components/providers/AuthProvider";
 import { sortByTime } from "@/lib/data/hooks";
 import { useLiveDoc, useLiveQuery } from "@/lib/data/live";
 import { api } from "@/lib/api-client";
+import { extractYouTubeId } from "@/components/hackathons/ProjectSubmissionPreview";
 import { Avatar, Button, EmptyState, NotConfigured, Skeleton, useToast } from "@/components/ui";
-import type { Certificate, Follow, Project, UserProfile } from "@/types";
+import type { Certificate, Follow, UserProfile } from "@/types";
+
+type ProfileProjectItem = {
+  id: string;
+  title: string;
+  tagline: string;
+  technologies: string[];
+  demoVideoUrl: string;
+  isSubmitted: boolean;
+  hackathons: { hackathonId: string; hackathonName: string; hackathonSlug?: string; status: string }[];
+};
 
 export default function PublicProfilePage() {
   const { username } = useParams<{ username: string }>();
@@ -30,20 +41,22 @@ export default function PublicProfilePage() {
     firebaseUser?.uid && profile?.uid ? () => doc(clientDb(), COLLECTIONS.FOLLOWS, `${firebaseUser.uid}_${profile.uid}`) : null
   );
 
-  const { data: rawProjects } = useLiveQuery<Project>(
-    ["profile-projects", profile?.uid ?? null],
-    profile?.uid
-      ? () =>
-          query(
-            collection(clientDb(), COLLECTIONS.PROJECTS),
-            where("memberIds", "array-contains", profile.uid)
-          )
-      : null
-  );
-  const projects = useMemo(
-    () => sortByTime(rawProjects?.filter((p) => p.isPublic), (p) => p.updatedAt, "desc"),
-    [rawProjects]
-  );
+  const [projects, setProjects] = useState<ProfileProjectItem[] | null>(null);
+
+  useEffect(() => {
+    if (!username) return;
+    let active = true;
+    api<{ projects: ProfileProjectItem[] }>(`/api/profiles/${encodeURIComponent(username)}/projects`)
+      .then((res) => {
+        if (active) setProjects(res.projects ?? []);
+      })
+      .catch(() => {
+        if (active) setProjects([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, [username, firebaseUser?.uid]);
 
   const { data: rawCerts } = useLiveQuery<Certificate>(
     ["profile-certs", profile?.uid ?? null],
@@ -141,18 +154,58 @@ export default function PublicProfilePage() {
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <div className="card p-5 space-y-3">
           <h2 className="font-display font-bold text-base text-slate-900 flex items-center gap-2">
-            <Code2 size={17} className="text-[#1565D8]" /> Published Projects ({projects?.length ?? 0})
+            <Code2 size={17} className="text-[#1565D8]" /> Submitted &amp; Published Projects ({projects?.length ?? 0})
           </h2>
           {!projects || projects.length === 0 ? (
-            <p className="text-xs text-slate-500">No public projects yet.</p>
+            <p className="text-xs text-slate-500">No submitted projects yet.</p>
           ) : (
-            <div className="space-y-2.5">
-              {projects.map((p) => (
-                <Link key={p.id} href={`/projects?highlight=${p.id}`} className="block p-3.5 rounded-xl bg-slate-50 hover:bg-[#EEF4FF]/50 border border-slate-200 transition-colors">
-                  <p className="font-semibold text-sm text-slate-900">{p.title}</p>
-                  {p.tagline && <p className="text-xs text-slate-600 mt-0.5">{p.tagline}</p>}
-                </Link>
-              ))}
+            <div className="space-y-3">
+              {projects.map((p) => {
+                const ytId = p.demoVideoUrl ? extractYouTubeId(p.demoVideoUrl) : null;
+                return (
+                  <Link
+                    key={p.id}
+                    href={`/projects/${p.id}`}
+                    className="flex items-start gap-3 p-3.5 rounded-xl bg-slate-50 hover:bg-[#EEF4FF]/60 border border-slate-200 hover:border-[#1565D8]/40 transition-all"
+                  >
+                    {ytId && (
+                      <img
+                        src={`https://i.ytimg.com/vi/${ytId}/hqdefault.jpg`}
+                        alt={p.title}
+                        className="w-20 h-14 rounded-lg object-cover border border-slate-200 shrink-0"
+                      />
+                    )}
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="font-display font-bold text-sm text-slate-900 truncate">{p.title}</p>
+                        {p.isSubmitted && (
+                          <span className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold shrink-0">
+                            Submitted
+                          </span>
+                        )}
+                      </div>
+                      {p.tagline && <p className="text-xs text-slate-600 line-clamp-2">{p.tagline}</p>}
+                      {p.hackathons.length > 0 && (
+                        <p className="text-[11px] font-semibold text-[#1565D8]">
+                          {p.hackathons.map((h) => h.hackathonName).join(" · ")}
+                        </p>
+                      )}
+                      {p.technologies.length > 0 && (
+                        <div className="flex flex-wrap gap-1 pt-0.5">
+                          {p.technologies.slice(0, 4).map((tech) => (
+                            <span
+                              key={tech}
+                              className="px-2 py-0.5 rounded bg-white border border-slate-200 text-[10px] font-medium text-slate-600"
+                            >
+                              {tech}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </Link>
+                );
+              })}
             </div>
           )}
         </div>

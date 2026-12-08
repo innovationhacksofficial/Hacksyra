@@ -57,7 +57,7 @@ export const POST = route<z.infer<typeof Body>, { id: string }>(
       });
     }
 
-    await sendEmail({
+    const emailRes = await sendEmail({
       to: body.email,
       subject: `Team invitation: join "${team.name}" on HACKSYRA`,
       tag: "team_invitation",
@@ -68,7 +68,7 @@ export const POST = route<z.infer<typeof Body>, { id: string }>(
       }),
     });
 
-    return { ok: true, id: invId };
+    return { ok: true, id: invId, emailSent: emailRes.sent };
   }
 );
 

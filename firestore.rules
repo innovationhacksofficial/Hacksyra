@@ -42,7 +42,8 @@ service cloud.firestore {
     }
 
     match /userProfiles/{userId} {
-      allow read: if resource.data.isPublic == true || (signedIn() && (uid() == userId || isAdmin()));
+      allow get: if (signedIn() && (uid() == userId || isAdmin())) || (resource != null && resource.data.isPublic == true);
+      allow list: if resource.data.isPublic == true || (signedIn() && (uid() == userId || isAdmin()));
       allow update: if signedIn() && uid() == userId && noneOf([
         'uid', 'username', 'hackathonsJoined', 'projectsPublished', 'achievements'
       ]);
@@ -119,19 +120,48 @@ service cloud.firestore {
       allow read: if signedIn() && (resource.data.organizerId == uid() || isAdmin());
       allow write: if false;
     }
-    match /seatReservations/{id} { allow read: if signedIn() && resource.data.userId == uid(); allow write: if false; }
-
-    match /registrations/{id} {
-      allow read: if signedIn() && (resource.data.userId == uid() || resource.data.organizerId == uid() || isAdmin());
+    match /seatReservations/{id} {
+      allow get: if signedIn() && (resource == null || resource.data.userId == uid());
+      allow list: if signedIn() && resource.data.userId == uid();
       allow write: if false;
     }
 
-    match /orders/{id}   { allow read: if signedIn() && (resource.data.userId == uid() || resource.data.organizerId == uid() || isAdmin()); allow write: if false; }
-    match /payments/{id} { allow read: if signedIn() && (resource.data.userId == uid() || resource.data.organizerId == uid() || isAdmin()); allow write: if false; }
-    match /invoices/{id} { allow read: if signedIn() && (resource.data.userId == uid() || isAdmin()); allow write: if false; }
-    match /refunds/{id}  { allow read: if signedIn() && (resource.data.userId == uid() || resource.data.organizerId == uid() || isAdmin()); allow write: if false; }
-    match /tickets/{id}  { allow read: if signedIn() && (resource.data.userId == uid() || resource.data.organizerId == uid() || isAdmin()); allow write: if false; }
-    match /payouts/{id}  { allow read: if signedIn() && (resource.data.organizerId == uid() || isAdmin()); allow write: if false; }
+    match /registrations/{id} {
+      allow get: if signedIn() && ((resource == null && (id.matches('^.+_' + uid() + '$') || isAdmin())) || (resource != null && (resource.data.userId == uid() || resource.data.organizerId == uid() || isAdmin())));
+      allow list: if signedIn() && (resource.data.userId == uid() || resource.data.organizerId == uid() || isAdmin());
+      allow write: if false;
+    }
+
+    match /orders/{id} {
+      allow get: if signedIn() && (resource == null || resource.data.userId == uid() || resource.data.organizerId == uid() || isAdmin());
+      allow list: if signedIn() && (resource.data.userId == uid() || resource.data.organizerId == uid() || isAdmin());
+      allow write: if false;
+    }
+    match /payments/{id} {
+      allow get: if signedIn() && (resource == null || resource.data.userId == uid() || resource.data.organizerId == uid() || isAdmin());
+      allow list: if signedIn() && (resource.data.userId == uid() || resource.data.organizerId == uid() || isAdmin());
+      allow write: if false;
+    }
+    match /invoices/{id} {
+      allow get: if signedIn() && (resource == null || resource.data.userId == uid() || isAdmin());
+      allow list: if signedIn() && (resource.data.userId == uid() || isAdmin());
+      allow write: if false;
+    }
+    match /refunds/{id} {
+      allow get: if signedIn() && (resource == null || resource.data.userId == uid() || resource.data.organizerId == uid() || isAdmin());
+      allow list: if signedIn() && (resource.data.userId == uid() || resource.data.organizerId == uid() || isAdmin());
+      allow write: if false;
+    }
+    match /tickets/{id} {
+      allow get: if signedIn() && (resource == null || resource.data.userId == uid() || resource.data.organizerId == uid() || isAdmin());
+      allow list: if signedIn() && (resource.data.userId == uid() || resource.data.organizerId == uid() || isAdmin());
+      allow write: if false;
+    }
+    match /payouts/{id} {
+      allow get: if signedIn() && ((resource == null && (id == uid() || isAdmin())) || (resource != null && (resource.data.organizerId == uid() || isAdmin())));
+      allow list: if signedIn() && (resource.data.organizerId == uid() || isAdmin());
+      allow write: if false;
+    }
 
     // ── teams ──────────────────────────────────────────────────────────────
     match /teams/{teamId} {
@@ -210,7 +240,8 @@ service cloud.firestore {
       allow create: if false;
     }
     match /bookmarks/{id} {
-      allow read: if signedIn() && resource.data.userId == uid();
+      allow get: if signedIn() && ((resource == null && id.matches('^' + uid() + '_.+$')) || (resource != null && resource.data.userId == uid()));
+      allow list: if signedIn() && resource.data.userId == uid();
       allow create: if signedIn() && request.resource.data.userId == uid()
         && id == uid() + '_' + request.resource.data.hackathonId;
       allow delete: if signedIn() && resource.data.userId == uid();

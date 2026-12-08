@@ -261,11 +261,18 @@ function SubmissionsInner() {
                   </p>
                 </div>
 
-                {s.status !== "withdrawn" && (
-                  <Button variant="secondary" size="sm" onClick={() => setWithdrawTarget(s)} leftIcon={<Undo2 size={14} />}>
-                    Withdraw
-                  </Button>
-                )}
+                <div className="flex items-center gap-2 shrink-0">
+                  {s.projectId && (
+                    <Button size="sm" href={`/projects/${s.projectId}`}>
+                      Preview Project
+                    </Button>
+                  )}
+                  {s.status !== "withdrawn" && (
+                    <Button variant="secondary" size="sm" onClick={() => setWithdrawTarget(s)} leftIcon={<Undo2 size={14} />}>
+                      Withdraw
+                    </Button>
+                  )}
+                </div>
               </div>
             ))}
           </div>

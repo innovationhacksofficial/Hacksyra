@@ -83,6 +83,7 @@ export const POST = route(
           repositoryUrl: p.repositoryUrl ?? "",
           liveUrl: p.liveUrl ?? "",
           demoVideoUrl: p.demoVideoUrl ?? "",
+          documentationUrl: p.documentationUrl ?? "",
           coverImage: p.coverImage ?? "",
         },
         capturedAt: now,

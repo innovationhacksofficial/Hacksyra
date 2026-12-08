@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { collection, doc, query, where } from "firebase/firestore";
-import { ExternalLink, FileCode2, Github, Trophy, Video } from "lucide-react";
+import { ExternalLink, FileCode2, Github, Presentation, Sparkles, Trophy, Youtube } from "lucide-react";
 import { clientDb, firebaseReady } from "@/lib/firebase/client";
 import { COLLECTIONS } from "@/lib/firebase/collections";
 import { useAuth } from "@/components/providers/AuthProvider";
@@ -10,6 +10,7 @@ import { useLiveDoc, useLiveQuery } from "@/lib/data/live";
 import { sortByTime, useMyHackathons } from "@/lib/data/hooks";
 import { formatInZone, toDate } from "@/lib/domain/dates";
 import { Markdown } from "@/components/common/Markdown";
+import { YouTubePreviewPlayer } from "@/components/hackathons/ProjectSubmissionPreview";
 import { CardSkeleton, DataList, EmptyState, Modal, NotConfigured, PageHeader, StatusBadge } from "@/components/ui";
 import type { SubmissionWithMeta } from "@/types";
 
@@ -18,12 +19,17 @@ type SnapshotDoc = {
     title?: string;
     tagline?: string;
     description?: string;
+    inspiration?: string;
     howItWorks?: string;
     challenges?: string;
+    achievements?: string;
+    lessonsLearned?: string;
+    futurePlans?: string;
     technologies?: string[];
     repositoryUrl?: string;
     liveUrl?: string;
     demoVideoUrl?: string;
+    documentationUrl?: string;
   };
 };
 
@@ -124,9 +130,9 @@ export default function OrganizerSubmissionsPage() {
         />
       )}
 
-      <Modal open={!!selected} onClose={() => setSelected(null)} title={selected?.projectTitle} maxWidth="max-w-2xl">
+      <Modal open={!!selected} onClose={() => setSelected(null)} title={selected?.projectTitle} maxWidth="max-w-4xl">
         {selected && (
-          <div className="space-y-4">
+          <div className="space-y-5">
             <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
               <StatusBadge status={selected.status} />
               <span>{selected.teamName ? `Team: ${selected.teamName}` : "Solo entry"}</span>
@@ -135,6 +141,14 @@ export default function OrganizerSubmissionsPage() {
             {snapshot?.project ? (
               <>
                 {snapshot.project.tagline && <p className="text-sm font-medium text-slate-700">{snapshot.project.tagline}</p>}
+
+                {snapshot.project.demoVideoUrl && (
+                  <YouTubePreviewPlayer
+                    url={snapshot.project.demoVideoUrl}
+                    title={snapshot.project.title || selected.projectTitle || "Project"}
+                  />
+                )}
+
                 <div className="flex flex-wrap gap-2">
                   {snapshot.project.liveUrl && (
                     <a href={snapshot.project.liveUrl} target="_blank" rel="noopener noreferrer" className="btn-primary btn-sm">
@@ -142,17 +156,60 @@ export default function OrganizerSubmissionsPage() {
                     </a>
                   )}
                   {snapshot.project.repositoryUrl && (
-                    <a href={snapshot.project.repositoryUrl} target="_blank" rel="noopener noreferrer" className="btn-secondary btn-sm">
-                      <Github size={13} /> Source
+                    <a
+                      href={snapshot.project.repositoryUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800"
+                    >
+                      <Github size={13} /> GitHub Repo <ExternalLink size={11} />
                     </a>
                   )}
                   {snapshot.project.demoVideoUrl && (
-                    <a href={snapshot.project.demoVideoUrl} target="_blank" rel="noopener noreferrer" className="btn-secondary btn-sm">
-                      <Video size={13} /> Video
+                    <a
+                      href={snapshot.project.demoVideoUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-red-600 text-white text-xs font-semibold hover:bg-red-700"
+                    >
+                      <Youtube size={13} /> Watch on YouTube <ExternalLink size={11} />
+                    </a>
+                  )}
+                  {snapshot.project.documentationUrl && (
+                    <a
+                      href={snapshot.project.documentationUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#1565D8] text-white text-xs font-semibold hover:bg-[#1254B8]"
+                    >
+                      <Presentation size={13} /> PPTX Link <ExternalLink size={11} />
                     </a>
                   )}
                 </div>
-                {snapshot.project.description && <Markdown content={snapshot.project.description} />}
+
+                {(snapshot.project.technologies?.length ?? 0) > 0 && (
+                  <div className="space-y-1.5">
+                    <p className="text-xs font-bold text-slate-700 flex items-center gap-1">
+                      <Sparkles size={12} className="text-[#1565D8]" /> Technologies Used
+                    </p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {snapshot.project.technologies!.map((tech) => (
+                        <span
+                          key={tech}
+                          className="px-2.5 py-0.5 rounded-lg bg-[#EEF4FF] border border-[#B3D1FF] text-[#1565D8] text-xs font-semibold"
+                        >
+                          {tech}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {snapshot.project.description && (
+                  <div className="rounded-2xl bg-slate-50 border border-slate-200 p-4 text-sm">
+                    <Markdown content={snapshot.project.description} />
+                  </div>
+                )}
               </>
             ) : (
               <p className="text-sm text-slate-500">Snapshot captured · Track IDs: {(selected.trackIds ?? []).join(", ")}</p>

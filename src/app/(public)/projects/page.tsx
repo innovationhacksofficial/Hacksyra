@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import Link from "next/link";
 import { addDoc, collection, orderBy, query, serverTimestamp, where } from "firebase/firestore";
 import { Code2, Heart, Search, ExternalLink, Github, Video, MessageSquare, Send } from "lucide-react";
 import { clientDb, firebaseReady } from "@/lib/firebase/client";
@@ -128,17 +129,10 @@ export default function ProjectsGalleryPage() {
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
           {filtered.map((p) => (
-            <div key={p.id} onClick={() => setSelected(p)} className="card-hover p-5 flex flex-col justify-between gap-3">
+            <Link key={p.id} href={`/projects/${p.id}`} className="card-hover p-5 flex flex-col justify-between gap-3">
               <div>
                 <div className="flex items-start justify-between gap-2">
                   <h3 className="font-display font-bold text-lg text-slate-900 line-clamp-1">{p.title}</h3>
-                  <button
-                    type="button"
-                    onClick={(e) => void toggleLike(e, p.id)}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-rose-50 text-rose-600 text-xs font-bold hover:bg-rose-100 shrink-0"
-                  >
-                    <Heart size={13} /> {p.likesCount ?? 0}
-                  </button>
                 </div>
                 {p.tagline && <p className="text-xs sm:text-sm text-slate-600 line-clamp-2 mt-1">{p.tagline}</p>}
               </div>
@@ -149,7 +143,7 @@ export default function ProjectsGalleryPage() {
                   </span>
                 ))}
               </div>
-            </div>
+            </Link>
           ))}
         </div>
       )}

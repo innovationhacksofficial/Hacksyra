@@ -1,0 +1,80 @@
+import { NextResponse, type NextRequest } from "next/server";
+import { adminDb } from "@/lib/firebase/admin";
+import { COLLECTIONS } from "@/lib/firebase/collections";
+import { errorResponse, Errors, resolveUser } from "@/lib/server/api";
+import type { Project, SubmissionWithMeta } from "@/types";
+
+export async function GET(req: NextRequest, context: { params: Promise<{ username: string }> }) {
+  try {
+    const { username } = await context.params;
+    const clean = (username || "").trim().toLowerCase();
+    if (!clean) throw Errors.badRequest("Username is required.");
+
+    const db = adminDb();
+    let uid: string | null = null;
+    const profSnap = await db
+      .collection(COLLECTIONS.USER_PROFILES)
+      .where("username", "==", clean)
+      .limit(1)
+      .get();
+    if (!profSnap.empty) {
+      uid = profSnap.docs[0].id;
+    } else {
+      const userSnap = await db
+        .collection(COLLECTIONS.USERS)
+        .where("username", "==", clean)
+        .limit(1)
+        .get();
+      if (!userSnap.empty) uid = userSnap.docs[0].id;
+    }
+    if (!uid) throw Errors.notFound("Profile not found.");
+
+    const viewer = await resolveUser(req).catch(() => null);
+    const isSelf = viewer?.uid === uid;
+
+    const [projSnap, subSnap] = await Promise.all([
+      db.collection(COLLECTIONS.PROJECTS).where("memberIds", "array-contains", uid).get(),
+      db.collection(COLLECTIONS.SUBMISSIONS).where("memberIds", "array-contains", uid).get(),
+    ]);
+
+    const subsByProject = new Map<string, SubmissionWithMeta[]>();
+    subSnap.docs.forEach((d) => {
+      const s = d.data() as SubmissionWithMeta;
+      if (s.status === "withdrawn" || s.status === "draft") return;
+      const list = subsByProject.get(s.projectId) ?? [];
+      list.push(s);
+      subsByProject.set(s.projectId, list);
+    });
+
+    const projects = projSnap.docs
+      .map((d) => d.data() as Project)
+      .filter((p) => !p.deletedAt && ((p.isPublic && p.status === "published") || subsByProject.has(p.id) || isSelf))
+      .map((p) => {
+        const subs = subsByProject.get(p.id) ?? [];
+        const updatedMs = (p.updatedAt as { toMillis?: () => number } | undefined)?.toMillis?.() ?? 0;
+        return {
+          id: p.id,
+          title: p.title,
+          tagline: p.tagline ?? "",
+          technologies: p.technologies ?? [],
+          demoVideoUrl: p.demoVideoUrl ?? "",
+          repositoryUrl: p.repositoryUrl ?? "",
+          liveUrl: p.liveUrl ?? "",
+          status: p.status,
+          isSubmitted: subs.length > 0,
+          hackathons: subs.map((s) => ({
+            hackathonId: s.hackathonId,
+            hackathonName: s.hackathonName || "Hackathon",
+            hackathonSlug: s.hackathonSlug,
+            status: s.status,
+          })),
+          updatedMs,
+        };
+      })
+      .sort((a, b) => b.updatedMs - a.updatedMs);
+
+    return NextResponse.json({ projects });
+  } catch (err) {
+    return errorResponse(err);
+  }
+}
