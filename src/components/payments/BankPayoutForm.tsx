@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { CheckCircle2, Landmark, Save, ShieldCheck } from "lucide-react";
+import { CheckCircle2, Clock, Landmark, Save, ShieldCheck } from "lucide-react";
 import { Button, Input, useToast } from "@/components/ui";
 import { api } from "@/lib/api-client";
 import type { Organization, User } from "@/types";
@@ -9,8 +9,13 @@ import type { Organization, User } from "@/types";
 export function hasSavedBankOrUpi(org?: Partial<Organization> | null): boolean {
   const p = org?.payoutDetails;
   if (!p) return false;
-  const hasBank = Boolean(p.accountHolderName?.trim() && p.bankName?.trim() && p.accountNumber?.trim() && p.ifscCode?.trim());
-  return hasBank || Boolean(p.upiId?.trim());
+  const hasBankWithPhone = Boolean(
+    p.accountHolderName?.trim() && p.bankName?.trim() && p.accountNumber?.trim() && p.phone?.trim()
+  );
+  const hasLegacyBank = Boolean(
+    p.accountHolderName?.trim() && p.bankName?.trim() && p.accountNumber?.trim() && p.ifscCode?.trim()
+  );
+  return hasBankWithPhone || hasLegacyBank || Boolean(p.upiId?.trim());
 }
 
 type BankPayoutFormProps = {
@@ -22,25 +27,24 @@ type BankPayoutFormProps = {
   headerAction?: React.ReactNode;
 };
 
-/** Shared Bank Account / UPI payout form used in both Step 7 (Pricing) and Organizer Console Settings. */
+/** Shared Bank Account payout form used in both Step 7 (Pricing) and Organizer Console Settings. */
 export function BankPayoutForm({ org, user, compact = false, headerAction }: BankPayoutFormProps) {
   const toast = useToast();
   const [accountHolderName, setAccountHolderName] = useState("");
   const [bankName, setBankName] = useState("");
   const [accountNumber, setAccountNumber] = useState("");
-  const [ifscCode, setIfscCode] = useState("");
-  const [upiId, setUpiId] = useState("");
-  const [razorpayAccountId, setRazorpayAccountId] = useState("");
+  const [confirmAccountNumber, setConfirmAccountNumber] = useState("");
+  const [phone, setPhone] = useState("");
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     if (org?.payoutDetails) {
       setAccountHolderName(org.payoutDetails.accountHolderName || "");
       setBankName(org.payoutDetails.bankName || "");
-      setAccountNumber(org.payoutDetails.accountNumber || "");
-      setIfscCode(org.payoutDetails.ifscCode || "");
-      setUpiId(org.payoutDetails.upiId || "");
-      setRazorpayAccountId(org.payoutDetails.razorpayAccountId || "");
+      const savedAcc = org.payoutDetails.accountNumber || "";
+      setAccountNumber(savedAcc);
+      setConfirmAccountNumber(savedAcc);
+      setPhone(org.payoutDetails.phone || "");
     } else if (user?.displayName) {
       setAccountHolderName((prev) => prev || user.displayName);
     }
@@ -50,16 +54,28 @@ export function BankPayoutForm({ org, user, compact = false, headerAction }: Ban
   const isPending = org?.verificationStatus === "pending";
   const configured = hasSavedBankOrUpi(org);
 
+  const accMismatch =
+    confirmAccountNumber.trim().length > 0 &&
+    accountNumber.trim().length > 0 &&
+    confirmAccountNumber.trim() !== accountNumber.trim();
+
   async function save(submitForVerification = false) {
-    const hasBank = Boolean(
-      accountHolderName.trim() && bankName.trim() && accountNumber.trim() && ifscCode.trim()
-    );
-    const hasUpi = Boolean(upiId.trim());
-    if (!hasBank && !hasUpi) {
+    if (!accountHolderName.trim() || !bankName.trim() || !accountNumber.trim() || !confirmAccountNumber.trim() || !phone.trim()) {
       toast.error(
-        "Bank account or UPI ID required",
-        "Enter Account Holder Name, Bank Name, Account Number & IFSC (or a UPI ID) for paid ticket settlements."
+        "All bank details required",
+        "Enter Account Holder Name, Bank Name, Account Number twice, and your Phone Number."
       );
+      return;
+    }
+
+    if (accountNumber.trim() !== confirmAccountNumber.trim()) {
+      toast.error("Account numbers do not match", "Please enter the exact same bank account number twice.");
+      return;
+    }
+
+    const digits = phone.replace(/\D/g, "");
+    if (digits.length < 10) {
+      toast.error("Invalid phone number", "Enter a valid 10+ digit phone number.");
       return;
     }
 
@@ -84,14 +100,14 @@ export function BankPayoutForm({ org, user, compact = false, headerAction }: Ban
           description: org?.description || "",
           payoutDetails: {
             payoutMode: "paid",
-            phone: org?.payoutDetails?.phone || "",
+            phone: phone.trim(),
             accountHolderName: accountHolderName.trim(),
             bankName: bankName.trim(),
             accountNumber: accountNumber.trim(),
-            ifscCode: ifscCode.trim().toUpperCase(),
-            upiId: upiId.trim(),
+            ifscCode: "",
+            upiId: "",
             upiQrUrl: "",
-            razorpayAccountId: razorpayAccountId.trim(),
+            razorpayAccountId: "",
           },
           submitForVerification,
         },
@@ -110,117 +126,123 @@ export function BankPayoutForm({ org, user, compact = false, headerAction }: Ban
   }
 
   return (
-    <div
-      className={
-        compact
-          ? "rounded-2xl border-2 border-[#1565D8] bg-white p-5 sm:p-6 space-y-5"
-          : "bg-white rounded-3xl border-2 border-[#1565D8] p-6 sm:p-8 lg:p-10 space-y-6 shadow-sm"
-      }
-    >
-      <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b-2 border-[#1565D8]/20">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-[#EEF4FF] border-2 border-[#1565D8] text-[#1565D8] flex items-center justify-center shrink-0">
-            <Landmark size={19} />
+    <div className="space-y-4">
+      <div className="p-4 rounded-2xl bg-gradient-to-r from-[#EEF4FF] via-[#F5F9FF] to-[#EEF4FF] border-2 border-[#1565D8]/45 flex items-center gap-3">
+        <div className="w-9 h-9 rounded-xl bg-[#1565D8] text-white flex items-center justify-center shrink-0">
+          <Clock size={18} />
+        </div>
+        <p className="text-xs sm:text-sm font-extrabold text-slate-900">
+          Your registration amount will be delivered within 7 days once registration has ended.
+        </p>
+      </div>
+
+      <div
+        className={
+          compact
+            ? "rounded-2xl border-2 border-[#1565D8] bg-white p-5 sm:p-6 space-y-5"
+            : "bg-white rounded-3xl border-2 border-[#1565D8] p-6 sm:p-8 lg:p-10 space-y-6 shadow-sm"
+        }
+      >
+        <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b-2 border-[#1565D8]/20">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-[#EEF4FF] border-2 border-[#1565D8] text-[#1565D8] flex items-center justify-center shrink-0">
+              <Landmark size={19} />
+            </div>
+            <div>
+              <h3 className="font-display font-extrabold text-base sm:text-lg text-slate-900">
+                Bank Account Payout Details
+              </h3>
+              <p className="text-xs font-bold text-slate-600">
+                Saved payout details apply across your Paid Mode hackathons and Organizer Console.
+              </p>
+            </div>
           </div>
+          <div className="flex items-center gap-2 flex-wrap">
+            {configured && (
+              <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full border-2 border-emerald-600 bg-emerald-50 text-xs font-extrabold text-emerald-700">
+                <CheckCircle2 size={13} /> Saved
+              </span>
+            )}
+            {headerAction}
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
+          <Input
+            label="Account Holder Name *"
+            placeholder="e.g. Innovation Hacks Club"
+            value={accountHolderName}
+            onChange={(e) => setAccountHolderName(e.target.value)}
+            className="border-2 border-[#1565D8]/50 focus:border-[#1565D8] font-bold text-slate-900"
+          />
+          <Input
+            label="Bank Name *"
+            placeholder="e.g. HDFC Bank / SBI"
+            value={bankName}
+            onChange={(e) => setBankName(e.target.value)}
+            className="border-2 border-[#1565D8]/50 focus:border-[#1565D8] font-bold text-slate-900"
+          />
+          <Input
+            label="Bank Account Number *"
+            placeholder="Enter account number"
+            value={accountNumber}
+            onChange={(e) => setAccountNumber(e.target.value)}
+            className="border-2 border-[#1565D8]/50 focus:border-[#1565D8] font-bold text-slate-900"
+          />
+          <Input
+            label="Confirm Bank Account Number *"
+            placeholder="Re-enter account number"
+            value={confirmAccountNumber}
+            onChange={(e) => setConfirmAccountNumber(e.target.value)}
+            error={accMismatch ? "Account numbers do not match." : undefined}
+            className="border-2 border-[#1565D8]/50 focus:border-[#1565D8] font-bold text-slate-900"
+          />
+          <Input
+            label="Phone Number *"
+            type="tel"
+            placeholder="e.g. +91 98765 43210"
+            value={phone}
+            onChange={(e) => setPhone(e.target.value)}
+            className="border-2 border-[#1565D8]/50 focus:border-[#1565D8] font-bold text-slate-900"
+          />
+        </div>
+
+        <div className="p-4 rounded-2xl bg-[#EEF4FF]/70 border-2 border-[#1565D8]/40 flex items-start gap-3 text-xs text-slate-800">
+          <ShieldCheck size={18} className="text-[#1565D8] shrink-0 mt-0.5" />
           <div>
-            <h3 className="font-display font-extrabold text-base sm:text-lg text-slate-900">
-              Bank Account &amp; UPI Payout Details
-            </h3>
-            <p className="text-xs font-bold text-slate-600">
-              Saved payout details apply across your Paid Mode hackathons and Organizer Console.
+            <p className="font-extrabold text-slate-900">Verified Razorpay + Direct Settlement Tracking</p>
+            <p className="mt-0.5 font-bold leading-relaxed">
+              Every paid participant ticket is verified through Razorpay and automatically logged to your settlement ledger in{" "}
+              <strong className="text-[#1565D8]">Organizer → Payments</strong> using these saved Bank &amp; Phone details.
             </p>
           </div>
         </div>
-        <div className="flex items-center gap-2 flex-wrap">
-          {configured && (
-            <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full border-2 border-emerald-600 bg-emerald-50 text-xs font-extrabold text-emerald-700">
-              <CheckCircle2 size={13} /> Saved
-            </span>
+
+        <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t-2 border-[#1565D8]/15">
+          {!compact && !isVerified && (
+            <Button
+              type="button"
+              size="lg"
+              variant="outline"
+              loading={saving}
+              onClick={() => void save(true)}
+              leftIcon={<CheckCircle2 size={16} />}
+              className="font-bold border-2 border-[#1565D8]"
+            >
+              {isPending ? "Update & Keep Verification Request" : "Save & Request Verified Badge"}
+            </Button>
           )}
-          {headerAction}
-        </div>
-      </div>
-
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
-        <Input
-          label="Account Holder Name *"
-          placeholder="e.g. Innovation Hacks Club"
-          value={accountHolderName}
-          onChange={(e) => setAccountHolderName(e.target.value)}
-          className="border-2 border-[#1565D8]/50 focus:border-[#1565D8] font-bold text-slate-900"
-        />
-        <Input
-          label="Bank Name *"
-          placeholder="e.g. HDFC Bank / SBI"
-          value={bankName}
-          onChange={(e) => setBankName(e.target.value)}
-          className="border-2 border-[#1565D8]/50 focus:border-[#1565D8] font-bold text-slate-900"
-        />
-        <Input
-          label="Bank Account Number *"
-          placeholder="Enter account number"
-          value={accountNumber}
-          onChange={(e) => setAccountNumber(e.target.value)}
-          className="border-2 border-[#1565D8]/50 focus:border-[#1565D8] font-bold text-slate-900"
-        />
-        <Input
-          label="IFSC Code *"
-          placeholder="e.g. HDFC0001234"
-          value={ifscCode}
-          onChange={(e) => setIfscCode(e.target.value.toUpperCase())}
-          className="border-2 border-[#1565D8]/50 focus:border-[#1565D8] font-bold text-slate-900"
-        />
-        <Input
-          label="UPI ID (optional if Bank entered)"
-          placeholder="e.g. innovationhacks@okhdfcbank"
-          value={upiId}
-          onChange={(e) => setUpiId(e.target.value)}
-          className="border-2 border-[#1565D8]/50 focus:border-[#1565D8] font-bold text-slate-900"
-        />
-        <Input
-          label="Razorpay Linked Account ID (optional)"
-          placeholder="e.g. acc_XXXXXXXXXXXXXX"
-          value={razorpayAccountId}
-          onChange={(e) => setRazorpayAccountId(e.target.value)}
-          className="border-2 border-[#1565D8]/50 focus:border-[#1565D8] font-bold text-slate-900"
-        />
-      </div>
-
-      <div className="p-4 rounded-2xl bg-[#EEF4FF]/70 border-2 border-[#1565D8]/40 flex items-start gap-3 text-xs text-slate-800">
-        <ShieldCheck size={18} className="text-[#1565D8] shrink-0 mt-0.5" />
-        <div>
-          <p className="font-extrabold text-slate-900">Verified Razorpay + Direct Settlement Tracking</p>
-          <p className="mt-0.5 font-bold leading-relaxed">
-            Every paid participant ticket is verified through Razorpay and automatically logged to your settlement ledger in{" "}
-            <strong className="text-[#1565D8]">Organizer → Payments</strong> using these saved Bank / UPI details.
-          </p>
-        </div>
-      </div>
-
-      <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t-2 border-[#1565D8]/15">
-        {!compact && !isVerified && (
           <Button
             type="button"
-            size="lg"
-            variant="outline"
+            size={compact ? "md" : "lg"}
             loading={saving}
-            onClick={() => void save(true)}
-            leftIcon={<CheckCircle2 size={16} />}
-            className="font-bold border-2 border-[#1565D8]"
+            onClick={() => void save(false)}
+            leftIcon={<Save size={16} />}
+            className="ml-auto font-bold"
           >
-            {isPending ? "Update & Keep Verification Request" : "Save & Request Verified Badge"}
+            Save Bank Details
           </Button>
-        )}
-        <Button
-          type="button"
-          size={compact ? "md" : "lg"}
-          loading={saving}
-          onClick={() => void save(false)}
-          leftIcon={<Save size={16} />}
-          className="ml-auto font-bold"
-        >
-          Save Bank Details
-        </Button>
+        </div>
       </div>
     </div>
   );

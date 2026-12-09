@@ -1112,7 +1112,7 @@ export function Step8Pricing({ data, patch }: StepProps) {
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         {[
           { free: true, title: "Free Mode (No registration fee)", sub: "Instant free tickets for participants. No bank account details required." },
-          { free: false, title: "Paid Mode (Razorpay INR tickets)", sub: "Create early-bird, student, or team tiers. Bank account / UPI details required." },
+          { free: false, title: "Paid Mode (Razorpay INR tickets)", sub: "Create early-bird, student, or team tiers. Bank account & phone details required." },
         ].map((opt) => {
           const active = pricing.isFree === opt.free;
           return (

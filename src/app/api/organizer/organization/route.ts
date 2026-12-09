@@ -58,10 +58,15 @@ export const POST = route(
     const payoutDetails = cleanPayoutDetails(body.payoutDetails);
 
     if (payoutDetails.payoutMode === "paid") {
-      const hasBank = Boolean(payoutDetails.accountHolderName && payoutDetails.bankName && payoutDetails.accountNumber && payoutDetails.ifscCode);
+      const hasBank = Boolean(
+        payoutDetails.accountHolderName &&
+          payoutDetails.bankName &&
+          payoutDetails.accountNumber &&
+          (payoutDetails.phone || payoutDetails.ifscCode)
+      );
       const hasUpi = Boolean(payoutDetails.upiId);
       if (!hasBank && !hasUpi) {
-        throw Errors.badRequest("Paid mode requires your Bank Account details (Account Holder, Bank Name, Account Number, IFSC) or a UPI ID.");
+        throw Errors.badRequest("Paid mode requires your Bank Account details (Account Holder Name, Bank Name, Account Number, Phone Number).");
       }
     }
 

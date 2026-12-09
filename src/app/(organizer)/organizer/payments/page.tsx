@@ -210,18 +210,21 @@ function OrganizerPaymentsInner() {
               </div>
               <div className="text-xs space-y-1">
                 <p className="font-display font-bold text-sm text-slate-900">Payout Settlement Destination</p>
-                {org?.payoutDetails?.upiId || org?.payoutDetails?.bankName || org?.payoutDetails?.razorpayAccountId ? (
+                {org?.payoutDetails?.bankName || org?.payoutDetails?.upiId ? (
                   <p className="text-slate-600">
                     {org.payoutDetails.accountHolderName ? <strong>{org.payoutDetails.accountHolderName} · </strong> : null}
-                    {org.payoutDetails.bankName ? `${org.payoutDetails.bankName} (${org.payoutDetails.ifscCode || "IFSC"})` : null}
-                    {org.payoutDetails.upiId ? `${org.payoutDetails.bankName ? " · " : ""}UPI: ${org.payoutDetails.upiId}` : null}
-                    {org.payoutDetails.razorpayAccountId ? ` · Razorpay: ${org.payoutDetails.razorpayAccountId}` : null}
+                    {org.payoutDetails.bankName ? `${org.payoutDetails.bankName}` : null}
+                    {org.payoutDetails.accountNumber ? ` · A/C ••••${org.payoutDetails.accountNumber.slice(-4)}` : null}
+                    {org.payoutDetails.phone ? ` · Ph: ${org.payoutDetails.phone}` : null}
                   </p>
                 ) : (
                   <p className="text-amber-700 font-medium">
-                    Add your Bank Account or UPI ID in Organizer Settings to receive ticket payouts.
+                    Add your Bank Account &amp; Phone Number in Organizer Settings to receive ticket payouts.
                   </p>
                 )}
+                <p className="text-[11px] font-semibold text-[#1565D8]">
+                  Your registration amount will be delivered within 7 days once registration has ended.
+                </p>
                 {payoutSummary?.ticketsSold ? (
                   <p className="text-emerald-700 font-semibold">
                     Ledger tracked: {formatMoney(payoutSummary.grossRevenueInPaise ?? 0)} across {payoutSummary.ticketsSold} paid ticket(s)
@@ -230,7 +233,7 @@ function OrganizerPaymentsInner() {
               </div>
             </div>
             <Button variant="secondary" size="sm" href="/organizer/settings">
-              Update Bank / UPI Details
+              Update Bank Details
             </Button>
           </div>
 
