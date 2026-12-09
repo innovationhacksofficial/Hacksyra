@@ -537,12 +537,16 @@
   transition: transform 80ms linear;
 }
 
+.orb-spinner-fast {
+  animation: orb-spin 1.8s linear infinite;
+}
+
 .orb-logo-spin {
-  animation: orb-spin 10s linear infinite;
+  animation: orb-spin 3.6s linear infinite;
 }
 
 .orb-ring-spin {
-  animation: orb-spin-rev 16s linear infinite;
+  animation: orb-spin-rev 6s linear infinite;
 }
 
 @keyframes orb-spin {
@@ -653,6 +657,7 @@
     filter: none !important;
   }
 
+  .orb-spinner-fast,
   .orb-logo-spin,
   .orb-ring-spin,
   .mascot-shake {
