@@ -238,6 +238,8 @@ export type Hackathon = Timestamped & {
   organizationId?: string;
   coOrganizerIds: string[];
   contactEmail: string;
+  whatsappUrl?: string;
+  discordUrl?: string;
   supportChannel?: string;
 
   // Media
@@ -470,7 +472,7 @@ export type HackathonResourceLink = { id: string; title: string; url: string; ki
 // ============================================
 
 export type PlatformSettings = {
-  listingFeeInPaise: number; // default 300 (₹3)
+  listingFeeInPaise: number; // default 399900 (₹3,999)
   listingFeeCurrency: "INR";
   categories: { id: HackathonCategory; label: string }[];
   featureFlags: Record<string, boolean>;

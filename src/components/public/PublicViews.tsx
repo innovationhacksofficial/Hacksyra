@@ -31,12 +31,15 @@ import { DEFAULT_LISTING_FEE_PAISE, usePlatformSettings, usePlatformStats } from
 import { formatMoney } from "@/lib/domain/money";
 import { AnimatedNumber, Button, Input, Select, Textarea, useToast } from "@/components/ui";
 
+const SUPPORT_EMAIL = "support@innovationhacks.in";
+
 function ContactFormInner() {
   const { user, firebaseUser } = useAuth();
   const params = useSearchParams();
   const toast = useToast();
 
-  const initialTopic = (params.get("intent") === "enterprise" ? "enterprise" : "general") as
+  const isEnterprise = params.get("intent") === "enterprise";
+  const initialTopic = (isEnterprise ? "enterprise" : "general") as
     | "general"
     | "organizer"
     | "enterprise"
@@ -46,21 +49,24 @@ function ContactFormInner() {
   const [name, setName] = useState(user?.displayName || firebaseUser?.displayName || "");
   const [email, setEmail] = useState(user?.email || firebaseUser?.email || "");
   const [topic, setTopic] = useState(initialTopic);
-  const [subject, setSubject] = useState("");
+  const [subject, setSubject] = useState(isEnterprise ? "University & Enterprise Partnership Inquiry" : "");
   const [message, setMessage] = useState("");
   const [sending, setSending] = useState(false);
-  const [sentId, setSentId] = useState<string | null>(null);
+  const [sentResult, setSentResult] = useState<{ id: string; delivered?: boolean; mailtoHref: string } | null>(null);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    const cleanSubject = subject.trim();
+    const cleanMessage = message.trim();
     setSending(true);
     try {
-      const res = await api<{ id: string }>("/api/contact", {
+      const res = await api<{ id: string; routedTo?: string; delivered?: boolean }>("/api/contact", {
         method: "POST",
-        body: { name: name.trim(), email: email.trim(), topic, subject: subject.trim(), message: message.trim() },
+        body: { name: name.trim(), email: email.trim(), topic, subject: cleanSubject, message: cleanMessage },
       });
-      setSentId(res.id);
-      toast.success("Message received", "Our team will reply by email.");
+      const mailtoHref = `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent(`[${topic}] ${cleanSubject}`)}&body=${encodeURIComponent(`From: ${name.trim()} (${email.trim()})\n\n${cleanMessage}`)}`;
+      setSentResult({ id: res.id, delivered: res.delivered, mailtoHref });
+      toast.success("Message sent to support@innovationhacks.in", "Our team will reply by email.");
       setSubject("");
       setMessage("");
     } catch (err) {
@@ -82,18 +88,29 @@ function ContactFormInner() {
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         <div className="lg:col-span-7 card p-6 sm:p-8">
-          {sentId ? (
+          {sentResult ? (
             <div className="py-8 text-center space-y-4">
               <div className="w-14 h-14 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center mx-auto">
                 <CheckCircle2 size={28} />
               </div>
-              <h2 className="font-display font-bold text-xl text-slate-900">Message sent!</h2>
+              <h2 className="font-display font-bold text-xl text-slate-900">Message sent to {SUPPORT_EMAIL}!</h2>
               <p className="text-sm text-slate-600">
-                Reference ID <span className="font-mono font-semibold text-slate-900">{sentId}</span>. We&apos;ve logged your inquiry and sent an acknowledgement email if email delivery is enabled.
+                Reference ID <span className="font-mono font-semibold text-slate-900">{sentResult.id}</span>. Your message has been routed to{" "}
+                <a href={`mailto:${SUPPORT_EMAIL}`} className="font-semibold text-[#1565D8] hover:underline">
+                  {SUPPORT_EMAIL}
+                </a>
+                .
               </p>
-              <Button variant="secondary" onClick={() => setSentId(null)}>
-                Send another message
-              </Button>
+              <div className="flex flex-wrap items-center justify-center gap-3">
+                {!sentResult.delivered && (
+                  <a href={sentResult.mailtoHref} className="btn-primary btn-sm">
+                    <Mail size={14} /> Also send via Email App
+                  </a>
+                )}
+                <Button variant="secondary" onClick={() => setSentResult(null)}>
+                  Send another message
+                </Button>
+              </div>
             </div>
           ) : (
             <form onSubmit={submit} className="space-y-4">
@@ -126,9 +143,13 @@ function ContactFormInner() {
             <div className="w-10 h-10 rounded-xl bg-[#EEF4FF] text-[#1565D8] flex items-center justify-center">
               <Mail size={18} />
             </div>
-            <h2 className="font-display font-bold text-base text-slate-900">Quick Answers</h2>
+            <h2 className="font-display font-bold text-base text-slate-900">Direct Support</h2>
             <p className="text-xs sm:text-sm text-slate-600">
-              Looking for setup docs, listing fee details, or judging instructions? Check the Help Center first for instant guides.
+              All inquiries go straight to{" "}
+              <a href={`mailto:${SUPPORT_EMAIL}`} className="font-semibold text-[#1565D8] hover:underline">
+                {SUPPORT_EMAIL}
+              </a>
+              . Looking for setup docs or judging guides? Check the Help Center first.
             </p>
             <Button variant="secondary" size="sm" href="/help" rightIcon={<ArrowRight size={14} />}>
               Browse Help Center
@@ -218,6 +239,8 @@ export function PricingClient() {
               {[
                 "9-step autosaved hackathon wizard",
                 "Admin quality verification & public directory listing",
+                "Meta Ads campaign promotion & targeted social reach",
+                "Digital marketing & developer community outreach",
                 "Paid ticket tiers & promo coupons via Razorpay",
                 "0% extra fee on free event registrations",
                 "Weighted judge portal, leaderboards & bulk certificates",

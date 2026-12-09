@@ -52,11 +52,11 @@ export default function AdminSettingsPage() {
             label="Hackathon Listing Fee (₹ INR)"
             type="number"
             min={0}
-            max={1000}
+            max={100000}
             step={1}
             value={feeRupees}
             onChange={(e) => setFeeRupees(e.target.value)}
-            hint="Set 0 for free listing, or ₹1–₹1000 (e.g. ₹2 or ₹3). Applies immediately to new submissions."
+            hint="Set 0 for free listing, or ₹1–₹1,00,000 (default ₹3,999). Applies immediately to new submissions."
           />
 
           <Input

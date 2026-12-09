@@ -2,16 +2,17 @@ import { z } from "zod";
 import { adminDb, FieldValue, Timestamp } from "@/lib/firebase/admin";
 import { COLLECTIONS } from "@/lib/firebase/collections";
 import { isAdminRole } from "@/lib/auth/roles";
+import { nextStatusOnApprove } from "@/lib/domain/admin-logic";
 import { isLive, EDITABLE_STATUSES } from "@/lib/domain/status";
 import { toDate } from "@/lib/domain/dates";
-import { buildSearchKeywords } from "@/lib/domain/slug";
+import { RESERVED_SLUGS, SLUG_RE, buildSearchKeywords, slugify } from "@/lib/domain/slug";
 import { route, Errors } from "@/lib/server/api";
 import { audit } from "@/lib/server/audit";
-import { notifyAdmins } from "@/lib/server/notify";
-import type { Hackathon } from "@/types";
+import type { Hackathon, HackathonVisibility } from "@/types";
 
 const ALLOWED_KEYS = new Set([
   "name",
+  "slug",
   "tagline",
   "summary",
   "description",
@@ -29,6 +30,8 @@ const ALLOWED_KEYS = new Set([
   "organizerPhotoURL",
   "bannerImages",
   "contactEmail",
+  "whatsappUrl",
+  "discordUrl",
   "supportChannel",
   "studentsOnly",
   "minAge",
@@ -80,25 +83,6 @@ const ALLOWED_KEYS = new Set([
   "completionPercentage",
 ]);
 
-const SENSITIVE_KEYS = new Set([
-  "name",
-  "summary",
-  "description",
-  "rules",
-  "mode",
-  "visibility",
-  "studentsOnly",
-  "eligibleCountries",
-  "emailDomainRestrictions",
-  "registrationOpenDate",
-  "registrationCloseDate",
-  "startDate",
-  "endDate",
-  "submissionOpenDate",
-  "submissionCloseDate",
-  "prizes",
-]);
-
 const DATE_KEYS = new Set([
   "publicationDate",
   "registrationOpenDate",
@@ -131,26 +115,35 @@ export const POST = route<z.infer<typeof Body>, { id: string }>(
     const hRef = db.collection(COLLECTIONS.HACKATHONS).doc(params.id);
     const hSnap = await hRef.get();
     if (!hSnap.exists) throw Errors.notFound("Hackathon not found.");
-    const h = hSnap.data() as Hackathon;
+    const h = hSnap.data() as Hackathon & { reservedSlug?: string };
 
     const owns = h.organizerId === user!.uid || (h.coOrganizerIds ?? []).includes(user!.uid) || isAdminRole(user!.role);
     if (!owns) throw Errors.forbidden();
 
     const currentlyLive = isLive(h.status);
-    if (!currentlyLive && !EDITABLE_STATUSES.includes(h.status)) {
+    if (!currentlyLive && !EDITABLE_STATUSES.includes(h.status) && h.status !== "pending_review") {
       throw Errors.conflict(`Hackathon cannot be edited while status is "${h.status}".`);
     }
 
     const update: Record<string, unknown> = {};
-    let sensitiveChanged = false;
+    let timelineOrVisibilityChanged = false;
 
     for (const [k, rawVal] of Object.entries(body.patch)) {
       if (!ALLOWED_KEYS.has(k)) continue;
       let val = rawVal;
 
-      if (DATE_KEYS.has(k)) {
+      if (k === "slug") {
+        const cleanSlug = slugify(String(rawVal ?? ""));
+        if (!SLUG_RE.test(cleanSlug) || RESERVED_SLUGS.has(cleanSlug)) {
+          throw Errors.badRequest("URL slug must be 3–60 lowercase letters, numbers, or hyphens (and not reserved).");
+        }
+        val = cleanSlug;
+      } else if (DATE_KEYS.has(k)) {
         val = coerceDateField(rawVal);
         if (val === undefined) continue;
+        timelineOrVisibilityChanged = true;
+      } else if (k === "visibility") {
+        timelineOrVisibilityChanged = true;
       } else if (k === "schedule" && Array.isArray(rawVal)) {
         val = rawVal.map((item) => {
           const obj = item as Record<string, unknown>;
@@ -181,12 +174,15 @@ export const POST = route<z.infer<typeof Body>, { id: string }>(
           .map((j) => j.uid?.trim())
           .filter((v): v is string => Boolean(v));
       }
-      if (SENSITIVE_KEYS.has(k) && JSON.stringify(val) !== JSON.stringify((h as unknown as Record<string, unknown>)[k])) {
-        sensitiveChanged = true;
-      }
     }
 
-    if (Object.keys(update).length === 0) return { ok: true, requiresReview: false };
+    if (Object.keys(update).length === 0) {
+      return { ok: true, requiresReview: false, slug: h.slug, status: h.status };
+    }
+
+    const desiredSlug = (update.slug as string | undefined) ?? h.slug;
+    const oldSlug = h.reservedSlug || h.slug;
+    const slugChanged = Boolean(update.slug && desiredSlug !== oldSlug);
 
     const mergedName = (update.name as string | undefined) ?? h.name;
     const mergedTagline = (update.tagline as string | undefined) ?? h.tagline;
@@ -197,43 +193,76 @@ export const POST = route<z.infer<typeof Body>, { id: string }>(
     update.searchKeywords = buildSearchKeywords(mergedName, mergedTagline, mergedCat, mergedCity, mergedThemes, mergedTech);
     update.updatedAt = FieldValue.serverTimestamp();
 
-    const requiresReview = currentlyLive && sensitiveChanged && !isAdminRole(user!.role);
-
-    if (requiresReview) {
-      update.status = "pending_review";
-      update.isListed = false;
-      update.review = {
-        submittedAt: FieldValue.serverTimestamp(),
-        message: "Re-submitted for review after editing live hackathon dates, rules, or prize terms.",
+    if (currentlyLive && timelineOrVisibilityChanged) {
+      const mergedVisibility = ((update.visibility as HackathonVisibility | undefined) ?? h.visibility ?? "public") as HackathonVisibility;
+      const mergedForStatus = {
+        ...h,
+        ...update,
+        visibility: mergedVisibility,
       };
+      const next = nextStatusOnApprove(mergedForStatus);
+      update.status = next.status;
+      update.isListed = next.isListed;
     }
 
-    await hRef.update(update);
-
-    if (requiresReview) {
-      const tiers = await db.collection(COLLECTIONS.TICKET_TIERS).where("hackathonId", "==", params.id).get();
-      const batch = db.batch();
-      tiers.docs.forEach((t) => batch.update(t.ref, { isPublic: false }));
-      if (!tiers.empty) await batch.commit();
-
-      await notifyAdmins({
-        type: "system",
-        title: `Re-review requested: ${mergedName}`,
-        message: "Organizer updated sensitive details on a live hackathon.",
-        linkUrl: `/admin/reviews/${params.id}`,
-        hackathonId: params.id,
+    if (slugChanged || update.slug) {
+      await db.runTransaction(async (tx) => {
+        const newSlugRef = db.collection(COLLECTIONS.SLUGS).doc(desiredSlug);
+        const oldSlugRef = oldSlug && oldSlug !== desiredSlug ? db.collection(COLLECTIONS.SLUGS).doc(oldSlug) : null;
+        const [newSnap, oldSnap] = await Promise.all([
+          tx.get(newSlugRef),
+          oldSlugRef ? tx.get(oldSlugRef) : Promise.resolve(null),
+        ]);
+        if (newSnap.exists && newSnap.data()?.hackathonId !== params.id) {
+          throw Errors.conflict("That URL slug is already in use by another hackathon.");
+        }
+        if (oldSlugRef && oldSnap?.exists && oldSnap.data()?.hackathonId === params.id) {
+          tx.delete(oldSlugRef);
+        }
+        tx.set(newSlugRef, { hackathonId: params.id, updatedAt: FieldValue.serverTimestamp() });
+        tx.update(hRef, { ...update, slug: desiredSlug, reservedSlug: desiredSlug });
       });
+    } else {
+      await hRef.update(update);
+    }
+
+    // Keep linked participant records aligned when name or URL slug updates
+    if (slugChanged || (update.name && update.name !== h.name)) {
+      const linkedPayload: Record<string, unknown> = {
+        ...(slugChanged ? { hackathonSlug: desiredSlug } : {}),
+        ...(update.name ? { hackathonName: mergedName } : {}),
+      };
+      const cols = [
+        COLLECTIONS.REGISTRATIONS,
+        COLLECTIONS.TEAMS,
+        COLLECTIONS.SUBMISSIONS,
+        COLLECTIONS.PROJECTS,
+      ];
+      await Promise.all(
+        cols.map(async (colName) => {
+          const snap = await db.collection(colName).where("hackathonId", "==", params.id).limit(500).get();
+          if (snap.empty) return;
+          const batch = db.batch();
+          snap.docs.forEach((docSnap) => batch.update(docSnap.ref, linkedPayload));
+          await batch.commit();
+        })
+      ).catch(() => {});
     }
 
     await audit({
       actorId: user!.uid,
-      action: requiresReview ? "hackathon.sensitive_edit_requeued" : "hackathon.live_minor_edit",
+      action: "hackathon.live_updated",
       resource: "hackathons",
       resourceId: params.id,
-      metadata: { keys: Object.keys(update) },
+      metadata: { keys: Object.keys(update), slug: desiredSlug },
       req,
     });
 
-    return { ok: true, requiresReview };
+    return {
+      ok: true,
+      requiresReview: false,
+      slug: desiredSlug,
+      status: (update.status as string | undefined) ?? h.status,
+    };
   }
 );

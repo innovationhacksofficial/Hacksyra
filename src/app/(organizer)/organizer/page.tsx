@@ -38,25 +38,41 @@ import type { Registration, Submission } from "@/types";
 import type { OrderDoc } from "@/types/commerce";
 
 export default function OrganizerOverviewPage() {
-  const { firebaseUser, user, notConfigured } = useAuth();
+  const { firebaseUser, user, role, notConfigured } = useAuth();
+  const isSuperAdmin = role === "super_admin";
   const uid = firebaseUser?.uid;
   const ready = Boolean(uid && firebaseReady());
 
   const { data: events, isLoading } = useMyHackathons(uid);
 
   const { data: regs } = useLiveQuery<Registration>(
-    ["org-overview-regs", uid ?? null],
-    ready ? () => query(collection(clientDb(), COLLECTIONS.REGISTRATIONS), where("organizerId", "==", uid)) : null
+    ["org-overview-regs", uid ?? null, isSuperAdmin],
+    ready
+      ? () =>
+          isSuperAdmin
+            ? query(collection(clientDb(), COLLECTIONS.REGISTRATIONS))
+            : query(collection(clientDb(), COLLECTIONS.REGISTRATIONS), where("organizerId", "==", uid))
+      : null
   );
 
   const { data: orders } = useLiveQuery<OrderDoc>(
-    ["org-overview-orders", uid ?? null],
-    ready ? () => query(collection(clientDb(), COLLECTIONS.ORDERS), where("organizerId", "==", uid)) : null
+    ["org-overview-orders", uid ?? null, isSuperAdmin],
+    ready
+      ? () =>
+          isSuperAdmin
+            ? query(collection(clientDb(), COLLECTIONS.ORDERS))
+            : query(collection(clientDb(), COLLECTIONS.ORDERS), where("organizerId", "==", uid))
+      : null
   );
 
   const { data: subs } = useLiveQuery<Submission>(
-    ["org-overview-subs", uid ?? null],
-    ready ? () => query(collection(clientDb(), COLLECTIONS.SUBMISSIONS), where("organizerId", "==", uid), limit(100)) : null
+    ["org-overview-subs", uid ?? null, isSuperAdmin],
+    ready
+      ? () =>
+          isSuperAdmin
+            ? query(collection(clientDb(), COLLECTIONS.SUBMISSIONS), limit(100))
+            : query(collection(clientDb(), COLLECTIONS.SUBMISSIONS), where("organizerId", "==", uid), limit(100))
+      : null
   );
 
   if (notConfigured) return <NotConfigured service="Firebase" />;
@@ -88,7 +104,11 @@ export default function OrganizerOverviewPage() {
         title={`Organizer Console`}
         description={`Manage your hackathons, check-ins, judging, and payouts, ${user?.displayName || "Organizer"}.`}
         actions={
-          <Button href="/organizer/create" leftIcon={<Plus size={16} />}>
+          <Button
+            href="/organizer/create"
+            leftIcon={<Plus size={16} />}
+            className="!rounded-full !bg-gradient-to-r !from-[#1565D8] !to-[#0284C7] !text-white !font-bold !border-0 !shadow-md hover:!shadow-lg hover:!-translate-y-0.5 !transition-all"
+          >
             Host a Hackathon
           </Button>
         }
@@ -222,14 +242,28 @@ export default function OrganizerOverviewPage() {
                   </p>
                 </div>
                 <div className="flex flex-wrap gap-2 pt-2 border-t border-slate-100">
-                  <Button variant="secondary" size="sm" href={`/organizer/create?id=${h.id}`}>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    href={`/organizer/create?id=${h.id}`}
+                    className="!rounded-full hover:!border-[#1565D8]/50 hover:!text-[#1565D8]"
+                  >
                     {isLive(h.status) ? "Edit Event" : "Continue Setup"}
                   </Button>
-                  <Button variant="secondary" size="sm" href={`/organizer/participants?hackathonId=${h.id}`}>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    href={`/organizer/participants?hackathonId=${h.id}`}
+                    className="!rounded-full hover:!border-[#1565D8]/50 hover:!text-[#1565D8]"
+                  >
                     Participants
                   </Button>
                   {h.isListed && h.slug && (
-                    <Button size="sm" href={`/hackathons/${h.slug}`} className="ml-auto">
+                    <Button
+                      size="sm"
+                      href={`/hackathons/${h.slug}`}
+                      className="ml-auto !rounded-full !bg-gradient-to-r !from-[#1565D8] !to-[#0284C7] !text-white !border-0 !shadow-xs hover:!shadow-md"
+                    >
                       View Live
                     </Button>
                   )}

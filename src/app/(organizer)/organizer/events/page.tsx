@@ -31,7 +31,11 @@ export default function OrganizerEventsPage() {
         title="My Hackathons"
         description="Every hackathon you host — live status updates, review notes, participants, and quick actions."
         actions={
-          <Button href="/organizer/create" leftIcon={<Plus size={16} />}>
+          <Button
+            href="/organizer/create"
+            leftIcon={<Plus size={16} />}
+            className="!rounded-full !bg-gradient-to-r !from-[#1565D8] !to-[#0284C7] !text-white !font-bold !border-0 !shadow-md hover:!shadow-lg hover:!-translate-y-0.5 !transition-all"
+          >
             Host a Hackathon
           </Button>
         }
@@ -83,12 +87,23 @@ export default function OrganizerEventsPage() {
 
                   <div className="flex flex-wrap gap-2 shrink-0">
                     {h.status !== "pending_review" && (
-                      <Button variant="secondary" size="sm" href={`/organizer/create?id=${h.id}`} leftIcon={<Edit3 size={14} />}>
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        href={`/organizer/create?id=${h.id}`}
+                        leftIcon={<Edit3 size={14} />}
+                        className="!rounded-full hover:!border-[#1565D8]/50 hover:!text-[#1565D8]"
+                      >
                         {h.status === "payment_pending" ? "Pay Fee" : isLive(h.status) ? "Edit" : "Resume"}
                       </Button>
                     )}
                     {h.isListed && h.slug && (
-                      <Button size="sm" href={`/hackathons/${h.slug}`} leftIcon={<Eye size={14} />}>
+                      <Button
+                        size="sm"
+                        href={`/hackathons/${h.slug}`}
+                        leftIcon={<Eye size={14} />}
+                        className="!rounded-full !bg-gradient-to-r !from-[#1565D8] !to-[#0284C7] !text-white !border-0 !shadow-xs hover:!shadow-md"
+                      >
                         View Live
                       </Button>
                     )}
@@ -103,13 +118,13 @@ export default function OrganizerEventsPage() {
 
                 {isLive(h.status) && (
                   <div className="flex flex-wrap items-center gap-2 pt-3 border-t border-slate-100">
-                    <Button variant="secondary" size="sm" href={`/organizer/participants?hackathonId=${h.id}`} leftIcon={<Users size={14} />}>
+                    <Button variant="secondary" size="sm" href={`/organizer/participants?hackathonId=${h.id}`} leftIcon={<Users size={14} />} className="!rounded-full">
                       Participants
                     </Button>
-                    <Button variant="secondary" size="sm" href={`/organizer/judging?hackathonId=${h.id}`} leftIcon={<Gavel size={14} />}>
+                    <Button variant="secondary" size="sm" href={`/organizer/judging?hackathonId=${h.id}`} leftIcon={<Gavel size={14} />} className="!rounded-full">
                       Judging &amp; Winners
                     </Button>
-                    <Button variant="secondary" size="sm" href={`/organizer/announcements?hackathonId=${h.id}`} leftIcon={<Megaphone size={14} />}>
+                    <Button variant="secondary" size="sm" href={`/organizer/announcements?hackathonId=${h.id}`} leftIcon={<Megaphone size={14} />} className="!rounded-full">
                       Announce
                     </Button>
                   </div>

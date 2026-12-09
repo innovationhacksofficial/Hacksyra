@@ -39,6 +39,9 @@ export function resolvePostSignInPath(
   isNewUser: boolean
 ): string {
   const safe = safeNext(next);
+  if (role === "super_admin") {
+    return safe ?? "/admin";
+  }
   if (isAdminRole(role)) {
     return safe && (safe === "/admin" || safe.startsWith("/admin/")) ? safe : "/admin";
   }

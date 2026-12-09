@@ -46,31 +46,36 @@ export function useHackathonDraft(hackathonId: string | null) {
     return { ...rawDraft, ...localPatch } as WithId<Hackathon>;
   }, [rawDraft, localPatch]);
 
-  const flush = useCallback(async () => {
-    if (!hackathonId || !firebaseReady()) return;
+  const flush = useCallback(async (): Promise<{ ok: boolean; slug?: string }> => {
+    const fallbackSlug = (pendingRef.current.slug as string | undefined) || rawDraft?.slug;
+    if (!hackathonId || !firebaseReady()) return { ok: false, slug: fallbackSlug };
     const payload = pendingRef.current;
-    if (Object.keys(payload).length === 0) return;
+    if (Object.keys(payload).length === 0) return { ok: true, slug: fallbackSlug };
     pendingRef.current = {};
     setSaveState("saving");
     try {
       const canClientEdit = !rawDraft || EDITABLE_STATUSES.includes(rawDraft.status);
+      let resolvedSlug = fallbackSlug;
       if (canClientEdit) {
         await updateDoc(doc(clientDb(), COLLECTIONS.HACKATHONS, hackathonId), {
           ...payload,
           updatedAt: serverTimestamp(),
         });
       } else {
-        await api(`/api/hackathons/${hackathonId}/edit`, {
+        const res = await api<{ slug?: string }>(`/api/hackathons/${hackathonId}/edit`, {
           method: "POST",
           body: { patch: serializeTimestamps(payload) },
         });
+        if (res.slug) resolvedSlug = res.slug;
       }
       setLocalPatch({});
       setSaveState("saved");
       setLastSavedAt(new Date());
+      return { ok: true, slug: resolvedSlug };
     } catch {
       pendingRef.current = { ...payload, ...pendingRef.current };
       setSaveState("error");
+      return { ok: false, slug: fallbackSlug };
     }
   }, [hackathonId, rawDraft]);
 
@@ -82,7 +87,7 @@ export function useHackathonDraft(hackathonId: string | null) {
       if (timerRef.current) window.clearTimeout(timerRef.current);
 
       // For live hackathons, hold non-immediate changes until explicit save so
-      // partial typing in sensitive fields doesn't trigger re-review mid-sentence.
+      // partial typing doesn't fire partial requests mid-sentence.
       if (rawDraft && !EDITABLE_STATUSES.includes(rawDraft.status) && !immediate) {
         setSaveState("dirty");
         return;

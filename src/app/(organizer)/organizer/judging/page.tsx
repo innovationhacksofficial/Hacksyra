@@ -4,7 +4,7 @@ import Link from "next/link";
 import { Suspense, useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { collection, query, where } from "firebase/firestore";
-import { AtSign, BellRing, Building2, Check, ExternalLink, Gavel, Mail, Plus, Trash2, Trophy, UserCheck, X } from "lucide-react";
+import { AtSign, BellRing, Building2, Check, ExternalLink, Gavel, Mail, Pencil, Plus, Trash2, Trophy, UserCheck, X } from "lucide-react";
 import { clientDb, firebaseReady } from "@/lib/firebase/client";
 import { COLLECTIONS } from "@/lib/firebase/collections";
 import { useAuth } from "@/components/providers/AuthProvider";
@@ -64,6 +64,7 @@ function JudgingInner() {
   const [judgeIdentifier, setJudgeIdentifier] = useState("");
   const [judgeName, setJudgeName] = useState("");
   const [judgeCompany, setJudgeCompany] = useState("");
+  const [editingJudgeEmail, setEditingJudgeEmail] = useState<string | null>(null);
   const [addingJudge, setAddingJudge] = useState(false);
   const [lookupMatches, setLookupMatches] = useState<LookupUser[]>([]);
   const [selectedMatch, setSelectedMatch] = useState<LookupUser | null>(null);
@@ -151,6 +152,12 @@ function JudgingInner() {
     setAddingJudge(true);
     try {
       const isEmail = trimmed.includes("@") && !trimmed.startsWith("@") && trimmed.includes(".");
+      if (editingJudgeEmail && isEmail && editingJudgeEmail.toLowerCase() !== trimmed.toLowerCase()) {
+        await api(`/api/organizer/hackathons/${hackathonId}/judges`, {
+          method: "POST",
+          body: { email: editingJudgeEmail, action: "remove" },
+        }).catch(() => {});
+      }
       const res = await api<{ emailSent?: boolean; judge?: JudgeInvite }>(
         `/api/organizer/hackathons/${hackathonId}/judges`,
         {
@@ -166,10 +173,13 @@ function JudgingInner() {
         }
       );
       toast.success(
-        res.emailSent
-          ? `Added ${res.judge?.name || trimmed} & sent approval email!`
-          : `Added ${res.judge?.name || trimmed} & sent in-app approval notification!`
+        editingJudgeEmail
+          ? `Updated ${res.judge?.name || trimmed}`
+          : res.emailSent
+            ? `Added ${res.judge?.name || trimmed} & sent approval email!`
+            : `Added ${res.judge?.name || trimmed} & sent in-app approval notification!`
       );
+      setEditingJudgeEmail(null);
       setJudgeIdentifier("");
       setJudgeName("");
       setJudgeCompany("");
@@ -177,7 +187,7 @@ function JudgingInner() {
       setLookupMatches([]);
       await loadJudgeData();
     } catch (err) {
-      toast.error("Couldn't add judge", err instanceof Error ? err.message : undefined);
+      toast.error("Couldn't save judge", err instanceof Error ? err.message : undefined);
     } finally {
       setAddingJudge(false);
     }
@@ -496,9 +506,31 @@ function JudgingInner() {
                 placeholder="Auto-filled or e.g. Staff Engineer at Acme"
               />
 
-              <Button type="submit" loading={addingJudge} leftIcon={<Plus size={15} />} className="w-full">
-                Add &amp; Send Approval Email
-              </Button>
+              <div className="flex items-center gap-2">
+                {editingJudgeEmail && (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    onClick={() => {
+                      setEditingJudgeEmail(null);
+                      setJudgeIdentifier("");
+                      setJudgeName("");
+                      setJudgeCompany("");
+                    }}
+                    className="!rounded-full"
+                  >
+                    Cancel
+                  </Button>
+                )}
+                <Button
+                  type="submit"
+                  loading={addingJudge}
+                  leftIcon={editingJudgeEmail ? <Check size={15} /> : <Plus size={15} />}
+                  className="flex-1 !rounded-full !bg-gradient-to-r !from-[#1565D8] !to-[#0284C7] !text-white !border-0 !shadow-sm hover:!shadow-md"
+                >
+                  {editingJudgeEmail ? "Update Judge Details" : "Add & Send Approval Email"}
+                </Button>
+              </div>
             </form>
 
             <div className="lg:col-span-7 card border-2 border-slate-200 p-5 space-y-3">
@@ -541,8 +573,23 @@ function JudgingInner() {
                           <p className="text-[11px] text-slate-500 truncate">{j.email}</p>
                         </div>
                       </div>
-                      <div className="flex items-center gap-2 shrink-0">
+                      <div className="flex items-center gap-1.5 shrink-0">
                         <StatusBadge status={j.status} />
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => {
+                            setEditingJudgeEmail(j.email);
+                            setJudgeIdentifier(j.email);
+                            setJudgeName(j.name || "");
+                            setJudgeCompany(j.company || j.title || "");
+                            setSelectedMatch(null);
+                          }}
+                          className="text-[#1565D8]"
+                          title="Edit judge email or details"
+                        >
+                          <Pencil size={14} />
+                        </Button>
                         <Button variant="ghost" size="sm" onClick={() => void removeJudge(j.email)} className="text-red-600">
                           <Trash2 size={14} />
                         </Button>

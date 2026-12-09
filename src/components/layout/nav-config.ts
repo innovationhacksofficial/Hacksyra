@@ -44,7 +44,6 @@ export type AppArea = "participant" | "organizer" | "admin" | "judge";
 export const PUBLIC_NAV: { label: string; href: string }[] = [
   { label: "Hackathons", href: "/hackathons" },
   { label: "Projects", href: "/projects" },
-  { label: "Builders", href: "/builders" },
   { label: "Leaderboard", href: "/leaderboard" },
   { label: "Host", href: "/host" },
 ];

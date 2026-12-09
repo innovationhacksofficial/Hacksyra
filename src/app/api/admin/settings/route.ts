@@ -16,7 +16,7 @@ export const PUT = route(
   { auth: ["admin", "super_admin"], body: Body, rateLimit: { limit: 20, windowSec: 60, name: "admin-settings" } },
   async ({ user, body, req }) => {
     if (body.listingFeeInPaise !== undefined && !isValidListingFeePaise(body.listingFeeInPaise)) {
-      throw Errors.badRequest("Listing fee must be ₹0 or between ₹1 (100 paise) and ₹1,000 (100000 paise).");
+      throw Errors.badRequest("Listing fee must be ₹0 or between ₹1 (100 paise) and ₹1,00,000 (10000000 paise).");
     }
     await adminDb()
       .collection(COLLECTIONS.PLATFORM_SETTINGS)

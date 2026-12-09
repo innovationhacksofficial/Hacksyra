@@ -4,6 +4,7 @@ import { useMemo } from "react";
 import { collection, doc, query, where } from "firebase/firestore";
 import { clientDb } from "@/lib/firebase/client";
 import { COLLECTIONS, DOCS } from "@/lib/firebase/collections";
+import { useAuth } from "@/components/providers/AuthProvider";
 import { toMillis, type DateLike } from "@/lib/domain/dates";
 import { useLiveDoc, useLiveQuery, type LiveResult, type WithId } from "@/lib/data/live";
 import type { Hackathon, Notification, PlatformSettings, PlatformStats } from "@/types";
@@ -95,30 +96,42 @@ export function useHackathon(id: string | null | undefined) {
   return useLiveDoc<Hackathon>(["hackathon", id ?? null], id ? () => doc(clientDb(), COLLECTIONS.HACKATHONS, id) : null);
 }
 
-/** Organizer's own hackathons (all statuses, including co-organized events). */
+/** Organizer's own hackathons (all statuses, including co-organized events; all hackathons for super_admin). */
 export function useMyHackathons(uid: string | null | undefined): LiveResult<WithId<Hackathon>[]> {
+  const { role } = useAuth();
+  const isSuperAdmin = role === "super_admin";
   const res = useLiveQuery<Hackathon>(
     ["hackathons", "owner", uid ?? null],
-    uid ? () => query(collection(clientDb(), COLLECTIONS.HACKATHONS), where("organizerId", "==", uid)) : null
+    uid && !isSuperAdmin
+      ? () => query(collection(clientDb(), COLLECTIONS.HACKATHONS), where("organizerId", "==", uid))
+      : null
   );
   const coRes = useLiveQuery<Hackathon>(
     ["hackathons", "co-owner", uid ?? null],
-    uid ? () => query(collection(clientDb(), COLLECTIONS.HACKATHONS), where("coOrganizerIds", "array-contains", uid)) : null
+    uid && !isSuperAdmin
+      ? () => query(collection(clientDb(), COLLECTIONS.HACKATHONS), where("coOrganizerIds", "array-contains", uid))
+      : null
+  );
+  const allAdminRes = useLiveQuery<Hackathon>(
+    ["hackathons", "super-admin-all", uid ?? null],
+    uid && isSuperAdmin ? () => query(collection(clientDb(), COLLECTIONS.HACKATHONS)) : null
   );
   const data = useMemo(() => {
+    if (isSuperAdmin) return sortByTime(allAdminRes.data, (h) => h.updatedAt, "desc");
     const map = new Map<string, WithId<Hackathon>>();
     for (const h of res.data ?? []) map.set(h.id, h);
     for (const h of coRes.data ?? []) map.set(h.id, h);
     return sortByTime(Array.from(map.values()), (h) => h.updatedAt, "desc");
-  }, [res.data, coRes.data]);
-  return { ...res, data, error: res.error ?? coRes.error };
+  }, [isSuperAdmin, allAdminRes.data, res.data, coRes.data]);
+  const active = isSuperAdmin ? allAdminRes : res;
+  return { ...active, data, error: isSuperAdmin ? allAdminRes.error : res.error ?? coRes.error };
 }
 
 // ─────────────────────────────────────────────────────────────
 // Platform
 // ─────────────────────────────────────────────────────────────
 
-export const DEFAULT_LISTING_FEE_PAISE = 300;
+export const DEFAULT_LISTING_FEE_PAISE = 399_900;
 
 export function usePlatformSettings() {
   return useLiveDoc<PlatformSettings>(["platformSettings"], () => doc(clientDb(), COLLECTIONS.PLATFORM_SETTINGS, DOCS.PLATFORM_SETTINGS));

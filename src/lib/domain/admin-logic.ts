@@ -20,6 +20,6 @@ export function nextStatusOnApprove(
 }
 
 export function isValidListingFeePaise(v: number): boolean {
-  return Number.isInteger(v) && (v === 0 || (v >= 100 && v <= 100_000));
+  return Number.isInteger(v) && (v === 0 || (v >= 100 && v <= 10_000_000));
 }
 

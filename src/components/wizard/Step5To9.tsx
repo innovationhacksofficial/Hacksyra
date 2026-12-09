@@ -62,7 +62,7 @@ export function Step5JudgingPanel({
   data,
   patch,
   flush,
-}: StepProps & { flush: () => Promise<void> }) {
+}: StepProps & { flush: () => Promise<unknown> }) {
   const toast = useToast();
   const tz = data.eventTimezone || "Asia/Kolkata";
   const localTz = viewerTimeZone();
@@ -136,8 +136,9 @@ export function Step5JudgingPanel({
       setJudgeError("Please enter a valid judge email address.");
       return;
     }
-    if (!editingJudgeEmail && judges.some((j) => j.email.toLowerCase() === cleanEmail)) {
-      setJudgeError("This judge email is already on the judging panel.");
+    const prevLower = editingJudgeEmail?.toLowerCase() ?? null;
+    if (judges.some((j) => j.email.toLowerCase() === cleanEmail && j.email.toLowerCase() !== prevLower)) {
+      setJudgeError("Another judge on this panel is already using that email address.");
       return;
     }
 
@@ -155,10 +156,17 @@ export function Step5JudgingPanel({
       };
 
       const filtered = judges.filter(
-        (j) => j.email.toLowerCase() !== (editingJudgeEmail?.toLowerCase() ?? cleanEmail)
+        (j) => j.email.toLowerCase() !== (prevLower ?? cleanEmail)
       );
       patch({ judgeInvites: [...filtered, nextEntry] }, true);
       await flush();
+
+      if (prevLower && prevLower !== cleanEmail) {
+        await api(`/api/organizer/hackathons/${data.id}/judges`, {
+          method: "POST",
+          body: { action: "remove", email: prevLower },
+        }).catch(() => {});
+      }
 
       const res = await api<{ ok: boolean; uid: string | null; emailSent?: boolean; emailReason?: string }>(
         `/api/organizer/hackathons/${data.id}/judges`,
@@ -367,15 +375,13 @@ export function Step5JudgingPanel({
               Full Name and Email are required. Adding a judge automatically sends them a Brevo invitation email.
             </p>
           </div>
-          <Button
+          <button
             type="button"
-            variant="primary"
-            size="sm"
-            leftIcon={<UserPlus size={15} />}
             onClick={() => (judgeFormOpen && !editingJudgeEmail ? setJudgeFormOpen(false) : openNewJudgeForm())}
+            className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-gradient-to-r from-[#1565D8] to-[#0284C7] hover:from-[#1254B8] hover:to-[#0369A1] text-white text-xs font-bold shadow-md hover:shadow-lg transition-all cursor-pointer shrink-0"
           >
-            Add judge
-          </Button>
+            <UserPlus size={15} /> Add judge
+          </button>
         </div>
 
         {judgeFormOpen && (
@@ -409,7 +415,6 @@ export function Step5JudgingPanel({
                   label="Judge Email"
                   type="email"
                   required
-                  disabled={Boolean(editingJudgeEmail)}
                   placeholder="e.g. ananya@company.com"
                   value={judgeEmail}
                   onChange={(e) => setJudgeEmail(e.target.value)}
@@ -427,14 +432,14 @@ export function Step5JudgingPanel({
                   onChange={(e) => setJudgeLinkedin(e.target.value)}
                 />
               </div>
-              <div className="md:col-span-4 max-w-[190px]">
+              <div className="md:col-span-4">
                 <ImageUploader
                   label="Profile Image"
                   storagePath={`hackathons/${data.id}/judges/${uploadKey}`}
                   value={judgePhoto}
                   onChange={setJudgePhoto}
-                  aspect="aspect-square"
-                  hint="Saved to Cloudinary GIFT NOTE"
+                  compact
+                  hint="Square avatar shown on Hackathon Judges."
                 />
               </div>
             </div>
@@ -444,6 +449,7 @@ export function Step5JudgingPanel({
                 type="button"
                 variant="secondary"
                 size="sm"
+                className="!rounded-full"
                 onClick={() => {
                   setJudgeFormOpen(false);
                   setEditingJudgeEmail(null);
@@ -452,7 +458,13 @@ export function Step5JudgingPanel({
               >
                 Cancel
               </Button>
-              <Button type="submit" size="sm" loading={savingJudge} leftIcon={<Mail size={14} />}>
+              <Button
+                type="submit"
+                size="sm"
+                loading={savingJudge}
+                leftIcon={<Mail size={14} />}
+                className="!rounded-full !bg-gradient-to-r !from-[#1565D8] !to-[#0284C7] !text-white !border-0 !shadow-sm hover:!shadow-md"
+              >
                 {editingJudgeEmail ? "Update Judge & Resend Email" : "Add Judge & Send Email"}
               </Button>
             </div>
@@ -793,6 +805,7 @@ export function Step6TracksPrizes({ data, patch }: StepProps) {
             variant="secondary"
             size="sm"
             leftIcon={<Plus size={14} />}
+            className="!rounded-full hover:!border-[#1565D8]/50 hover:!text-[#1565D8]"
             onClick={() => patch({ tracks: [...tracks, { id: nanoid(6), name: "", description: "" }] })}
           >
             Add track
@@ -852,6 +865,7 @@ export function Step6TracksPrizes({ data, patch }: StepProps) {
             variant="secondary"
             size="sm"
             leftIcon={<Trophy size={14} />}
+            className="!rounded-full hover:!border-[#1565D8]/50 hover:!text-[#1565D8]"
             onClick={() =>
               syncPrizes([
                 ...prizes,
@@ -988,7 +1002,8 @@ export function Step6TracksPrizes({ data, patch }: StepProps) {
             </div>
             <Input
               label="Prize Details / Perks (optional)"
-              placeholder="e.g. ₹50,000 + direct interview + cloud credits"
+              placeholder="e.g. ₹50,000 + 1 Month Claude Pro + Global Remote Internship + 1 Year .com Domain"
+              hint="Tip: Separate multiple perks with + or | to show stacked highlight rows on the 3D prize podium."
               value={p.description || ""}
               onChange={(e) =>
                 syncPrizes(prizes.map((x) => (x.id === p.id ? { ...x, description: e.target.value } : x)))
@@ -1009,6 +1024,7 @@ export function Step6TracksPrizes({ data, patch }: StepProps) {
             variant="secondary"
             size="sm"
             leftIcon={<Plus size={14} />}
+            className="!rounded-full hover:!border-[#1565D8]/50 hover:!text-[#1565D8]"
             onClick={() => patch({ sponsors: [...sponsors, { id: nanoid(6), name: "", tier: "gold" }] })}
           >
             Add sponsor
@@ -1147,6 +1163,7 @@ export function Step8Pricing({ data, patch }: StepProps) {
                 variant="secondary"
                 size="sm"
                 leftIcon={<Plus size={14} />}
+                className="!rounded-full hover:!border-[#1565D8]/50 hover:!text-[#1565D8]"
                 onClick={() =>
                   updatePricing({
                     ...pricing,
@@ -1245,6 +1262,7 @@ export function Step8Pricing({ data, patch }: StepProps) {
                 variant="secondary"
                 size="sm"
                 leftIcon={<Plus size={14} />}
+                className="!rounded-full hover:!border-[#1565D8]/50 hover:!text-[#1565D8]"
                 onClick={() =>
                   updatePricing({
                     ...pricing,

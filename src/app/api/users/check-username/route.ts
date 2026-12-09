@@ -4,7 +4,7 @@ import { route } from "@/lib/server/api";
 
 const USERNAME_RE = /^[a-z0-9_]{3,20}$/;
 
-export function normalizeUsernameInput(raw: string): string {
+function normalizeUsernameInput(raw: string): string {
   return raw.trim().replace(/^@+/, "").toLowerCase();
 }
 

@@ -31,7 +31,8 @@ import { CommandSearch } from "@/components/layout/CommandSearch";
 export function SiteHeader() {
   const pathname = usePathname();
   const router = useRouter();
-  const { firebaseUser, user, isAdmin, loading, signOut } = useAuth();
+  const { firebaseUser, user, role, isAdmin, loading, signOut } = useAuth();
+  const isSuperAdmin = role === "super_admin";
   const reduced = useReducedMotion();
 
   const [scrolled, setScrolled] = useState(false);
@@ -171,7 +172,7 @@ export function SiteHeader() {
             ) : (
               <Link
                 href={hostHref}
-                className={`${firebaseUser ? "hidden lg:inline-flex" : "hidden sm:inline-flex"} items-center gap-1.5 h-10 px-4 rounded-xl bg-[#EEF4FF] text-[#1565D8] hover:bg-[#1565D8] hover:text-white border-2 border-[#1565D8]/45 hover:border-[#1565D8] text-xs sm:text-sm font-bold transition-all`}
+                className={`${firebaseUser ? "hidden lg:inline-flex" : "hidden sm:inline-flex"} items-center gap-1.5 h-10 px-4 rounded-xl bg-[#EEF4FF] text-[#1565D8] hover:bg-[#1565D8] hover:text-white border-2 border-[#1565D8]/45 hover:border-[#1565D8] text-xs sm:text-sm font-bold whitespace-nowrap shrink-0 transition-all`}
               >
                 <Plus size={15} />
                 <span>Host a Hackathon</span>
@@ -182,7 +183,7 @@ export function SiteHeader() {
               <div className="w-20 h-10 rounded-xl skeleton" />
             ) : firebaseUser ? (
               <div className="flex items-center gap-1.5">
-                {!isAdmin && (
+                {(!isAdmin || isSuperAdmin) && (
                   <div ref={switchRef} className="relative">
                     <button
                       type="button"
@@ -192,7 +193,7 @@ export function SiteHeader() {
                       className="h-10 px-3 rounded-xl border-2 border-[#1565D8]/45 hover:border-[#1565D8] bg-white hover:bg-[#EEF4FF]/60 flex items-center gap-2 text-xs font-bold text-slate-900 transition-colors"
                     >
                       <ArrowLeftRight size={14} className="text-[#1565D8]" />
-                      <span className="hidden sm:inline">Participant</span>
+                      <span className="hidden sm:inline">{isSuperAdmin ? "All Workspaces" : "Participant"}</span>
                     </button>
 
                     <AnimatePresence>
@@ -208,6 +209,7 @@ export function SiteHeader() {
                             Switch workspace
                           </p>
                           {[
+                            ...(isAdmin ? [{ label: "Platform Admin", href: "/admin", icon: ShieldCheck }] : []),
                             { label: "Participant", href: "/dashboard", icon: LayoutDashboard },
                             { label: "Organizer Console", href: "/organizer", icon: Trophy },
                             { label: "Judge Portal", href: "/judge", icon: Gavel },
@@ -255,7 +257,13 @@ export function SiteHeader() {
                         <div className="px-4 py-3 border-b border-slate-100 bg-slate-50/60">
                           <p className="text-sm font-bold text-slate-900 truncate">{displayName}</p>
                           <p className="text-xs text-slate-500 truncate">
-                            {isAdmin ? `Super Admin · ${firebaseUser.email}` : user?.username ? `@${user.username}` : firebaseUser.email}
+                            {isSuperAdmin
+                              ? `Super Admin · ${firebaseUser.email}`
+                              : isAdmin
+                                ? `Admin · ${firebaseUser.email}`
+                                : user?.username
+                                  ? `@${user.username}`
+                                  : firebaseUser.email}
                           </p>
                         </div>
                         <div className="p-1.5 space-y-0.5">
@@ -285,6 +293,28 @@ export function SiteHeader() {
                               >
                                 <SlidersHorizontal size={15} /> Platform Settings
                               </Link>
+                              {isSuperAdmin && (
+                                <div className="pt-1.5 mt-1.5 border-t border-slate-100 space-y-0.5">
+                                  <Link
+                                    href="/dashboard"
+                                    className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm font-medium text-slate-700 hover:bg-[#EEF4FF] hover:text-[#1565D8]"
+                                  >
+                                    <LayoutDashboard size={15} /> Student Dashboard
+                                  </Link>
+                                  <Link
+                                    href="/organizer"
+                                    className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm font-medium text-slate-700 hover:bg-[#EEF4FF] hover:text-[#1565D8]"
+                                  >
+                                    <Trophy size={15} /> Organizer Console
+                                  </Link>
+                                  <Link
+                                    href="/judge"
+                                    className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm font-medium text-slate-700 hover:bg-[#EEF4FF] hover:text-[#1565D8]"
+                                  >
+                                    <Gavel size={15} /> Judge Portal
+                                  </Link>
+                                </div>
+                              )}
                             </>
                           ) : (
                             <>

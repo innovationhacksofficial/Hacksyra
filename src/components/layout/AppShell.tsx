@@ -36,7 +36,8 @@ import { useToast } from "@/components/ui/Toaster";
 export function AppShell({ area, children }: { area: AppArea; children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
-  const { firebaseUser, user, isAdmin, loading, signOut } = useAuth();
+  const { firebaseUser, user, role, isAdmin, loading, signOut } = useAuth();
+  const isSuperAdmin = role === "super_admin";
   const reduced = useReducedMotion();
   const toast = useToast();
 
@@ -84,10 +85,10 @@ export function AppShell({ area, children }: { area: AppArea; children: React.Re
   useEffect(() => {
     if (!loading && !firebaseUser) {
       router.replace(`/login?next=${encodeURIComponent(pathname)}`);
-    } else if (!loading && isAdmin && area !== "admin") {
+    } else if (!loading && isAdmin && !isSuperAdmin && area !== "admin") {
       router.replace("/admin");
     }
-  }, [loading, firebaseUser, isAdmin, area, pathname, router]);
+  }, [loading, firebaseUser, isAdmin, isSuperAdmin, area, pathname, router]);
 
   const uid = firebaseUser?.uid;
   const { data: judgeData } = useQuery({
@@ -166,10 +167,10 @@ export function AppShell({ area, children }: { area: AppArea; children: React.Re
   }
 
   const areas: { id: AppArea; label: string; href: string; icon: React.ElementType; show: boolean }[] = [
-    { id: "participant", label: "Participant", href: "/dashboard", icon: LayoutDashboard, show: !isAdmin },
-    { id: "organizer", label: "Organizer Console", href: "/organizer", icon: Trophy, show: !isAdmin },
-    { id: "judge", label: "Judge Portal", href: "/judge", icon: Gavel, show: !isAdmin },
     { id: "admin", label: "Platform Admin", href: "/admin", icon: ShieldCheck, show: isAdmin },
+    { id: "organizer", label: "Organizer Console", href: "/organizer", icon: Trophy, show: !isAdmin || isSuperAdmin },
+    { id: "participant", label: "Participant", href: "/dashboard", icon: LayoutDashboard, show: !isAdmin || isSuperAdmin },
+    { id: "judge", label: "Judge Portal", href: "/judge", icon: Gavel, show: !isAdmin || isSuperAdmin },
   ];
   const visibleAreas = areas.filter((a) => a.show);
 
@@ -208,7 +209,7 @@ export function AppShell({ area, children }: { area: AppArea; children: React.Re
             </Link>
 
             <nav aria-label="Quick public links" className="hidden lg:flex items-center gap-1 pl-2 border-l border-slate-200">
-              {PUBLIC_NAV.filter((item) => !((isAdmin || area === "participant" || area === "judge") && item.href === "/host")).map((item) => (
+              {PUBLIC_NAV.filter((item) => !(((isAdmin && !isSuperAdmin) || area === "participant" || area === "judge") && item.href === "/host")).map((item) => (
                 <Link
                   key={item.href}
                   href={item.href}

@@ -29,11 +29,7 @@ export function Tabs({
   return (
     <div
       role="tablist"
-      className={`flex items-center gap-1.5 overflow-x-auto scrollbar-none ${
-        variant === "underline"
-          ? "border-b-2 border-slate-200 pb-px"
-          : "bg-[#EEF4FF]/70 p-1.5 rounded-2xl border-2 border-[#1565D8]/25 shadow-xs"
-      } ${className}`}
+      className={`${variant === "underline" ? "flex border-b-2 border-slate-200 pb-px" : "inline-flex max-w-full bg-[#EEF4FF]/70 p-1.5 rounded-2xl border-2 border-[#1565D8]/25 shadow-xs"} items-center gap-1.5 overflow-x-auto scrollbar-none ${className}`}
     >
       {items.map((item) => {
         const active = item.id === value;

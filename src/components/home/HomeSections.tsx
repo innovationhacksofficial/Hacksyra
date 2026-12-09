@@ -118,7 +118,7 @@ export function LiveCommunityShowcase() {
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
               {projects.map((p) => (
-                <Link key={p.id} href={`/projects?highlight=${p.id}`} className="card-hover p-5 flex flex-col justify-between gap-3">
+                <Link key={p.id} href={`/projects/${p.id}`} className="card-hover p-5 flex flex-col justify-between gap-3">
                   <div>
                     <div className="flex items-start justify-between gap-2">
                       <h3 className="font-display font-bold text-base text-slate-900 line-clamp-1">{p.title}</h3>

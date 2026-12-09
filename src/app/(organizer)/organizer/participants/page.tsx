@@ -36,7 +36,8 @@ type ParticipantDetailsPayload = {
 };
 
 function ParticipantsInner() {
-  const { firebaseUser, notConfigured } = useAuth();
+  const { firebaseUser, role, notConfigured } = useAuth();
+  const isSuperAdmin = role === "super_admin";
   const params = useSearchParams();
   const toast = useToast();
   const uid = firebaseUser?.uid;
@@ -86,8 +87,13 @@ function ParticipantsInner() {
   const lockRef = useRef(false);
 
   const { data: rawRegs, isLoading } = useLiveQuery<Registration>(
-    ["org-participants", uid ?? null],
-    ready ? () => query(collection(clientDb(), COLLECTIONS.REGISTRATIONS), where("organizerId", "==", uid)) : null
+    ["org-participants", uid ?? null, isSuperAdmin],
+    ready
+      ? () =>
+          isSuperAdmin
+            ? query(collection(clientDb(), COLLECTIONS.REGISTRATIONS))
+            : query(collection(clientDb(), COLLECTIONS.REGISTRATIONS), where("organizerId", "==", uid))
+      : null
   );
   const regs = useMemo(() => sortByTime(rawRegs, (r) => r.createdAt, "desc"), [rawRegs]);
 

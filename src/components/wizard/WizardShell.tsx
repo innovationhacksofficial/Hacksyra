@@ -31,6 +31,11 @@ import { Step1Basics, Step2Details, Step3Location, Step4Timeline } from "./Step1
 import { Step5JudgingPanel, Step6TracksPrizes, Step8Pricing } from "./Step5To9";
 import type { Organization } from "@/types";
 
+const PRIMARY_BTN =
+  "!rounded-full !bg-gradient-to-r !from-[#1565D8] !via-[#0284C7] !to-[#2563EB] !text-white !font-bold !border-0 !shadow-[0_10px_24px_-6px_rgba(21,101,216,0.45)] hover:!shadow-[0_14px_28px_-6px_rgba(21,101,216,0.58)] hover:!-translate-y-0.5 active:!scale-[0.98] !transition-all !duration-200";
+const SECONDARY_BTN =
+  "!rounded-full !border-slate-200 !font-semibold hover:!border-[#1565D8]/50 hover:!bg-[#EEF4FF]/70 hover:!text-[#1565D8] hover:!-translate-y-0.5 active:!scale-[0.98] !transition-all !duration-200";
+
 const STEPS = [
   { id: 1, title: "Basics" },
   { id: 2, title: "Details & Rules" },
@@ -38,7 +43,7 @@ const STEPS = [
   { id: 4, title: "Dates & Timeline" },
   { id: 5, title: "Judging Panel" },
   { id: 6, title: "Tracks & Prizes" },
-  { id: 7, title: "Pricing" },
+  { id: 7, title: "Publish" },
 ];
 
 export function WizardShell() {
@@ -62,6 +67,7 @@ export function WizardShell() {
   const [step, setStep] = useState(1);
   const [creating, setCreating] = useState(false);
   const [publishing, setPublishing] = useState(false);
+  const [savingRedirect, setSavingRedirect] = useState(false);
   const [publishAttempted, setPublishAttempted] = useState(false);
   const [publishError, setPublishError] = useState<string | null>(null);
 
@@ -89,14 +95,31 @@ export function WizardShell() {
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
+  async function handleSaveAndGoHome() {
+    if (!draft) return;
+    setSavingRedirect(true);
+    try {
+      const res = await flush();
+      if (!res.ok) {
+        toast.error("Couldn't save changes", "Please check the fields and try again.");
+        return;
+      }
+      const targetSlug = res.slug || draft.slug;
+      toast.success("Hackathon updated!", "Redirecting to hackathon home page.");
+      if (targetSlug) router.push(`/hackathons/${targetSlug}`);
+      else router.push("/hackathons");
+    } finally {
+      setSavingRedirect(false);
+    }
+  }
+
   async function handlePublishLive() {
     if (!draft) return;
     setPublishAttempted(true);
     setPublishError(null);
 
     if (liveMode) {
-      await flush();
-      if (draft.slug) router.push(`/hackathons/${draft.slug}`);
+      await handleSaveAndGoHome();
       return;
     }
 
@@ -108,7 +131,10 @@ export function WizardShell() {
 
     setPublishing(true);
     try {
-      await flush();
+      const flushRes = await flush();
+      if (!flushRes.ok) {
+        throw new Error("Could not save pending changes before publishing.");
+      }
       const res = await api<{ status: string; isListed: boolean; slug: string }>(
         `/api/hackathons/${draft.id}/submit`,
         { method: "POST", body: {} }
@@ -116,7 +142,7 @@ export function WizardShell() {
       toast.success("Hackathon Created & Live!", `${draft.name} is now live.`);
       router.push(`/hackathons/${res.slug}`);
     } catch (e) {
-      const msg = e instanceof ApiClientError ? e.message : "Could not publish hackathon. Check highlighted steps.";
+      const msg = e instanceof ApiClientError ? e.message : e instanceof Error ? e.message : "Could not publish hackathon. Check highlighted steps.";
       setPublishError(msg);
       toast.error("Couldn't create live hackathon", msg);
     } finally {
@@ -143,7 +169,7 @@ export function WizardShell() {
             ) : undefined
           }
           actions={
-            <Button onClick={createNewDraft} loading={creating} leftIcon={<Plus size={16} />} size="lg">
+            <Button onClick={createNewDraft} loading={creating} leftIcon={<Plus size={16} />} size="lg" className={PRIMARY_BTN}>
               Start New Hackathon
             </Button>
           }
@@ -157,7 +183,7 @@ export function WizardShell() {
             title="No hackathons created yet"
             description="Start a new hackathon and we'll autosave every change so you can resume anytime from any device."
             action={
-              <Button onClick={createNewDraft} loading={creating} leftIcon={<Plus size={16} />}>
+              <Button onClick={createNewDraft} loading={creating} leftIcon={<Plus size={16} />} className={PRIMARY_BTN}>
                 Create your first hackathon
               </Button>
             }
@@ -180,7 +206,7 @@ export function WizardShell() {
                         </h3>
                         <p className="text-xs text-slate-500 line-clamp-2">{d.tagline || "No tagline yet"}</p>
                       </div>
-                      <Button variant="secondary" size="sm" href={`/organizer/create?id=${d.id}`} className="w-full">
+                      <Button variant="secondary" size="sm" href={`/organizer/create?id=${d.id}`} className={`w-full ${SECONDARY_BTN}`}>
                         Continue editing
                       </Button>
                     </div>
@@ -196,7 +222,7 @@ export function WizardShell() {
                     Your Created Hackathons ({publishedOrOther.length})
                   </h2>
                   {drafts.length === 0 && (
-                    <Button variant="secondary" size="sm" onClick={createNewDraft} loading={creating} leftIcon={<Plus size={14} />}>
+                    <Button variant="secondary" size="sm" onClick={createNewDraft} loading={creating} leftIcon={<Plus size={14} />} className={SECONDARY_BTN}>
                       Create Another Hackathon
                     </Button>
                   )}
@@ -217,11 +243,11 @@ export function WizardShell() {
                         <p className="text-xs text-slate-500 line-clamp-2">{h.tagline || "Live hackathon"}</p>
                       </div>
                       <div className="flex items-center gap-2">
-                        <Button variant="secondary" size="sm" href={`/organizer/create?id=${h.id}`} className="flex-1">
+                        <Button variant="secondary" size="sm" href={`/organizer/create?id=${h.id}`} className={`flex-1 ${SECONDARY_BTN}`}>
                           Edit Event
                         </Button>
                         {h.slug && (
-                          <Button variant="primary" size="sm" href={`/hackathons/${h.slug}`} leftIcon={<Eye size={14} />} className="flex-1">
+                          <Button variant="primary" size="sm" href={`/hackathons/${h.slug}`} leftIcon={<Eye size={14} />} className={`flex-1 ${PRIMARY_BTN}`}>
                             View Live
                           </Button>
                         )}
@@ -273,8 +299,8 @@ export function WizardShell() {
             </span>
           )}
           {saveState === "dirty" && (
-            <Button size="sm" onClick={() => void flush()}>
-              Save Live Changes
+            <Button size="sm" loading={savingRedirect} onClick={() => void handleSaveAndGoHome()} className={PRIMARY_BTN}>
+              Save &amp; View Hackathon Home
             </Button>
           )}
           {saveState === "saved" && (
@@ -288,7 +314,7 @@ export function WizardShell() {
             </button>
           )}
           {draft.slug && draft.isListed && (
-            <Button variant="secondary" size="sm" href={`/hackathons/${draft.slug}`} leftIcon={<Eye size={13} />}>
+            <Button variant="secondary" size="sm" href={`/hackathons/${draft.slug}`} leftIcon={<Eye size={13} />} className={SECONDARY_BTN}>
               View Live
             </Button>
           )}
@@ -297,7 +323,7 @@ export function WizardShell() {
 
       {isLive(draft.status) && (
         <div className="rounded-2xl border border-[#B3D1FF] bg-[#EEF4FF] px-4 py-3 text-xs text-slate-700">
-          <strong>Live event edit mode:</strong> Updating minor items (FAQ, schedule, media, support channel) takes effect immediately. Changing dates, rules, prizes, or mode automatically queues a quick admin re-review.
+          <strong>Live event edit mode:</strong> Updating URL slug, dates &amp; timeline, judges, WhatsApp link, or media syncs immediately across all participant pages and backend registration/submission checks.
         </div>
       )}
 
@@ -407,28 +433,43 @@ export function WizardShell() {
         )}
 
         {/* Desktop Footer Navigation */}
-        <div className="hidden sm:flex items-center justify-between pt-5 border-t border-slate-100">
+        <div className="hidden sm:flex items-center justify-between gap-3 pt-5 border-t border-slate-100">
           <Button
             variant="secondary"
             disabled={step === 1}
             onClick={() => goToStep(step - 1)}
             leftIcon={<ArrowLeft size={15} />}
+            className={SECONDARY_BTN}
           >
             Previous
           </Button>
-          {step < 7 ? (
-            <Button onClick={() => goToStep(step + 1)} rightIcon={<ArrowRight size={15} />}>
-              Save &amp; Continue
-            </Button>
-          ) : (
-            <Button
-              onClick={() => void handlePublishLive()}
-              loading={publishing}
-              leftIcon={liveMode ? <Eye size={15} /> : <Rocket size={15} />}
-            >
-              {liveMode ? "View Live Hackathon" : "Create Live Hackathon"}
-            </Button>
-          )}
+          <div className="flex items-center gap-2.5">
+            {step === 4 && (
+              <Button
+                variant={liveMode ? "primary" : "secondary"}
+                loading={savingRedirect}
+                onClick={() => void handleSaveAndGoHome()}
+                leftIcon={<Eye size={15} />}
+                className={liveMode ? PRIMARY_BTN : SECONDARY_BTN}
+              >
+                Save Dates &amp; Open Hackathon Home
+              </Button>
+            )}
+            {step < 7 ? (
+              <Button onClick={() => goToStep(step + 1)} rightIcon={<ArrowRight size={15} />} className={PRIMARY_BTN}>
+                Save &amp; Continue
+              </Button>
+            ) : (
+              <Button
+                onClick={() => void handlePublishLive()}
+                loading={publishing || savingRedirect}
+                leftIcon={liveMode ? <Eye size={15} /> : <Rocket size={15} />}
+                className={PRIMARY_BTN}
+              >
+                {liveMode ? "Save & View Live Hackathon" : "Create Live Hackathon"}
+              </Button>
+            )}
+          </div>
         </div>
       </div>
 
@@ -440,21 +481,21 @@ export function WizardShell() {
           disabled={step === 1}
           onClick={() => goToStep(step - 1)}
           leftIcon={<ArrowLeft size={14} />}
-          className="flex-1"
+          className={`flex-1 ${SECONDARY_BTN}`}
         >
           Back
         </Button>
         {step < 7 ? (
-          <Button size="sm" onClick={() => goToStep(step + 1)} rightIcon={<ArrowRight size={14} />} className="flex-1">
+          <Button size="sm" onClick={() => goToStep(step + 1)} rightIcon={<ArrowRight size={14} />} className={`flex-1 ${PRIMARY_BTN}`}>
             Save &amp; Next
           </Button>
         ) : (
           <Button
             size="sm"
             onClick={() => void handlePublishLive()}
-            loading={publishing}
+            loading={publishing || savingRedirect}
             leftIcon={liveMode ? <Eye size={14} /> : <Rocket size={14} />}
-            className="flex-1"
+            className={`flex-1 ${PRIMARY_BTN}`}
           >
             {liveMode ? "View Live" : "Create Live"}
           </Button>

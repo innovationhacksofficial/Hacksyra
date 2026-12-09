@@ -87,7 +87,7 @@ export async function GET(req: NextRequest, context: { params: Promise<{ id: str
         hackathonId: s.hackathonId,
         hackathonName: h?.name || s.hackathonName || "Hackathon",
         hackathonSlug: h?.slug || s.hackathonSlug,
-        hackathonLogo: h?.logoImage,
+        hackathonLogo: h?.organizerPhotoURL || h?.logoImage,
         hackathonBanner: h?.coverImage || h?.bannerImages?.[0],
         status: s.status,
         trackNames,

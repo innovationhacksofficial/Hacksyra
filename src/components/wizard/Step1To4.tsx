@@ -94,6 +94,9 @@ export function Step1Basics({ data, patch }: StepProps) {
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
         <Select label="Category" required value={data.category || "ai_ml"} onChange={(e) => patch({ category: e.target.value as Hackathon["category"] })}>
+          {data.category && !CATEGORIES.includes(data.category as (typeof CATEGORIES)[number]) && (
+            <option value={data.category}>{data.category}</option>
+          )}
           {CATEGORIES.map((c) => (
             <option key={c} value={c}>
               {c.replace(/_/g, " ").toUpperCase()}
@@ -157,8 +160,8 @@ export function Step1Basics({ data, patch }: StepProps) {
           <p className="text-xs text-slate-500">Shown on hackathon discovery cards and on your public event page header.</p>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-start">
-          <div className="md:col-span-8">
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-center">
+          <div className="md:col-span-7">
             <Input
               label="Hosted By (Company / Organization Name)"
               placeholder="e.g. Innovation Hacks, Acme Labs, VIT Chennai"
@@ -167,20 +170,20 @@ export function Step1Basics({ data, patch }: StepProps) {
               hint="Displayed as 'Hosted by <Company Name>' when anyone opens your hackathon."
             />
           </div>
-          <div className="md:col-span-4">
+          <div className="md:col-span-5">
             <ImageUploader
               label="Company / Host Logo"
               storagePath={`hackathons/${data.id}/host-logo`}
               value={data.organizerPhotoURL || ""}
               onChange={(url) => patch({ organizerPhotoURL: url ?? "" }, true)}
-              aspect="aspect-square"
-              hint="Square logo shown next to host name."
+              compact
+              hint="Compact square logo shown next to host name."
             />
           </div>
         </div>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2 items-start">
         <ImageUploader
           label="Cover Banner"
           storagePath={`hackathons/${data.id}/cover`}
@@ -193,8 +196,8 @@ export function Step1Basics({ data, patch }: StepProps) {
           storagePath={`hackathons/${data.id}/logo`}
           value={data.logoImage}
           onChange={(url) => patch({ logoImage: url ?? "" }, true)}
-          aspect="aspect-[16/9]"
-          hint="Optional alternate event badge."
+          compact
+          hint="Optional square/badge emblem shown in hackathon listings."
         />
       </div>
     </div>
@@ -236,7 +239,7 @@ export function Step2Details({ data, patch }: StepProps) {
         onChange={(rules) => patch({ rules })}
       />
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         <Input
           label="Organizer Contact Email"
           type="email"
@@ -245,10 +248,21 @@ export function Step2Details({ data, patch }: StepProps) {
           onChange={(e) => patch({ contactEmail: e.target.value })}
         />
         <Input
-          label="Community / Support Channel (Discord, Slack, WhatsApp)"
+          label="WhatsApp Link (Updates & Winners Announcement)"
+          type="url"
+          required
+          placeholder="https://chat.whatsapp.com/..."
+          value={data.whatsappUrl || ""}
+          onChange={(e) => patch({ whatsappUrl: e.target.value })}
+          hint="Mandatory: participants receive live updates & winners announcements here."
+        />
+        <Input
+          label="Discord Invite Link (Optional)"
+          type="url"
           placeholder="https://discord.gg/..."
-          value={data.supportChannel || ""}
-          onChange={(e) => patch({ supportChannel: e.target.value })}
+          value={data.discordUrl || ""}
+          onChange={(e) => patch({ discordUrl: e.target.value })}
+          hint="Optional Discord server link for team & mentor chat."
         />
       </div>
 
@@ -259,14 +273,13 @@ export function Step2Details({ data, patch }: StepProps) {
             <h3 className="font-display font-bold text-sm text-slate-900">Frequently Asked Questions</h3>
             <p className="text-xs text-slate-500">Displayed on your public hackathon page.</p>
           </div>
-          <Button
-            variant="secondary"
-            size="sm"
-            leftIcon={<Plus size={14} />}
+          <button
+            type="button"
             onClick={() => patch({ faq: [...faq, { id: nanoid(6), question: "", answer: "" }] })}
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-gradient-to-r from-[#1565D8] to-[#0284C7] hover:from-[#1254B8] hover:to-[#0369A1] text-white text-xs font-bold shadow-xs hover:shadow-md transition-all cursor-pointer"
           >
-            Add FAQ
-          </Button>
+            <Plus size={14} /> Add FAQ
+          </button>
         </div>
 
         {faq.map((item, idx) => (

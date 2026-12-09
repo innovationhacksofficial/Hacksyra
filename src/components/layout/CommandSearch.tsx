@@ -118,7 +118,7 @@ export function CommandSearch({ open, onClose }: { open: boolean; onClose: () =>
               id: d.id,
               title: p.title,
               subtitle: p.tagline || (p.technologies ?? []).slice(0, 3).join(" · ") || "Project",
-              href: `/projects?highlight=${d.id}`,
+              href: `/projects/${d.id}`,
             });
           }
         });
@@ -310,7 +310,7 @@ export function CommandSearch({ open, onClose }: { open: boolean; onClose: () =>
                       {[
                         { label: "Browse Hackathons", sub: "Live & upcoming events", href: "/hackathons", icon: Trophy },
                         { label: "Explore Projects", sub: "Built by the community", href: "/projects", icon: Code2 },
-                        { label: "Find Users & Students", sub: "Connect with students & builders", href: "/builders", icon: Users },
+                        { label: "Leaderboard", sub: "Top ranked participants", href: "/leaderboard", icon: Users },
                         isAdmin
                           ? { label: "Admin Panel", sub: "Review events, users & settings", href: "/admin", icon: ShieldCheck }
                           : { label: "Host a Hackathon", sub: "Create, pay fee & go live", href: "/organizer/create", icon: Sparkles },

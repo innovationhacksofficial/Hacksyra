@@ -2,9 +2,8 @@
 
 import Image from "next/image";
 import { useState } from "react";
-import { UploadCloud, X, Plus } from "lucide-react";
+import { UploadCloud, X, Plus, RefreshCw } from "lucide-react";
 import { uploadToStorage } from "@/lib/storage/upload";
-import { Button } from "@/components/ui";
 
 export function ChipInput({
   label,
@@ -47,23 +46,27 @@ export function ChipInput({
           placeholder={placeholder ?? "Type and press Enter"}
           className="input flex-1"
         />
-        <Button variant="secondary" size="sm" onClick={add} leftIcon={<Plus size={14} />}>
-          Add
-        </Button>
+        <button
+          type="button"
+          onClick={add}
+          className="inline-flex items-center gap-1.5 px-4 rounded-xl bg-gradient-to-r from-[#1565D8] to-[#0284C7] hover:from-[#1254B8] hover:to-[#0369A1] text-white text-xs font-bold shadow-xs hover:shadow-md transition-all cursor-pointer shrink-0"
+        >
+          <Plus size={14} /> Add
+        </button>
       </div>
       {values.length > 0 && (
         <div className="flex flex-wrap gap-1.5 pt-1">
           {values.map((v) => (
             <span
               key={v}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#EEF4FF] text-[#1565D8] text-xs font-semibold border border-[#DCE9FF]"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#EEF4FF] text-[#1565D8] text-xs font-semibold border border-[#DCE9FF]"
             >
               {v}
               <button
                 type="button"
                 onClick={() => onChange(values.filter((x) => x !== v))}
                 aria-label={`Remove ${v}`}
-                className="hover:text-red-600"
+                className="hover:text-red-600 cursor-pointer"
               >
                 <X size={12} />
               </button>
@@ -82,6 +85,7 @@ export function ImageUploader({
   value,
   onChange,
   aspect = "aspect-[16/9]",
+  compact = false,
   hint,
 }: {
   label: string;
@@ -89,6 +93,7 @@ export function ImageUploader({
   value?: string;
   onChange: (url: string | undefined) => void;
   aspect?: string;
+  compact?: boolean;
   hint?: string;
 }) {
   const [progress, setProgress] = useState<number | null>(null);
@@ -118,25 +123,57 @@ export function ImageUploader({
     <div className="form-field">
       <span className="label">{label}</span>
       {value ? (
-        <div className={`relative ${aspect} w-full rounded-2xl overflow-hidden border border-slate-200 bg-slate-100 group`}>
-          <Image src={value} alt={label} fill className="object-cover" />
-          <button
-            type="button"
-            onClick={() => onChange(undefined)}
-            aria-label={`Remove ${label}`}
-            className="absolute top-2.5 right-2.5 w-8 h-8 rounded-xl bg-slate-900/75 text-white flex items-center justify-center hover:bg-red-600 transition-colors"
-          >
-            <X size={15} />
-          </button>
-        </div>
+        compact ? (
+          <div className="flex items-center gap-3 p-2.5 rounded-2xl border border-slate-200 bg-white">
+            <div className="relative w-16 h-16 rounded-xl overflow-hidden border border-slate-200 bg-slate-50 shrink-0">
+              <Image src={value} alt={label} fill className="object-contain p-1" />
+            </div>
+            <div className="flex flex-wrap items-center gap-2 min-w-0">
+              <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#EEF4FF] hover:bg-[#DCE9FF] text-[#1565D8] text-xs font-bold cursor-pointer transition-colors">
+                <RefreshCw size={12} /> {progress != null ? `${progress}%` : "Replace"}
+                <input type="file" accept="image/*" className="sr-only" onChange={handleFile} disabled={progress != null} />
+              </label>
+              <button
+                type="button"
+                onClick={() => onChange(undefined)}
+                aria-label={`Remove ${label}`}
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-red-50 hover:bg-red-100 text-red-600 text-xs font-bold cursor-pointer transition-colors"
+              >
+                <X size={12} /> Remove
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div className={`relative ${aspect === "aspect-[16/9]" ? "h-40" : aspect} max-h-48 w-full rounded-2xl overflow-hidden border border-slate-200 bg-slate-100 group`}>
+            <Image src={value} alt={label} fill className="object-cover" />
+            <div className="absolute top-2.5 right-2.5 flex items-center gap-1.5">
+              <label className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-white/90 hover:bg-white text-slate-800 text-[11px] font-bold shadow-xs cursor-pointer transition-colors">
+                <RefreshCw size={11} /> {progress != null ? `${progress}%` : "Replace"}
+                <input type="file" accept="image/*" className="sr-only" onChange={handleFile} disabled={progress != null} />
+              </label>
+              <button
+                type="button"
+                onClick={() => onChange(undefined)}
+                aria-label={`Remove ${label}`}
+                className="w-7 h-7 rounded-full bg-slate-900/80 text-white flex items-center justify-center hover:bg-red-600 transition-colors cursor-pointer"
+              >
+                <X size={14} />
+              </button>
+            </div>
+          </div>
+        )
       ) : (
-        <label className="flex flex-col items-center justify-center gap-2 p-6 rounded-2xl border-2 border-dashed border-slate-200 hover:border-[#1565D8]/60 bg-slate-50/70 hover:bg-[#EEF4FF]/30 cursor-pointer transition-colors text-center">
-          <UploadCloud size={22} className="text-[#1565D8]" />
+        <label
+          className={`flex items-center justify-center gap-2.5 rounded-2xl border-2 border-dashed border-slate-200 hover:border-[#1565D8]/60 bg-slate-50/70 hover:bg-[#EEF4FF]/30 cursor-pointer transition-colors text-center ${
+            compact ? "px-4 py-3.5 flex-row" : "p-6 flex-col h-40"
+          }`}
+        >
+          <UploadCloud size={20} className="text-[#1565D8] shrink-0" />
           <span className="text-xs font-semibold text-slate-700">
             {progress != null ? `Uploading... ${progress}%` : "Click to upload image (PNG, JPG, WebP ≤ 8 MB)"}
           </span>
           {progress != null && (
-            <div className="w-40 progress-bar">
+            <div className="w-32 progress-bar">
               <div className="progress-fill" style={{ width: `${progress}%` }} />
             </div>
           )}
@@ -148,4 +185,3 @@ export function ImageUploader({
     </div>
   );
 }
-

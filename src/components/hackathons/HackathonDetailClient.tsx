@@ -5,11 +5,9 @@ import Image from "next/image";
 import { useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import {
-  addDoc,
   collection,
   deleteDoc,
   doc,
-  orderBy,
   query,
   serverTimestamp,
   setDoc,
@@ -17,20 +15,21 @@ import {
 } from "firebase/firestore";
 import {
   ArrowRight,
+  ArrowUp,
+  Award,
   Bookmark,
   Calendar,
   CalendarPlus,
   CheckCircle2,
   Clock,
+  Crown,
   ExternalLink,
   Gavel,
   Gift,
-  Heart,
   Layers,
   MapPin,
-  Megaphone,
+  Medal,
   MessageSquare,
-  Send,
   Share2,
   Sparkles,
   Ticket,
@@ -39,8 +38,8 @@ import {
   Users,
   Wifi,
 } from "lucide-react";
-import { clientDb, firebaseReady } from "@/lib/firebase/client";
-import { COLLECTIONS, SUB } from "@/lib/firebase/collections";
+import { clientDb } from "@/lib/firebase/client";
+import { COLLECTIONS } from "@/lib/firebase/collections";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { sortByTime, useHackathonBySlug } from "@/lib/data/hooks";
 import { useLiveDoc, useLiveQuery } from "@/lib/data/live";
@@ -54,20 +53,16 @@ import {
   Button,
   Countdown,
   EmptyState,
-  Input,
   NotConfigured,
   Skeleton,
   StatusBadge,
   Tabs,
-  Textarea,
   useToast,
 } from "@/components/ui";
 import { Markdown } from "@/components/common/Markdown";
 import type {
-  Announcement,
   Bookmark as BookmarkDoc,
-  DiscussionReply,
-  DiscussionThread,
+  EmbeddedPrize,
   Follow,
   JudgeInvite,
   Registration,
@@ -119,6 +114,430 @@ function JudgePanelGrid({ judges }: { judges: JudgeInvite[] }) {
   );
 }
 
+function parsePrizePerks(p: EmbeddedPrize, currency: string): { text: string; badge?: string }[] {
+  const rows: { text: string; badge?: string }[] = [];
+  if (p.type === "cash" && p.cashAmount && p.cashAmount > 0) {
+    rows.push({ text: `${formatMajor(p.cashAmount, p.currency || currency || "INR")} Cash Prize`, badge: "Cash" });
+  }
+  const rawDesc = (p.description ?? "").trim();
+  if (rawDesc) {
+    const parts = rawDesc
+      .split(/\r?\n|\s*\+\s*|\s*\|\s*/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+    for (const part of parts) {
+      if (rows.length >= 4) break;
+      rows.push({ text: part });
+    }
+  }
+  const genericNames = /^(1st|2nd|3rd|first|second|third)(\s+place)?(\s+prize)?$/i;
+  if (p.name.trim() && (!genericNames.test(p.name.trim()) || rows.length === 0)) {
+    if (!rows.some((r) => r.text.toLowerCase() === p.name.trim().toLowerCase())) {
+      rows.unshift({ text: p.name.trim(), badge: p.sponsorName || undefined });
+    }
+  }
+  return rows.slice(0, 4);
+}
+
+function PodiumTrophyArt({ tone }: { tone: "gold" | "silver" | "bronze" | "blue" }) {
+  const palette = {
+    gold: { gradA: "#FEF08A", gradB: "#F59E0B", gradC: "#92400E", leaf: "#FBBF24", glow: "rgba(251,191,36,0.45)" },
+    silver: { gradA: "#F1F5F9", gradB: "#94A3B8", gradC: "#334155", leaf: "#93C5FD", glow: "rgba(59,130,246,0.45)" },
+    bronze: { gradA: "#FDBA74", gradB: "#EA580C", gradC: "#7C2D12", leaf: "#FB923C", glow: "rgba(234,88,12,0.4)" },
+    blue: { gradA: "#BAE6FD", gradB: "#1565D8", gradC: "#1E3A8A", leaf: "#38BDF8", glow: "rgba(21,101,216,0.45)" },
+  }[tone];
+  const gid = `trophy-${tone}`;
+  return (
+    <div className="relative flex items-center justify-center w-28 h-24 mx-auto">
+      <div className="absolute inset-2 rounded-full blur-xl pointer-events-none" style={{ background: palette.glow }} />
+      <svg viewBox="0 0 120 100" className="relative w-28 h-24 drop-shadow-[0_10px_18px_rgba(0,0,0,0.65)]" aria-hidden="true">
+        <defs>
+          <linearGradient id={gid} x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stopColor={palette.gradA} />
+            <stop offset="55%" stopColor={palette.gradB} />
+            <stop offset="100%" stopColor={palette.gradC} />
+          </linearGradient>
+        </defs>
+        {/* Laurel Wreath Left & Right */}
+        <path
+          d="M28 66 C18 54, 18 32, 31 20 M24 56 L17 51 M22 44 L15 41 M25 32 L19 28"
+          stroke={palette.leaf}
+          strokeWidth="3"
+          strokeLinecap="round"
+          fill="none"
+          opacity="0.85"
+        />
+        <path
+          d="M92 66 C102 54, 102 32, 89 20 M96 56 L103 51 M98 44 L105 41 M95 32 L101 28"
+          stroke={palette.leaf}
+          strokeWidth="3"
+          strokeLinecap="round"
+          fill="none"
+          opacity="0.85"
+        />
+        {/* Cup Handles */}
+        <path d="M39 24 C27 24, 27 46, 40 46" stroke={`url(#${gid})`} strokeWidth="4.5" fill="none" strokeLinecap="round" />
+        <path d="M81 24 C93 24, 93 46, 80 46" stroke={`url(#${gid})`} strokeWidth="4.5" fill="none" strokeLinecap="round" />
+        {/* Cup Body */}
+        <path d="M38 16 H82 L77 50 C75 61, 67 67, 60 67 C53 67, 45 61, 43 50 Z" fill={`url(#${gid})`} />
+        {/* Specular highlight */}
+        <path d="M46 21 H54 L51 54 C48 51, 46 42, 46 21 Z" fill="white" opacity="0.28" />
+        {/* Center Star */}
+        <polygon
+          points="60,26 63,34 71,34 65,39 67,47 60,42 53,47 55,39 49,34 57,34"
+          fill="white"
+          opacity="0.85"
+        />
+        {/* Stem & Base */}
+        <rect x="55" y="66" width="10" height="12" rx="2" fill={`url(#${gid})`} />
+        <path d="M42 78 H78 L82 88 H38 Z" fill={`url(#${gid})`} />
+        <rect x="33" y="88" width="54" height="6" rx="3" fill={palette.gradC} />
+      </svg>
+    </div>
+  );
+}
+
+function PodiumPrizeCard({
+  prize,
+  rankNum,
+  currency,
+  hostName,
+  hostLogo,
+  elevated = false,
+}: {
+  prize: EmbeddedPrize;
+  rankNum: number;
+  currency: string;
+  hostName?: string;
+  hostLogo?: string;
+  elevated?: boolean;
+}) {
+  const tone: "gold" | "silver" | "bronze" | "blue" =
+    rankNum === 1 ? "gold" : rankNum === 2 ? "silver" : rankNum === 3 ? "bronze" : "blue";
+
+  const styles = {
+    gold: {
+      pill: "bg-gradient-to-r from-amber-500 to-yellow-500 text-white border-amber-400 shadow-[0_8px_20px_-6px_rgba(245,158,11,0.55)]",
+      frame: "bg-gradient-to-b from-white via-amber-50/55 to-amber-50/90 border-amber-300 border-b-amber-500 shadow-[0_20px_46px_-14px_rgba(245,158,11,0.28)] hover:shadow-[0_26px_54px_-12px_rgba(245,158,11,0.4)]",
+      glowTop: "from-amber-200/45 via-yellow-100/20 to-transparent",
+      rankText: "from-amber-600 via-amber-500 to-yellow-600",
+      subRank: "text-amber-700/80",
+      boxBorder: "border-amber-200/90 bg-white/85 shadow-inner",
+      rowAccent: "bg-white border-amber-200/80 hover:border-amber-400 shadow-xs",
+      iconChip: "bg-amber-100 text-amber-700 border-amber-300",
+      badgePill: "bg-amber-100 text-amber-800 border border-amber-200",
+    },
+    silver: {
+      pill: "bg-gradient-to-r from-[#1565D8] to-[#0284C7] text-white border-blue-400 shadow-[0_8px_20px_-6px_rgba(21,101,216,0.45)]",
+      frame: "bg-gradient-to-b from-white via-blue-50/50 to-[#EEF4FF]/90 border-[#93C5FD] border-b-[#1565D8] shadow-[0_20px_44px_-14px_rgba(21,101,216,0.22)] hover:shadow-[0_26px_52px_-12px_rgba(21,101,216,0.34)]",
+      glowTop: "from-sky-200/45 via-blue-100/20 to-transparent",
+      rankText: "from-[#0F3C70] via-[#1565D8] to-[#0284C7]",
+      subRank: "text-[#1565D8]/80",
+      boxBorder: "border-blue-200/90 bg-white/85 shadow-inner",
+      rowAccent: "bg-white border-blue-100 hover:border-[#1565D8]/60 shadow-xs",
+      iconChip: "bg-[#EEF4FF] text-[#1565D8] border-[#B3D1FF]",
+      badgePill: "bg-[#EEF4FF] text-[#1565D8] border border-[#B3D1FF]",
+    },
+    bronze: {
+      pill: "bg-gradient-to-r from-orange-500 to-amber-600 text-white border-orange-400 shadow-[0_8px_20px_-6px_rgba(234,88,12,0.45)]",
+      frame: "bg-gradient-to-b from-white via-orange-50/45 to-amber-50/75 border-orange-300 border-b-orange-500 shadow-[0_20px_44px_-14px_rgba(234,88,12,0.22)] hover:shadow-[0_26px_52px_-12px_rgba(234,88,12,0.34)]",
+      glowTop: "from-orange-200/45 via-amber-100/20 to-transparent",
+      rankText: "from-orange-700 via-orange-600 to-amber-600",
+      subRank: "text-orange-700/80",
+      boxBorder: "border-orange-200/90 bg-white/85 shadow-inner",
+      rowAccent: "bg-white border-orange-200/70 hover:border-orange-400 shadow-xs",
+      iconChip: "bg-orange-100 text-orange-700 border-orange-300",
+      badgePill: "bg-orange-100 text-orange-800 border border-orange-200",
+    },
+    blue: {
+      pill: "bg-gradient-to-r from-[#1565D8] to-indigo-600 text-white border-blue-400 shadow-[0_8px_20px_-6px_rgba(21,101,216,0.45)]",
+      frame: "bg-gradient-to-b from-white via-indigo-50/45 to-[#EEF4FF]/85 border-[#93C5FD] border-b-[#1565D8] shadow-[0_20px_44px_-14px_rgba(21,101,216,0.22)] hover:shadow-[0_26px_52px_-12px_rgba(21,101,216,0.34)]",
+      glowTop: "from-blue-200/45 via-indigo-100/20 to-transparent",
+      rankText: "from-[#1565D8] via-blue-600 to-indigo-600",
+      subRank: "text-[#1565D8]/80",
+      boxBorder: "border-blue-200/90 bg-white/85 shadow-inner",
+      rowAccent: "bg-white border-blue-100 hover:border-[#1565D8]/60 shadow-xs",
+      iconChip: "bg-[#EEF4FF] text-[#1565D8] border-[#B3D1FF]",
+      badgePill: "bg-[#EEF4FF] text-[#1565D8] border border-[#B3D1FF]",
+    },
+  }[tone];
+
+  const rankWord =
+    rankNum === 1 ? "1ST" : rankNum === 2 ? "2ND" : rankNum === 3 ? "3RD" : `#${rankNum}`;
+  const pillLabel =
+    rankNum === 1
+      ? "1ST PRIZE · CHAMPION"
+      : rankNum === 2
+        ? "2ND PRIZE"
+        : rankNum === 3
+          ? "3RD PRIZE"
+          : prize.rank
+            ? `${rankNum}TH PRIZE`
+            : "SPECIAL PRIZE";
+
+  const perkRows = parsePrizePerks(prize, currency);
+  const rowIcons = [Trophy, Sparkles, Gift, Award];
+
+  return (
+    <div className="flex flex-col items-center gap-3 w-full">
+      <span className={`inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full border text-[11px] font-extrabold tracking-wider uppercase ${styles.pill}`}>
+        {rankNum === 1 ? <Crown size={13} /> : <Medal size={13} />}
+        {pillLabel}
+      </span>
+
+      <div
+        className={`relative w-full rounded-3xl border-2 border-b-[6px] p-5 sm:p-6 text-slate-900 overflow-hidden transition-all duration-300 hover:-translate-y-1.5 flex flex-col justify-between ${
+          elevated ? "md:min-h-[455px]" : "md:min-h-[405px]"
+        } ${styles.frame}`}
+      >
+        {/* Top spotlight glow & glossy edge */}
+        <div className={`absolute inset-x-0 top-0 h-44 bg-gradient-to-b pointer-events-none ${styles.glowTop}`} />
+        <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-white to-transparent pointer-events-none" />
+
+        {/* Subtle Left & Right Vertical Host Badges */}
+        {hostLogo && (
+          <>
+            <div className="absolute left-3 top-6 w-8 h-14 rounded-xl border border-slate-200/80 bg-white/90 shadow-xs flex items-center justify-center opacity-85 pointer-events-none">
+              <img src={hostLogo} alt="" className="w-6 h-6 object-contain" />
+            </div>
+            <div className="absolute right-3 top-6 w-8 h-14 rounded-xl border border-slate-200/80 bg-white/90 shadow-xs flex items-center justify-center opacity-85 pointer-events-none">
+              <img src={hostLogo} alt="" className="w-6 h-6 object-contain" />
+            </div>
+          </>
+        )}
+
+        {/* Top 3D Trophy & Rank Plaque */}
+        <div className="relative pt-1 pb-3 text-center space-y-1">
+          <PodiumTrophyArt tone={tone} />
+          <div className="leading-none pt-1">
+            <span className={`block font-display font-black text-3xl sm:text-4xl tracking-tight bg-gradient-to-b bg-clip-text text-transparent ${styles.rankText}`}>
+              {rankWord}
+            </span>
+            <span className={`block text-[11px] font-extrabold tracking-[0.28em] uppercase mt-0.5 ${styles.subRank}`}>
+              PRIZE
+            </span>
+          </div>
+        </div>
+
+        {/* Crisp White Stacked Prize Details Box */}
+        <div className={`relative rounded-2xl border p-2.5 space-y-2 backdrop-blur-md ${styles.boxBorder}`}>
+          {perkRows.map((row, idx) => {
+            const Icon = rowIcons[idx % rowIcons.length];
+            return (
+              <div
+                key={`${row.text}-${idx}`}
+                className={`flex items-center justify-between gap-2.5 rounded-xl border px-3 py-2 text-left transition-colors ${styles.rowAccent}`}
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <span className={`w-7 h-7 rounded-lg border flex items-center justify-center shrink-0 ${styles.iconChip}`}>
+                    <Icon size={14} />
+                  </span>
+                  <span className="text-xs sm:text-[13px] font-bold text-slate-900 leading-snug break-words">
+                    {row.text}
+                  </span>
+                </div>
+                {row.badge && (
+                  <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0 ${styles.badgePill}`}>
+                    {row.badge}
+                  </span>
+                )}
+              </div>
+            );
+          })}
+
+          <div className="pt-1 px-1 flex items-center justify-between gap-2 text-[10px] font-semibold text-slate-500">
+            <span>{(prize.winnersCount ?? 1) === 1 ? "1 Winner" : `${prize.winnersCount} Winners`}</span>
+            <span className="truncate">{prize.sponsorName || hostName || "Official Award"}</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** 3D Podium Prizes showcase driven dynamically by organizer prize entries. */
+function Prizes3DShowcase({
+  prizes,
+  currency,
+  hostName,
+  hostLogo,
+}: {
+  prizes: EmbeddedPrize[];
+  currency: string;
+  hostName?: string;
+  hostLogo?: string;
+}) {
+  if (!prizes.length) {
+    return <EmptyState icon={<Trophy size={22} />} title="Prizes will be announced soon" />;
+  }
+
+  const sorted = [...prizes].sort((a, b) => (a.rank ?? 99) - (b.rank ?? 99));
+  const p1 = sorted.find((p) => p.rank === 1) ?? sorted[0];
+  const p2 = sorted.find((p) => p.rank === 2) ?? sorted.find((p) => p.id !== p1?.id);
+  const p3 = sorted.find((p) => p.rank === 3) ?? sorted.find((p) => p.id !== p1?.id && p.id !== p2?.id);
+  const topIds = new Set([p1?.id, p2?.id, p3?.id].filter(Boolean));
+  const extras = sorted.filter((p) => !topIds.has(p.id));
+
+  // Classic podium display order: 2nd (left) | 1st (center elevated) | 3rd (right)
+  const podiumSlots: { prize: EmbeddedPrize; rankNum: number; orderCls: string; elevated: boolean }[] = [];
+  if (p2) podiumSlots.push({ prize: p2, rankNum: p2.rank ?? 2, orderCls: "md:order-1", elevated: false });
+  if (p1) podiumSlots.push({ prize: p1, rankNum: p1.rank ?? 1, orderCls: "md:order-2", elevated: Boolean(p2 || p3) });
+  if (p3) podiumSlots.push({ prize: p3, rankNum: p3.rank ?? 3, orderCls: "md:order-3", elevated: false });
+
+  return (
+    <div className="space-y-6">
+      <div
+        className={`grid grid-cols-1 gap-6 items-end ${
+          podiumSlots.length === 1
+            ? "md:grid-cols-1 max-w-md mx-auto"
+            : podiumSlots.length === 2
+              ? "md:grid-cols-2 max-w-3xl mx-auto"
+              : "md:grid-cols-3"
+        }`}
+      >
+        {podiumSlots.map((slot) => (
+          <div key={slot.prize.id} className={slot.orderCls}>
+            <PodiumPrizeCard
+              prize={slot.prize}
+              rankNum={slot.rankNum}
+              currency={currency}
+              hostName={hostName}
+              hostLogo={hostLogo}
+              elevated={slot.elevated}
+            />
+          </div>
+        ))}
+      </div>
+
+      {extras.length > 0 && (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+          {extras.map((p, idx) => (
+            <PodiumPrizeCard
+              key={p.id}
+              prize={p}
+              rankNum={p.rank ?? idx + 4}
+              currency={currency}
+              hostName={hostName}
+              hostLogo={hostLogo}
+            />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Custom geometric crest badges (original HACKSYRA style) for Achievements section. */
+function AchievementCrestIcon({ kind }: { kind: "mode" | "streak" | "winner" | "generalist" }) {
+  if (kind === "mode") {
+    return (
+      <svg viewBox="0 0 56 56" className="w-12 h-12 shrink-0" aria-hidden="true">
+        <defs>
+          <linearGradient id="crest-mode" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stopColor="#06B6D4" />
+            <stop offset="100%" stopColor="#1565D8" />
+          </linearGradient>
+        </defs>
+        <path d="M28 4 L49 13 L45 38 L28 52 L11 38 L7 13 Z" fill="url(#crest-mode)" stroke="#BAE6FD" strokeWidth="2.5" />
+        <circle cx="28" cy="27" r="10" fill="none" stroke="white" strokeWidth="2" />
+        <ellipse cx="28" cy="27" rx="5" ry="10" fill="none" stroke="white" strokeWidth="1.6" />
+        <line x1="18" y1="27" x2="38" y2="27" stroke="white" strokeWidth="1.6" />
+      </svg>
+    );
+  }
+  if (kind === "streak") {
+    return (
+      <svg viewBox="0 0 56 56" className="w-12 h-12 shrink-0" aria-hidden="true">
+        <defs>
+          <linearGradient id="crest-streak" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stopColor="#6366F1" />
+            <stop offset="100%" stopColor="#3B82F6" />
+          </linearGradient>
+        </defs>
+        <rect x="10" y="10" width="36" height="36" rx="10" transform="rotate(45 28 28)" fill="url(#crest-streak)" stroke="#C7D2FE" strokeWidth="2.5" />
+        <rect x="17" y="19" width="22" height="15" rx="2.5" fill="#0F172A" stroke="white" strokeWidth="1.8" />
+        <path d="M24 24 L21 26.5 L24 29 M32 24 L35 26.5 L32 29 M29 23 L27 30" stroke="#38BDF8" strokeWidth="1.8" strokeLinecap="round" fill="none" />
+        <rect x="14" y="35" width="28" height="3" rx="1.5" fill="white" />
+      </svg>
+    );
+  }
+  if (kind === "winner") {
+    return (
+      <svg viewBox="0 0 56 56" className="w-12 h-12 shrink-0" aria-hidden="true">
+        <defs>
+          <linearGradient id="crest-winner" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stopColor="#FBBF24" />
+            <stop offset="100%" stopColor="#D97706" />
+          </linearGradient>
+        </defs>
+        <circle cx="28" cy="28" r="23" fill="url(#crest-winner)" stroke="#FEF08A" strokeWidth="2.5" />
+        <path d="M20 18 H36 L34 29 C33 33, 30.5 35, 28 35 C25.5 35, 23 33, 22 29 Z" fill="white" />
+        <path d="M20 20 H16 C16 25, 18 27, 21 27 M36 20 H40 C40 25, 38 27, 35 27" stroke="white" strokeWidth="2" fill="none" strokeLinecap="round" />
+        <rect x="26" y="35" width="4" height="5" fill="white" />
+        <rect x="22" y="40" width="12" height="3" rx="1.5" fill="white" />
+      </svg>
+    );
+  }
+  return (
+    <svg viewBox="0 0 56 56" className="w-12 h-12 shrink-0" aria-hidden="true">
+      <defs>
+        <linearGradient id="crest-gen" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stopColor="#10B981" />
+          <stop offset="100%" stopColor="#0284C7" />
+        </linearGradient>
+      </defs>
+      <path d="M28 5 L47 16 L47 40 L28 51 L9 40 L9 16 Z" fill="url(#crest-gen)" stroke="#A7F3D0" strokeWidth="2.5" />
+      <polygon points="28,15 31.5,23 40,23.5 33.5,29 35.5,37.5 28,33 20.5,37.5 22.5,29 16,23.5 24.5,23" fill="white" />
+    </svg>
+  );
+}
+
+/** Clean HACKSYRA Achievements showcase matching the compact 2x2 layout with original crest icons. */
+function Achievements3DShowcase({ mode }: { mode?: string }) {
+  const modeTitle =
+    mode === "offline"
+      ? "First In-Person Hackathon"
+      : mode === "hybrid"
+        ? "First Hybrid Hackathon"
+        : "First Online Hackathon";
+
+  const items: { id: string; title: string; level?: string; kind: "mode" | "streak" | "winner" | "generalist" }[] = [
+    { id: "mode", title: modeTitle, kind: "mode" },
+    { id: "streak", title: "X Hackathons", level: "level 1", kind: "streak" },
+    { id: "winner", title: "Hackathon Winner", level: "level 1", kind: "winner" },
+    { id: "generalist", title: "Generalist", kind: "generalist" },
+  ];
+
+  return (
+    <div className="space-y-4 py-2">
+      <div className="flex items-center gap-4">
+        <h2 className="font-display font-bold text-sm sm:text-base tracking-[0.16em] uppercase text-slate-800 shrink-0">
+          HACKSYRA Achievements
+        </h2>
+        <div className="h-px bg-slate-200 flex-1" />
+      </div>
+
+      <p className="text-sm text-slate-700">Submitting to this hackathon could earn you:</p>
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-12 gap-y-5 max-w-2xl pt-1">
+        {items.map((item) => (
+          <div key={item.id} className="flex items-center gap-4">
+            <AchievementCrestIcon kind={item.kind} />
+            <div className="min-w-0 space-y-1">
+              <p className="font-display font-bold text-sm sm:text-base text-slate-900 leading-snug">{item.title}</p>
+              {item.level && (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-slate-100 border border-slate-200 text-[11px] font-semibold text-slate-700">
+                  <ArrowUp size={11} className="text-slate-600" /> {item.level}
+                </span>
+              )}
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 const TABS = [
   { id: "overview", label: "Overview", icon: <Sparkles size={14} /> },
   { id: "prizes", label: "Prizes", icon: <Trophy size={14} /> },
@@ -126,8 +545,6 @@ const TABS = [
   { id: "schedule", label: "Schedule", icon: <Clock size={14} /> },
   { id: "judges", label: "Judges", icon: <Gavel size={14} /> },
   { id: "teams", label: "Teams & LFT", icon: <Users size={14} /> },
-  { id: "updates", label: "Updates", icon: <Megaphone size={14} /> },
-  { id: "discussions", label: "Discussions", icon: <MessageSquare size={14} /> },
   { id: "gallery", label: "Projects", icon: <ExternalLink size={14} /> },
   { id: "rules", label: "Rules & FAQ", icon: <CheckCircle2 size={14} /> },
 ];
@@ -135,13 +552,8 @@ const TABS = [
 export function HackathonDetailClient({ slug }: { slug: string }) {
   const sp = useSearchParams();
   const toast = useToast();
-  const { firebaseUser, user, notConfigured } = useAuth();
+  const { firebaseUser, notConfigured } = useAuth();
   const [tab, setTab] = useState(sp.get("tab") || "overview");
-  const [threadTitle, setThreadTitle] = useState("");
-  const [threadBody, setThreadBody] = useState("");
-  const [postingThread, setPostingThread] = useState(false);
-  const [replyText, setReplyText] = useState<Record<string, string>>({});
-  const [activeThreadId, setActiveThreadId] = useState<string | null>(null);
 
   const { data: rows, isLoading } = useHackathonBySlug(slug);
   const h = rows?.[0];
@@ -173,27 +585,6 @@ export function HackathonDetailClient({ slug }: { slug: string }) {
   const myReg = useMemo(
     () => (h?.id ? myRegs?.find((r) => r.hackathonId === h.id) ?? null : null),
     [myRegs, h?.id]
-  );
-
-  const { data: announcements } = useLiveQuery<Announcement>(
-    ["ann", h?.id ?? null],
-    h?.id ? () => query(collection(clientDb(), COLLECTIONS.HACKATHONS, h.id, SUB.ANNOUNCEMENTS), orderBy("createdAt", "desc")) : null
-  );
-
-  const { data: discussions } = useLiveQuery<DiscussionThread>(
-    ["disc", h?.id ?? null],
-    h?.id ? () => query(collection(clientDb(), COLLECTIONS.HACKATHONS, h.id, SUB.DISCUSSIONS), orderBy("createdAt", "desc")) : null
-  );
-
-  const { data: replies } = useLiveQuery<DiscussionReply>(
-    ["disc-replies", h?.id ?? null, activeThreadId],
-    h?.id && activeThreadId
-      ? () =>
-          query(
-            collection(clientDb(), COLLECTIONS.HACKATHONS, h.id, SUB.DISCUSSIONS, activeThreadId, SUB.REPLIES),
-            orderBy("createdAt", "asc")
-          )
-      : null
   );
 
   const { data: rawTeams } = useLiveQuery<Team>(
@@ -296,45 +687,6 @@ export function HackathonDetailClient({ slug }: { slug: string }) {
     }
   }
 
-  async function postThread(e: React.FormEvent) {
-    e.preventDefault();
-    if (!h || !firebaseUser || !firebaseReady() || !threadTitle.trim() || !threadBody.trim()) return;
-    setPostingThread(true);
-    try {
-      await addDoc(collection(clientDb(), COLLECTIONS.HACKATHONS, h.id, SUB.DISCUSSIONS), {
-        hackathonId: h.id,
-        authorId: firebaseUser.uid,
-        authorName: user?.displayName || firebaseUser.displayName || "Builder",
-        title: threadTitle.trim(),
-        body: threadBody.trim(),
-        replyCount: 0,
-        isAnswered: false,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
-      setThreadTitle("");
-      setThreadBody("");
-      toast.success("Question posted");
-    } catch {
-      toast.error("Couldn't post discussion");
-    } finally {
-      setPostingThread(false);
-    }
-  }
-
-  async function sendReply(threadId: string) {
-    if (!h || !replyText[threadId]?.trim()) return;
-    try {
-      await api(`/api/hackathons/${h.id}/discussions/reply`, {
-        method: "POST",
-        body: { threadId, body: replyText[threadId].trim() },
-      });
-      setReplyText((prev) => ({ ...prev, [threadId]: "" }));
-    } catch (e) {
-      toast.error("Reply failed", e instanceof Error ? e.message : undefined);
-    }
-  }
-
   const totalPrize = formatMajor((h.totalPrizeInPaise ?? 0) / 100, h.currency || "INR");
 
   return (
@@ -361,31 +713,6 @@ export function HackathonDetailClient({ slug }: { slug: string }) {
 
               <h1 className="font-display font-bold text-2xl sm:text-4xl text-slate-900 tracking-tight">{h.name}</h1>
               {h.tagline && <p className="text-sm sm:text-base text-slate-600">{h.tagline}</p>}
-
-              <div className="flex flex-wrap items-center gap-3 pt-2">
-                <div className="inline-flex items-center gap-3 px-3.5 py-2 rounded-2xl bg-gradient-to-r from-[#EEF4FF] to-white border-2 border-[#1565D8]/40 shadow-xs">
-                  <Avatar
-                    name={h.organizerName || "Organizer"}
-                    src={h.organizerPhotoURL || h.logoImage}
-                    size="sm"
-                    className="!rounded-xl bg-white border border-slate-200"
-                  />
-                  <div className="leading-tight">
-                    <span className="block text-[10px] font-extrabold uppercase tracking-wider text-[#1565D8]">
-                      Hosted By
-                    </span>
-                    <strong className="text-sm font-extrabold text-slate-900">{h.organizerName || "Organizer"}</strong>
-                  </div>
-                </div>
-                <Button
-                  variant={follow ? "primary" : "secondary"}
-                  size="sm"
-                  onClick={toggleFollow}
-                  leftIcon={follow ? <CheckCircle2 size={14} /> : <UserPlus size={14} />}
-                >
-                  {follow ? "Following Host" : "Follow Host"}
-                </Button>
-              </div>
             </div>
 
             {/* Right Action Card */}
@@ -496,6 +823,44 @@ export function HackathonDetailClient({ slug }: { slug: string }) {
                   <Calendar size={13} /> Download .ics
                 </button>
               </div>
+
+              <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-2.5">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="relative w-10 h-10 rounded-xl border border-slate-200 bg-white overflow-hidden flex items-center justify-center shrink-0">
+                    {h.organizerPhotoURL || h.logoImage ? (
+                      <Image
+                        src={(h.organizerPhotoURL || h.logoImage)!}
+                        alt={h.organizerName || "Host Company"}
+                        fill
+                        sizes="40px"
+                        className="object-contain p-1"
+                      />
+                    ) : (
+                      <Avatar name={h.organizerName || "Organizer"} size="sm" />
+                    )}
+                  </div>
+                  <div className="min-w-0 leading-tight">
+                    <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                      Host Company
+                    </span>
+                    <p className="text-xs sm:text-sm font-extrabold text-slate-900 truncate">
+                      {h.organizerName || "Organizer"}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={toggleFollow}
+                  className={`shrink-0 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full text-[11px] font-bold border transition-all cursor-pointer ${
+                    follow
+                      ? "bg-[#1565D8] text-white border-[#1565D8]"
+                      : "bg-[#EEF4FF] text-[#1565D8] border-[#B3D1FF] hover:bg-[#1565D8] hover:text-white"
+                  }`}
+                >
+                  {follow ? <CheckCircle2 size={12} /> : <UserPlus size={12} />}
+                  {follow ? "Following" : "Follow"}
+                </button>
+              </div>
             </aside>
           </div>
 
@@ -508,33 +873,72 @@ export function HackathonDetailClient({ slug }: { slug: string }) {
       {/* Tab Content */}
       <section className="container-app py-6 sm:py-8">
         {tab === "overview" && (
-          <div className="space-y-6">
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-              <div className="lg:col-span-8 card p-6 sm:p-8 space-y-5">
-                <p className="text-base font-medium text-slate-800">{h.summary}</p>
+          <div className="space-y-10">
+            <div className="space-y-6">
+              {/* Compact inline event metadata, community links & tech stack */}
+              <div className="flex flex-wrap items-center gap-2.5 pb-4 border-b border-slate-200 text-xs sm:text-sm">
+                <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white border border-slate-200 text-slate-700 font-medium">
+                  Team size: <strong className="text-slate-900">{h.minTeamSize}–{h.maxTeamSize}</strong> {h.allowSolo ? "(Solo allowed)" : ""}
+                </span>
+                <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white border border-slate-200 text-slate-700 font-medium">
+                  Eligibility: <strong className="text-slate-900">{h.studentsOnly ? "Students only" : "Open to all"}</strong>
+                </span>
+                {(h.whatsappUrl || (h.supportChannel && /whatsapp|wa\.me/i.test(h.supportChannel))) && (
+                  <a
+                    href={h.whatsappUrl || h.supportChannel}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white text-xs font-bold shadow-xs transition-all"
+                  >
+                    <MessageSquare size={13} /> WhatsApp Updates &amp; Winners
+                  </a>
+                )}
+                {(h.discordUrl || (h.supportChannel && !/whatsapp|wa\.me/i.test(h.supportChannel))) && (
+                  <a
+                    href={h.discordUrl || h.supportChannel}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-bold transition-all"
+                  >
+                    <ExternalLink size={13} /> Join Discord Community
+                  </a>
+                )}
+                {h.technologies?.map((t) => (
+                  <span key={t} className="px-2.5 py-1 rounded-full bg-[#EEF4FF] border border-[#DCE9FF] text-[#1565D8] text-xs font-semibold">
+                    {t}
+                  </span>
+                ))}
+              </div>
+
+              <div className="space-y-5">
+                {h.summary && <p className="text-base sm:text-lg font-medium text-slate-800 leading-relaxed">{h.summary}</p>}
                 <Markdown content={h.description} />
               </div>
-              <div className="lg:col-span-4 space-y-4">
-                <div className="card p-5 space-y-3 text-xs sm:text-sm">
-                  <h3 className="font-display font-bold text-base text-slate-900">Quick Info</h3>
-                  <p className="text-slate-600">
-                    Team size: <strong className="text-slate-900">{h.minTeamSize}–{h.maxTeamSize}</strong> {h.allowSolo ? "(Solo allowed)" : ""}
-                  </p>
-                  <p className="text-slate-600">
-                    Eligibility: <strong className="text-slate-900">{h.studentsOnly ? "Students only" : "Open to all"}</strong>
-                  </p>
-                  {h.technologies?.length > 0 && (
-                    <div className="flex flex-wrap gap-1.5 pt-2">
-                      {h.technologies.map((t) => (
-                        <span key={t} className="px-2.5 py-1 rounded-lg bg-[#EEF4FF] text-[#1565D8] text-xs font-semibold">
-                          {t}
-                        </span>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              </div>
             </div>
+
+            {(h.prizes?.length ?? 0) > 0 && (
+              <div className="space-y-5">
+                <div className="flex items-center justify-between gap-3">
+                  <div>
+                    <span className="section-tag">Rewards &amp; Honors</span>
+                    <h2 className="font-display font-extrabold text-xl sm:text-2xl text-slate-900 flex items-center gap-2">
+                      <Trophy size={22} className="text-amber-500" /> Hackathon Prizes
+                    </h2>
+                  </div>
+                  <span className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-gradient-to-r from-[#1565D8] to-[#0284C7] text-white text-xs font-extrabold shadow-sm">
+                    Total Pool: {totalPrize}
+                  </span>
+                </div>
+                <Prizes3DShowcase
+                  prizes={h.prizes!}
+                  currency={h.currency || "INR"}
+                  hostName={h.organizerName}
+                  hostLogo={h.organizerPhotoURL || h.logoImage}
+                />
+              </div>
+            )}
+
+            <Achievements3DShowcase mode={h.mode} />
 
             {(h.judgeInvites?.length ?? 0) > 0 && (
               <div className="card p-6 sm:p-8 space-y-5">
@@ -548,33 +952,12 @@ export function HackathonDetailClient({ slug }: { slug: string }) {
         )}
 
         {tab === "prizes" && (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            {(h.prizes ?? []).map((p) => (
-              <div key={p.id} className="card p-5 space-y-2">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <span className="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center shrink-0">
-                      <Trophy size={19} />
-                    </span>
-                    {p.rank ? (
-                      <span className="badge-amber">
-                        {p.rank === 1 ? "1st Place" : p.rank === 2 ? "2nd Place" : p.rank === 3 ? "3rd Place" : `${p.rank}th Place`}
-                      </span>
-                    ) : null}
-                  </div>
-                  {p.type === "cash" && p.cashAmount ? (
-                    <span className="font-display font-bold text-lg text-[#1565D8]">{formatMajor(p.cashAmount, p.currency || "INR")}</span>
-                  ) : (
-                    <span className="badge-aqua">
-                      <Gift size={11} /> Perks
-                    </span>
-                  )}
-                </div>
-                <h3 className="font-display font-bold text-base text-slate-900">{p.name}</h3>
-                {p.description && <p className="text-xs text-slate-600">{p.description}</p>}
-              </div>
-            ))}
-          </div>
+          <Prizes3DShowcase
+            prizes={h.prizes ?? []}
+            currency={h.currency || "INR"}
+            hostName={h.organizerName}
+            hostLogo={h.organizerPhotoURL || h.logoImage}
+          />
         )}
 
         {tab === "tracks" && (
@@ -710,87 +1093,6 @@ export function HackathonDetailClient({ slug }: { slug: string }) {
           </div>
         )}
 
-        {tab === "updates" && (
-          <div className="space-y-3 max-w-3xl">
-            {!announcements || announcements.length === 0 ? (
-              <EmptyState icon={<Megaphone size={22} />} title="No announcements yet" />
-            ) : (
-              announcements.map((a) => (
-                <div key={a.id} className="card p-5 space-y-2">
-                  <div className="flex items-center justify-between gap-2">
-                    <h3 className="font-display font-bold text-base text-slate-900">{a.title}</h3>
-                    <span className="text-xs text-slate-400">{formatInZone(toDate(a.createdAt), localTz)}</span>
-                  </div>
-                  <Markdown content={a.body} />
-                </div>
-              ))
-            )}
-          </div>
-        )}
-
-        {tab === "discussions" && (
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-            <div className="lg:col-span-5">
-              <form onSubmit={postThread} className="card p-5 space-y-3">
-                <h3 className="font-display font-bold text-base text-slate-900">Ask a Question</h3>
-                <Input placeholder="Topic / Question title" value={threadTitle} onChange={(e) => setThreadTitle(e.target.value)} required />
-                <Textarea rows={3} placeholder="Details..." value={threadBody} onChange={(e) => setThreadBody(e.target.value)} required />
-                <Button type="submit" loading={postingThread} disabled={!firebaseUser} leftIcon={<Send size={14} />}>
-                  {firebaseUser ? "Post Question" : "Sign in to post"}
-                </Button>
-              </form>
-            </div>
-            <div className="lg:col-span-7 space-y-3">
-              {!discussions || discussions.length === 0 ? (
-                <EmptyState icon={<MessageSquare size={22} />} title="No questions yet" />
-              ) : (
-                discussions.map((t) => (
-                  <div key={t.id} className="card p-5 space-y-3">
-                    <div className="flex items-start justify-between gap-3">
-                      <div>
-                        <h4 className="font-display font-bold text-base text-slate-900">{t.title}</h4>
-                        <p className="text-xs text-slate-500">
-                          {t.authorName} · {formatInZone(toDate(t.createdAt), localTz)}
-                        </p>
-                      </div>
-                      <Button variant="secondary" size="sm" onClick={() => setActiveThreadId(activeThreadId === t.id ? null : t.id)}>
-                        {t.replyCount} replies
-                      </Button>
-                    </div>
-                    <p className="text-sm text-slate-700">{t.body}</p>
-
-                    {activeThreadId === t.id && (
-                      <div className="pt-3 border-t border-slate-100 space-y-2.5">
-                        {(replies ?? []).map((r) => (
-                          <div key={r.id} className="p-3 rounded-xl bg-slate-50 text-xs space-y-1">
-                            <div className="flex items-center gap-2">
-                              <span className="font-bold text-slate-900">{r.authorName}</span>
-                              {r.isOrganizer && <span className="badge-violet text-[10px]">Organizer</span>}
-                            </div>
-                            <p className="text-slate-700">{r.body}</p>
-                          </div>
-                        ))}
-                        {firebaseUser && (
-                          <div className="flex gap-2 pt-1">
-                            <Input
-                              placeholder="Write a reply..."
-                              value={replyText[t.id] ?? ""}
-                              onChange={(e) => setReplyText((p) => ({ ...p, [t.id]: e.target.value }))}
-                            />
-                            <Button size="sm" onClick={() => void sendReply(t.id)}>
-                              Reply
-                            </Button>
-                          </div>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                ))
-              )}
-            </div>
-          </div>
-        )}
-
         {tab === "gallery" && (
           <div>
             {!submissions || submissions.length === 0 ? (
@@ -798,7 +1100,7 @@ export function HackathonDetailClient({ slug }: { slug: string }) {
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
                 {submissions.map((s) => (
-                  <Link key={s.id} href={`/projects?highlight=${s.projectId}`} className="card-hover p-5 space-y-2">
+                  <Link key={s.id} href={`/projects/${s.projectId}`} className="card-hover p-5 space-y-2">
                     <div className="flex items-center justify-between gap-2">
                       <StatusBadge status={s.status} />
                       {s.finalScore != null && <span className="text-xs font-bold text-[#1565D8]">Score: {s.finalScore}</span>}
@@ -806,7 +1108,7 @@ export function HackathonDetailClient({ slug }: { slug: string }) {
                     <h3 className="font-display font-bold text-base text-slate-900">{(s as unknown as { projectTitle?: string }).projectTitle || "Project"}</h3>
                     <p className="text-xs text-slate-600 line-clamp-2">{(s as unknown as { projectTagline?: string }).projectTagline}</p>
                     <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#1565D8] pt-1">
-                      <Heart size={12} /> View project <ExternalLink size={11} />
+                      View complete project <ExternalLink size={11} />
                     </span>
                   </Link>
                 ))}

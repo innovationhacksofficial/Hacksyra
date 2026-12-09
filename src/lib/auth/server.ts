@@ -99,11 +99,11 @@ export async function requireAdmin(): Promise<SessionUser> {
   return { ...user, role };
 }
 
-/** For non-admin user/organizer/judge areas: keep admins strictly in admin controls. */
+/** For non-admin user/organizer/judge areas: keep plain admins in /admin, allow super_admin everywhere. */
 export async function requireNonAdminUser(nextPath?: string): Promise<SessionUser> {
   const user = await requireUser(nextPath);
   const role = await freshRole(user.uid);
-  if (isAdminRole(role)) redirect("/admin");
+  if (role === "admin") redirect("/admin");
   return { ...user, role };
 }
 

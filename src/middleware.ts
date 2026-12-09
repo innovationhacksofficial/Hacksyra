@@ -42,7 +42,7 @@ export async function middleware(req: NextRequest) {
 
   const userControlRoutes = ["/dashboard", "/organizer", "/judge", "/onboarding"];
   const isUserControl = userControlRoutes.some((p) => pathname === p || pathname.startsWith(`${p}/`));
-  if (isUserControl && (session.role === "admin" || session.role === "super_admin")) {
+  if (isUserControl && session.role === "admin") {
     const url = req.nextUrl.clone();
     url.pathname = "/admin";
     url.search = "";

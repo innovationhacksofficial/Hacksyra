@@ -19,6 +19,14 @@ export const CATEGORIES = [
   "other",
 ] as const;
 
+const optionalImageUrl = z
+  .string()
+  .trim()
+  .refine((v) => !v || v.startsWith("/") || /^https?:\/\//i.test(v), "Invalid image URL")
+  .optional()
+  .or(z.literal(""))
+  .or(z.null());
+
 export const step1Schema = z.object({
   name: z.string().trim().min(3, "Event name must be at least 3 characters.").max(120),
   slug: z
@@ -27,18 +35,21 @@ export const step1Schema = z.object({
     .regex(SLUG_RE, "Slug must be 3–60 lowercase letters, numbers, or hyphens.")
     .refine((s) => !RESERVED_SLUGS.has(s), "This URL slug is reserved."),
   tagline: z.string().trim().min(6, "Add a concise tagline (6+ chars).").max(160),
-  category: z.enum(CATEGORIES),
+  category: z.string().trim().min(1, "Select a category.").default("ai_ml"),
   themes: z.array(z.string().trim().min(1)).max(10).default([]),
   technologies: z.array(z.string().trim().min(1)).max(15).default([]),
-  difficulty: z.enum(["beginner", "intermediate", "advanced", "open"]).default("open"),
+  difficulty: z.enum(["beginner", "intermediate", "advanced", "open", "all"]).default("open"),
   mode: z.enum(["online", "offline", "hybrid"]),
   visibility: z.enum(["public", "unlisted", "private", "invite_only"]),
   inviteCode: z.string().trim().max(40).optional(),
-  coverImage: z.string().url().optional().or(z.literal("")),
-  logoImage: z.string().url().optional().or(z.literal("")),
-  organizerName: z.string().trim().max(120).optional(),
-  organizerPhotoURL: z.string().url().optional().or(z.literal("")).or(z.null()),
-  bannerImages: z.array(z.string().url()).max(5).default([]),
+  coverImage: optionalImageUrl,
+  logoImage: optionalImageUrl,
+  organizerName: z.string().trim().max(120).optional().or(z.null()),
+  organizerPhotoURL: optionalImageUrl,
+  bannerImages: z
+    .array(z.string().trim().refine((v) => v.startsWith("/") || /^https?:\/\//i.test(v), "Invalid banner URL"))
+    .max(5)
+    .default([]),
 });
 
 export const faqSchema = z.object({
@@ -52,6 +63,25 @@ export const step2Schema = z.object({
   description: z.string().trim().min(40, "Description must be at least 40 characters.").max(20000),
   rules: z.string().trim().min(10, "Include rules or a code of conduct.").max(15000),
   contactEmail: z.string().trim().email("Enter a valid contact email."),
+  whatsappUrl: z
+    .string()
+    .trim()
+    .min(1, "WhatsApp link is required for hackathon updates and winners announcements.")
+    .max(300)
+    .refine(
+      (v) => /^https?:\/\//i.test(v) || /^(chat\.whatsapp\.com|wa\.me|whatsapp\.com)\//i.test(v),
+      "Enter a valid WhatsApp link (e.g. https://chat.whatsapp.com/...)."
+    ),
+  discordUrl: z
+    .string()
+    .trim()
+    .max(300)
+    .refine(
+      (v) => !v || /^https?:\/\//i.test(v) || /^discord\.(gg|com)\//i.test(v),
+      "Enter a valid Discord link (e.g. https://discord.gg/...)."
+    )
+    .optional()
+    .or(z.literal("")),
   supportChannel: z.string().trim().max(200).optional(),
   studentsOnly: z.boolean().default(false),
   minAge: z.number().int().min(13).max(99).optional().nullable(),
@@ -236,7 +266,7 @@ const STEP_TITLES = [
   "Dates & Timeline",
   "Judging Panel",
   "Tracks & Prizes",
-  "Pricing",
+  "Publish",
 ];
 
 /** Runs complete validation across steps 1–7 for both the Step 8 review checklist and server /submit. */

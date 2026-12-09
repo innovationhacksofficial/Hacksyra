@@ -24,7 +24,7 @@ export const POST = route<{ id: string } extends never ? never : undefined, { id
       throw Errors.forbidden("Only the organizer can submit this hackathon.");
     }
 
-    const allowedFrom = ["draft", "payment_pending", "more_info_required", "rejected"];
+    const allowedFrom = ["draft", "payment_pending", "more_info_required", "rejected", "pending_review"];
     if (!allowedFrom.includes(h.status)) {
       throw Errors.conflict(`Hackathon is already "${h.status}".`);
     }
