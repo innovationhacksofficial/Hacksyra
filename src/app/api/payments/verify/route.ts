@@ -6,6 +6,8 @@ import { finalizeCapturedPayment } from "@/lib/server/payments";
 import { adminDb } from "@/lib/firebase/admin";
 import { COLLECTIONS } from "@/lib/firebase/collections";
 
+export const maxDuration = 30;
+
 const Body = z.object({
   orderId: z.string().min(4),
   razorpayOrderId: z.string().optional(),

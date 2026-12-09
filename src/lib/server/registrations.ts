@@ -3,7 +3,9 @@ import { nanoid } from "nanoid";
 import { adminAuth, adminDb, FieldValue, Timestamp } from "@/lib/firebase/admin";
 import { COLLECTIONS, DOCS } from "@/lib/firebase/collections";
 import { isRazorpayServerConfigured, serverEnv } from "@/lib/env";
-import { razorpay, signTicket, verifyTicketCode } from "@/lib/payments/razorpay";
+import { createGlobalRazorpayOrder, signTicket, verifyTicketCode } from "@/lib/payments/razorpay";
+import { normalizeCurrency } from "@/lib/payments/currencies";
+import { incrementShardedCounter, shouldRunProbabilisticSweep } from "@/lib/server/sharded-counters";
 import { computeRegistrationPricing } from "@/lib/payments/pricing";
 import { isLive, isRegistrationOpenAt } from "@/lib/domain/status";
 import { toMillis } from "@/lib/domain/dates";
@@ -11,7 +13,7 @@ import { formatMoney } from "@/lib/domain/money";
 import { Errors } from "@/lib/server/api";
 import { audit } from "@/lib/server/audit";
 import { notify } from "@/lib/server/notify";
-import { buildRegistrationCongratsEmail } from "@/lib/email/templates";
+import { buildRegistrationCongratsEmail, buildStarterKitRegistrationEmail } from "@/lib/email/templates";
 import { RESERVATION_MS, refundPayment } from "@/lib/server/payments";
 import type { Hackathon, RegistrationQuestion } from "@/types";
 import type { OrderDoc } from "@/types/commerce";
@@ -75,10 +77,14 @@ export async function createOrRetryRegistration(params: {
   skills?: string[];
   portfolioUrl?: string;
   participationMode?: "solo" | "team";
+  currency?: string;
   answers?: Record<string, string>;
   age?: number;
 }) {
-  await releaseExpiredReservations(10).catch(() => {});
+  // Non-blocking periodic reservation sweep so 100K concurrent checkouts never block on Firestore cleanup queries
+  if (shouldRunProbabilisticSweep(30_000)) {
+    void releaseExpiredReservations(10).catch(() => {});
+  }
 
   const db = adminDb();
   const hRef = db.collection(COLLECTIONS.HACKATHONS).doc(params.hackathonId);
@@ -215,7 +221,16 @@ export async function createOrRetryRegistration(params: {
             }
           : null
       )
-    : { ok: true as const, subtotal: 0, discount: 0, total: 0 };
+    : {
+        ok: true as const,
+        subtotal: 0,
+        discount: 0,
+        ticketTotal: 0,
+        gstAmount: 0,
+        platformFeeAmount: 0,
+        organizerNetAmount: 0,
+        total: 0,
+      };
 
   if (!priceCheck.ok) throw Errors.badRequest(priceCheck.reason);
 
@@ -308,7 +323,6 @@ export async function createOrRetryRegistration(params: {
           },
           { merge: true }
         );
-        tx.set(db.collection(COLLECTIONS.STATS).doc(DOCS.PLATFORM_STATS), { totalRegistrations: FieldValue.increment(1), updatedAt: now }, { merge: true });
       }
       if (couponDoc) {
         tx.update(db.collection(COLLECTIONS.COUPONS).doc(couponDoc.id), { usedCount: FieldValue.increment(1), updatedAt: now });
@@ -316,17 +330,45 @@ export async function createOrRetryRegistration(params: {
       return regStatus;
     });
 
-    const emailContent = buildRegistrationCongratsEmail({
-      participantName: userName,
-      hackathonName: h.name,
-      hackathonSlug: h.slug,
-      ticketNumber: finalStatus === "confirmed" ? ticketNumber : undefined,
-      tierName: String(tierData?.name ?? "Free Pass"),
-      amountPaidPaise: 0,
-      currency: h.currency || "INR",
-      trackName: trackName ?? undefined,
-      status: finalStatus,
-    });
+    if (finalStatus === "confirmed") {
+      await Promise.allSettled([
+        incrementShardedCounter(COLLECTIONS.STATS, DOCS.PLATFORM_STATS, { totalRegistrations: 1 }),
+        incrementShardedCounter(COLLECTIONS.HACKATHONS, params.hackathonId, { registrationCount: 1 }),
+      ]);
+    }
+
+    const useCustomStarterKit =
+      finalStatus === "confirmed" &&
+      h.starterKitEmail?.enabled !== false &&
+      Boolean(h.starterKitEmail?.subject?.trim() && h.starterKitEmail?.content?.trim());
+
+    const emailContent = useCustomStarterKit
+      ? buildStarterKitRegistrationEmail({
+          participantName: userName,
+          hackathonName: h.name,
+          hackathonSlug: h.slug,
+          ticketNumber: ticketNumber,
+          tierName: String(tierData?.name ?? "Free Pass"),
+          amountPaidPaise: 0,
+          currency: h.currency || "INR",
+          trackName: trackName ?? undefined,
+          status: finalStatus,
+          starterKitSubject: h.starterKitEmail!.subject,
+          starterKitContent: h.starterKitEmail!.content,
+          whatsappUrl: h.whatsappUrl,
+          discordUrl: h.discordUrl,
+        })
+      : buildRegistrationCongratsEmail({
+          participantName: userName,
+          hackathonName: h.name,
+          hackathonSlug: h.slug,
+          ticketNumber: finalStatus === "confirmed" ? ticketNumber : undefined,
+          tierName: String(tierData?.name ?? "Free Pass"),
+          amountPaidPaise: 0,
+          currency: h.currency || "INR",
+          trackName: trackName ?? undefined,
+          status: finalStatus,
+        });
 
     await Promise.all([
       notify({
@@ -343,6 +385,7 @@ export async function createOrRetryRegistration(params: {
         hackathonId: params.hackathonId,
         email: {
           subject: emailContent.subject,
+          ...(h.contactEmail ? { replyTo: h.contactEmail } : {}),
           layout: {
             title: emailContent.title,
             bodyHtml: emailContent.bodyHtml,
@@ -372,7 +415,8 @@ export async function createOrRetryRegistration(params: {
     };
   }
 
-  // ── PAID PATH: RESERVE SEAT + RAZORPAY ORDER ──
+  // ── PAID PATH: RESERVE SEAT + RAZORPAY GLOBAL ORDER ──
+  const requestedCurrency = normalizeCurrency(params.currency);
   const rzpReady = isRazorpayServerConfigured();
   const devBypass = !rzpReady && serverEnv.paymentsDevBypass;
   if (!rzpReady && !devBypass) throw Errors.notConfigured("Payments (Razorpay)");
@@ -383,14 +427,18 @@ export async function createOrRetryRegistration(params: {
   const orderNumber = `HS-${Date.now().toString(36).toUpperCase()}`;
 
   let rzpOrderId = `order_dev_${nanoid(12)}`;
+  let chargeAmount = priceCheck.total;
+  let chargeCurrency: string = "INR";
   if (rzpReady) {
-    const rzpOrder = await razorpay().orders.create({
-      amount: priceCheck.total,
-      currency: "INR",
+    const rzpOrder = await createGlobalRazorpayOrder({
+      inrPaise: priceCheck.total,
+      requestedCurrency,
       receipt: orderId,
       notes: { kind: "registration", hackathonId: params.hackathonId, tierId: params.tierId!, orderId, uid: params.uid },
     });
     rzpOrderId = rzpOrder.id;
+    chargeAmount = rzpOrder.amount;
+    chargeCurrency = rzpOrder.currency;
   }
 
   const tierRef = db.collection(COLLECTIONS.TICKET_TIERS).doc(params.tierId!);
@@ -459,8 +507,13 @@ export async function createOrRetryRegistration(params: {
       couponId: couponDoc?.id,
       subtotal: priceCheck.subtotal,
       discountAmount: priceCheck.discount,
-      total: priceCheck.total,
-      currency: "INR",
+      ticketAmount: priceCheck.ticketTotal,
+      gstAmount: priceCheck.gstAmount,
+      platformFeeAmount: priceCheck.platformFeeAmount,
+      organizerNetAmount: priceCheck.organizerNetAmount,
+      total: chargeAmount,
+      currency: chargeCurrency,
+      baseInrPaise: priceCheck.total,
       status: "pending",
       paymentProvider: devBypass ? "dev" : "razorpay",
       razorpayOrderId: rzpOrderId,
@@ -479,26 +532,29 @@ export async function createOrRetryRegistration(params: {
       organizerId: h.organizerId,
       provider: devBypass ? "dev" : "razorpay",
       providerOrderId: rzpOrderId,
-      amount: priceCheck.total,
-      currency: "INR",
+      amount: chargeAmount,
+      currency: chargeCurrency,
       status: "pending",
       createdAt: now,
       updatedAt: now,
     });
   });
 
-  return {
-    requiresPayment: true,
-    orderId,
-    razorpayOrderId: rzpOrderId,
-    amount: priceCheck.total,
-    discount: priceCheck.discount,
-    subtotal: priceCheck.subtotal,
-    currency: "INR",
-    keyId: rzpReady ? serverEnv.razorpayKeyId : "",
-    devBypass,
-    status: "awaiting_payment",
-  };
+    return {
+      requiresPayment: true,
+      orderId,
+      razorpayOrderId: rzpOrderId,
+      amount: chargeAmount,
+      discount: priceCheck.discount,
+      subtotal: priceCheck.subtotal,
+      ticketAmount: priceCheck.ticketTotal,
+      gstAmount: priceCheck.gstAmount,
+      platformFeeAmount: priceCheck.platformFeeAmount,
+      currency: chargeCurrency,
+      keyId: rzpReady ? serverEnv.razorpayKeyId : "",
+      devBypass,
+      status: "awaiting_payment",
+    };
 }
 
 export async function cancelRegistration(params: { registrationId: string; uid: string; email?: string; reason?: string }) {

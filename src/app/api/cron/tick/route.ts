@@ -8,6 +8,7 @@ import { pickReminderWindow } from "@/lib/domain/reminders";
 import { sendEmail } from "@/lib/email/send";
 import { judgingPeriodStartedEmail } from "@/lib/email/templates";
 import { releaseExpiredReservations } from "@/lib/server/registrations";
+import { rollupShardedCounterToParent } from "@/lib/server/sharded-counters";
 import { notify } from "@/lib/server/notify";
 import { audit } from "@/lib/server/audit";
 import type { Hackathon, JudgeInvite } from "@/types";
@@ -22,7 +23,15 @@ export async function GET(req: NextRequest) {
 
   const db = adminDb();
   const now = Date.now();
-  const releasedReservations = await releaseExpiredReservations(50).catch(() => 0);
+  const [releasedReservations] = await Promise.all([
+    releaseExpiredReservations(50).catch(() => 0),
+    rollupShardedCounterToParent(COLLECTIONS.STATS, DOCS.PLATFORM_STATS, [
+      "totalRegistrations",
+      "listingFeeRevenueInPaise",
+      "gstCollectedInPaise",
+      "innovationHacksFeeRevenueInPaise",
+    ]).catch(() => {}),
+  ]);
 
   const liveSnap = await db
     .collection(COLLECTIONS.HACKATHONS)

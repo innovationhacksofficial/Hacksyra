@@ -17,10 +17,10 @@ import { api, ApiClientError } from "@/lib/api-client";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { validateAllWizardSteps } from "@/lib/domain/hackathon-schema";
 import { isLive } from "@/lib/domain/status";
-import { Button, ErrorState, Skeleton, StatusBadge, useToast } from "@/components/ui";
+import { Button, ErrorState, OrbLoader, StatusBadge, useToast } from "@/components/ui";
 import { useHackathonDraft } from "./useHackathonDraft";
 import { Step1Basics, Step2Details, Step3Location, Step4Timeline } from "./Step1To4";
-import { Step5JudgingPanel, Step6TracksPrizes, Step8Pricing } from "./Step5To9";
+import { Step5JudgingPanel, Step6TracksPrizes, Step7StarterKit, Step8Pricing } from "./Step5To9";
 
 const PRIMARY_BTN =
   "!rounded-full !bg-gradient-to-r !from-[#1565D8] !via-[#0284C7] !to-[#2563EB] !text-white !font-bold !border-0 !shadow-[0_10px_24px_-6px_rgba(21,101,216,0.45)] hover:!shadow-[0_14px_28px_-6px_rgba(21,101,216,0.58)] hover:!-translate-y-0.5 active:!scale-[0.98] !transition-all !duration-200";
@@ -34,7 +34,8 @@ const STEPS = [
   { id: 4, title: "Dates & Timeline" },
   { id: 5, title: "Judging Panel" },
   { id: 6, title: "Tracks & Prizes" },
-  { id: 7, title: "Publish" },
+  { id: 7, title: "Starter Kit" },
+  { id: 8, title: "Publish" },
 ];
 
 export function WizardShell() {
@@ -50,6 +51,7 @@ export function WizardShell() {
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
   const [publishing, setPublishing] = useState(false);
+  const [savingStep, setSavingStep] = useState(false);
   const [savingRedirect, setSavingRedirect] = useState(false);
   const [publishAttempted, setPublishAttempted] = useState(false);
   const [publishError, setPublishError] = useState<string | null>(null);
@@ -81,12 +83,23 @@ export function WizardShell() {
     void createNewDraft();
   }, [draftId, firebaseUser?.uid, createNewDraft]);
 
-  function goToStep(next: number) {
-    const clamped = Math.max(1, Math.min(7, next));
+  async function goToStep(next: number) {
+    const clamped = Math.max(1, Math.min(STEPS.length, next));
     if (draft) {
-      const done = Array.from(new Set([...(draft.completedSteps ?? []), step])).filter((s) => s >= 1 && s <= 7);
-      // For drafts, flush step progress immediately; for live hackathons, stage it until Save Live Changes.
-      queuePatch({ completedSteps: done, completionPercentage: Math.round((done.length / 7) * 100) }, !liveMode);
+      const done = Array.from(new Set([...(draft.completedSteps ?? []), step])).filter(
+        (s) => s >= 1 && s <= STEPS.length
+      );
+      queuePatch({ completedSteps: done, completionPercentage: Math.round((done.length / STEPS.length) * 100) }, false);
+      setSavingStep(true);
+      try {
+        const res = await flush();
+        if (!res.ok) {
+          toast.error("Couldn't save changes", "Please check your edits and try again.");
+          return;
+        }
+      } finally {
+        setSavingStep(false);
+      }
     }
     setPublishError(null);
     setStep(clamped);
@@ -104,6 +117,7 @@ export function WizardShell() {
       }
       const targetSlug = res.slug || draft.slug;
       toast.success("Hackathon updated!", "Redirecting to hackathon home page.");
+      router.refresh();
       if (targetSlug) router.push(`/hackathons/${targetSlug}`);
       else router.push("/hackathons");
     } finally {
@@ -163,22 +177,16 @@ export function WizardShell() {
       );
     }
     return (
-      <div className="space-y-5">
-        <div className="flex items-center gap-3">
-          <Loader2 size={18} className="animate-spin text-[#1565D8]" />
-          <p className="text-sm font-semibold text-slate-700">Opening New Hackathon Draft (Step 1 of 7)...</p>
-        </div>
-        <Skeleton className="h-14 w-full rounded-2xl" />
-        <Skeleton className="h-96 w-full rounded-2xl" />
+      <div className="py-16 flex items-center justify-center">
+        <OrbLoader size="md" label={`Opening New Hackathon Draft (Step 1 of ${STEPS.length})...`} />
       </div>
     );
   }
 
   if (isLoading) {
     return (
-      <div className="space-y-4">
-        <Skeleton className="h-12 w-72" />
-        <Skeleton className="h-96 w-full rounded-2xl" />
+      <div className="py-16 flex items-center justify-center">
+        <OrbLoader size="md" label="Loading Hackathon Builder..." />
       </div>
     );
   }
@@ -210,9 +218,15 @@ export function WizardShell() {
             </span>
           )}
           {saveState === "dirty" && (
-            <Button size="sm" loading={savingRedirect} onClick={() => void handleSaveAndGoHome()} className={PRIMARY_BTN}>
-              Save &amp; View Hackathon Home
-            </Button>
+            liveMode ? (
+              <Button size="sm" loading={savingRedirect} onClick={() => void handleSaveAndGoHome()} className={PRIMARY_BTN}>
+                Save &amp; View Hackathon Home
+              </Button>
+            ) : (
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-50 border border-amber-200 text-amber-800">
+                Unsaved edits — saves on Save &amp; Continue
+              </span>
+            )
           )}
           {saveState === "saved" && (
             <span className="inline-flex items-center gap-1.5 text-emerald-700">
@@ -225,7 +239,14 @@ export function WizardShell() {
             </button>
           )}
           {draft.slug && draft.isListed && (
-            <Button variant="secondary" size="sm" href={`/hackathons/${draft.slug}`} leftIcon={<Eye size={13} />} className={SECONDARY_BTN}>
+            <Button
+              variant="secondary"
+              size="sm"
+              loading={savingRedirect}
+              onClick={() => void handleSaveAndGoHome()}
+              leftIcon={<Eye size={13} />}
+              className={SECONDARY_BTN}
+            >
               View Live
             </Button>
           )}
@@ -247,7 +268,7 @@ export function WizardShell() {
             <button
               key={s.id}
               type="button"
-              onClick={() => goToStep(s.id)}
+              onClick={() => void goToStep(s.id)}
               className={`shrink-0 inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold border transition-colors ${
                 active
                   ? "bg-[#1565D8] text-white border-[#1565D8]"
@@ -263,9 +284,9 @@ export function WizardShell() {
         })}
       </div>
 
-      {/* Desktop Top Horizontal Step Bar (evenly spaced like Devpost secondary tabs) */}
+      {/* Desktop Top Horizontal Step Bar */}
       <div className="hidden lg:block bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
-        <div className="grid grid-cols-7 divide-x divide-slate-100">
+        <div className="grid grid-cols-8 divide-x divide-slate-100">
           {STEPS.map((s) => {
             const active = s.id === step;
             const done = draft.completedSteps?.includes(s.id);
@@ -273,7 +294,7 @@ export function WizardShell() {
               <button
                 key={s.id}
                 type="button"
-                onClick={() => goToStep(s.id)}
+                onClick={() => void goToStep(s.id)}
                 className={`relative flex flex-col items-center justify-center px-2 py-3 text-center transition-colors ${
                   active
                     ? "bg-[#EEF4FF]/60 text-[#1565D8]"
@@ -309,9 +330,10 @@ export function WizardShell() {
         {step === 4 && <Step4Timeline data={draft} patch={queuePatch} />}
         {step === 5 && <Step5JudgingPanel data={draft} patch={queuePatch} flush={flush} />}
         {step === 6 && <Step6TracksPrizes data={draft} patch={queuePatch} />}
-        {step === 7 && <Step8Pricing data={draft} patch={queuePatch} />}
+        {step === 7 && <Step7StarterKit data={draft} patch={queuePatch} />}
+        {step === 8 && <Step8Pricing data={draft} patch={queuePatch} />}
 
-        {step === 7 && publishAttempted && !liveMode && (() => {
+        {step === 8 && publishAttempted && !liveMode && (() => {
           const issues = validateAllWizardSteps(draft, { requireFutureDates: true });
           if (issues.length === 0) return null;
           return (
@@ -327,7 +349,7 @@ export function WizardShell() {
                       <p key={idx}>• {errMsg}</p>
                     ))}
                   </div>
-                  <Button variant="secondary" size="sm" onClick={() => goToStep(item.step)}>
+                  <Button variant="secondary" size="sm" onClick={() => void goToStep(item.step)}>
                     Fix
                   </Button>
                 </div>
@@ -336,7 +358,7 @@ export function WizardShell() {
           );
         })()}
 
-        {step === 7 && publishError && (
+        {step === 8 && publishError && (
           <div role="alert" className="p-3.5 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700 flex items-center gap-2">
             <AlertCircle size={15} className="shrink-0" />
             <span>{publishError}</span>
@@ -347,8 +369,8 @@ export function WizardShell() {
         <div className="hidden sm:flex items-center justify-between gap-3 pt-5 border-t border-slate-100">
           <Button
             variant="secondary"
-            disabled={step === 1}
-            onClick={() => goToStep(step - 1)}
+            disabled={step === 1 || savingStep}
+            onClick={() => void goToStep(step - 1)}
             leftIcon={<ArrowLeft size={15} />}
             className={SECONDARY_BTN}
           >
@@ -366,8 +388,13 @@ export function WizardShell() {
                 Save Dates &amp; Open Hackathon Home
               </Button>
             )}
-            {step < 7 ? (
-              <Button onClick={() => goToStep(step + 1)} rightIcon={<ArrowRight size={15} />} className={PRIMARY_BTN}>
+            {step < STEPS.length ? (
+              <Button
+                loading={savingStep}
+                onClick={() => void goToStep(step + 1)}
+                rightIcon={<ArrowRight size={15} />}
+                className={PRIMARY_BTN}
+              >
                 Save &amp; Continue
               </Button>
             ) : (
@@ -389,15 +416,21 @@ export function WizardShell() {
         <Button
           variant="secondary"
           size="sm"
-          disabled={step === 1}
-          onClick={() => goToStep(step - 1)}
+          disabled={step === 1 || savingStep}
+          onClick={() => void goToStep(step - 1)}
           leftIcon={<ArrowLeft size={14} />}
           className={`flex-1 ${SECONDARY_BTN}`}
         >
           Back
         </Button>
-        {step < 7 ? (
-          <Button size="sm" onClick={() => goToStep(step + 1)} rightIcon={<ArrowRight size={14} />} className={`flex-1 ${PRIMARY_BTN}`}>
+        {step < STEPS.length ? (
+          <Button
+            size="sm"
+            loading={savingStep}
+            onClick={() => void goToStep(step + 1)}
+            rightIcon={<ArrowRight size={14} />}
+            className={`flex-1 ${PRIMARY_BTN}`}
+          >
             Save &amp; Next
           </Button>
         ) : (

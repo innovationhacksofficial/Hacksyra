@@ -14,7 +14,7 @@ export type NotifyInput = {
   hackathonId?: string;
   metadata?: Record<string, string | number | boolean>;
   /** If set, also email the user (respecting their email preferences). */
-  email?: { subject?: string; layout?: Partial<EmailLayoutInput>; force?: boolean };
+  email?: { subject?: string; replyTo?: string; layout?: Partial<EmailLayoutInput>; force?: boolean };
 };
 
 /** Creates an in-app notification (real-time via onSnapshot) and optionally emails the user. */
@@ -46,6 +46,7 @@ export async function notify(input: NotifyInput): Promise<void> {
     await sendEmail({
       to: u.email,
       subject: input.email.subject ?? input.title,
+      ...(input.email.replyTo ? { replyTo: input.email.replyTo } : {}),
       tag: input.type,
       html: renderEmail({
         title: input.title,

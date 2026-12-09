@@ -3,7 +3,7 @@
 import { Suspense, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { collection, doc, limit, query, where } from "firebase/firestore";
-import { ArrowLeft, Calendar, ChevronRight, CreditCard, Download, Landmark, RotateCcw, Search, Trophy, Wallet } from "lucide-react";
+import { ArrowLeft, Calendar, ChevronRight, CreditCard, Download, Landmark, Receipt, RotateCcw, Search, Trophy, Wallet } from "lucide-react";
 import { clientDb } from "@/lib/firebase/client";
 import { COLLECTIONS } from "@/lib/firebase/collections";
 import { useAuth } from "@/components/providers/AuthProvider";
@@ -100,10 +100,11 @@ function OrganizerPaymentsInner() {
     return eventsList.filter((e) => `${e.name ?? ""} ${e.slug ?? ""}`.toLowerCase().includes(q));
   }, [eventsList, eventSearch]);
 
-  const grossParticipantRevenue = participantOrders
-    .filter((o) => o.status === "paid")
-    .reduce((sum, o) => sum + o.total, 0);
-  const totalPaidCount = participantOrders.filter((o) => o.status === "paid").length;
+  const paidOrders = participantOrders.filter((o) => o.status === "paid");
+  const grossParticipantRevenue = paidOrders.reduce((sum, o) => sum + (o.baseInrPaise ?? o.total), 0);
+  const totalGstCollected = paidOrders.reduce((sum, o) => sum + (o.gstAmount ?? 0), 0);
+  const organizerNetSettlement = Math.max(0, grossParticipantRevenue - totalGstCollected);
+  const totalPaidCount = paidOrders.length;
 
   function exportSelectedCsv() {
     if (!selectedEvent || !selectedEventOrders.length) return;
@@ -185,13 +186,27 @@ function OrganizerPaymentsInner() {
 
       {!selectedEvent ? (
         <>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <StatCard
-              label="Total Participant Revenue"
+              label="Total Collected (Incl. GST)"
               value={formatMoney(grossParticipantRevenue)}
               icon={<Wallet size={18} />}
+              tone="blue"
+              hint={`${totalPaidCount} paid participant(s)`}
+            />
+            <StatCard
+              label="Organizer Net Payout"
+              value={formatMoney(organizerNetSettlement)}
+              icon={<Landmark size={18} />}
               tone="green"
-              hint={`${totalPaidCount} paid participant(s) across ${eventsList.length} event(s)`}
+              hint="Delivered within 7 days after registration ends"
+            />
+            <StatCard
+              label="GST Collected (₹3 / Ticket)"
+              value={formatMoney(totalGstCollected)}
+              icon={<Receipt size={18} />}
+              tone="violet"
+              hint="₹3 flat GST per paid ticket · 0% organizer fee"
             />
             <StatCard
               label="Your Hosted Events"
@@ -223,7 +238,7 @@ function OrganizerPaymentsInner() {
                   </p>
                 )}
                 <p className="text-[11px] font-semibold text-[#1565D8]">
-                  Your registration amount will be delivered within 7 days once registration has ended.
+                  Your registration amount (+₹3 flat GST collected per registration; 0% organizer fee) will be delivered within 7 days once registration has ended.
                 </p>
                 {payoutSummary?.ticketsSold ? (
                   <p className="text-emerald-700 font-semibold">

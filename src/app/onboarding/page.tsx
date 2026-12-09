@@ -21,7 +21,7 @@ import { clientDb, firebaseReady } from "@/lib/firebase/client";
 import { COLLECTIONS } from "@/lib/firebase/collections";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { homeForRole, safeNext } from "@/lib/auth/roles";
-import { Button, Input, Select, Textarea, useToast } from "@/components/ui";
+import { Button, Input, OrbLoader, Select, Textarea, useToast } from "@/components/ui";
 import type { SocialLink } from "@/types";
 
 const STEPS = [
@@ -569,7 +569,7 @@ function OnboardingInner() {
 
 export default function OnboardingPage() {
   return (
-    <Suspense fallback={<div className="min-h-screen bg-[#F0F5FF] flex items-center justify-center"><div className="w-8 h-8 border-2 border-slate-300 border-t-[#1565D8] rounded-full animate-spin" /></div>}>
+    <Suspense fallback={<OrbLoader fullScreen size="md" label="Loading Onboarding..." />}>
       <OnboardingInner />
     </Suspense>
   );

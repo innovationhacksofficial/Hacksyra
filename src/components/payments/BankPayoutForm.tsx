@@ -132,7 +132,7 @@ export function BankPayoutForm({ org, user, compact = false, headerAction }: Ban
           <Clock size={18} />
         </div>
         <p className="text-xs sm:text-sm font-extrabold text-slate-900">
-          Your registration amount will be delivered within 7 days once registration has ended.
+          Your registration amount (+₹3 flat GST collected at checkout; 0% organizer fee) will be delivered within 7 days once registration has ended.
         </p>
       </div>
 
@@ -212,7 +212,7 @@ export function BankPayoutForm({ org, user, compact = false, headerAction }: Ban
           <div>
             <p className="font-extrabold text-slate-900">Verified Razorpay + Direct Settlement Tracking</p>
             <p className="mt-0.5 font-bold leading-relaxed">
-              Every paid participant ticket is verified through Razorpay and automatically logged to your settlement ledger in{" "}
+              Every paid participant ticket adds ₹3 flat GST at checkout and logs 100% of your ticket fee to your settlement ledger in{" "}
               <strong className="text-[#1565D8]">Organizer → Payments</strong> using these saved Bank &amp; Phone details.
             </p>
           </div>

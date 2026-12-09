@@ -74,7 +74,8 @@ export async function resolveUser(req: NextRequest): Promise<SessionUser | null>
   const authz = req.headers.get("authorization");
   if (authz?.startsWith("Bearer ")) {
     try {
-      const d = await adminAuth().verifyIdToken(authz.slice(7), true);
+      // Fast local RS256 verification (checkRevoked = false) prevents 100K RPS outbound auth network bottlenecks.
+      const d = await adminAuth().verifyIdToken(authz.slice(7), false);
       return {
         uid: d.uid,
         email: d.email,
@@ -92,7 +93,7 @@ export async function resolveUser(req: NextRequest): Promise<SessionUser | null>
   const c = jar.get(SESSION_COOKIE)?.value;
   if (!c) return null;
   try {
-    const d = await adminAuth().verifySessionCookie(c, true);
+    const d = await adminAuth().verifySessionCookie(c, false);
     return {
       uid: d.uid,
       email: d.email,
@@ -180,7 +181,13 @@ export function route<B = undefined, P = Record<string, string>>(
       if (opts.rateLimit) {
         const key = `${opts.rateLimit.name ?? req.nextUrl.pathname}:${user?.uid ?? ip}`;
         const r = await rateLimit(key, opts.rateLimit.limit, opts.rateLimit.windowSec);
-        if (!r.ok) throw Errors.tooMany();
+        if (!r.ok) {
+          const retryAfterSec = Math.max(1, Math.ceil((r.resetAt - Date.now()) / 1000));
+          return NextResponse.json(
+            { error: { code: "rate_limited", message: "Too many requests. Please slow down and try again shortly." } },
+            { status: 429, headers: { "Retry-After": String(retryAfterSec) } }
+          );
+        }
       }
 
       let body = undefined as B;

@@ -44,6 +44,13 @@ import { useHackathonBySlug } from "@/lib/data/hooks";
 import { useLiveDoc, useLiveQuery } from "@/lib/data/live";
 import { api, ApiClientError } from "@/lib/api-client";
 import { openRazorpayCheckout } from "@/lib/payments/checkout";
+import { computeRegistrationFeeBreakdown } from "@/lib/payments/pricing";
+import {
+  CURRENCY_MAP,
+  SUPPORTED_CURRENCIES,
+  convertInrPaiseToCurrency,
+  type SupportedCurrency,
+} from "@/lib/payments/currencies";
 import { uploadToStorage } from "@/lib/storage/upload";
 import { formatMoney } from "@/lib/domain/money";
 import { formatInZone, toDate, toMillis } from "@/lib/domain/dates";
@@ -203,6 +210,7 @@ export default function RegisterHackathonPage() {
   const [participationMode, setParticipationMode] = useState<"solo" | "team">("solo");
 
   const [selectedTierId, setSelectedTierId] = useState<string>("");
+  const [paymentCurrency, setPaymentCurrency] = useState<SupportedCurrency>("INR");
   const [selectedTrackId, setSelectedTrackId] = useState<string>("");
   const [inviteCode, setInviteCode] = useState<string>("");
   const [answers, setAnswers] = useState<Record<string, string>>({});
@@ -1651,6 +1659,7 @@ export default function RegisterHackathonPage() {
           phone: phone.trim() || undefined,
           college: college.trim() || undefined,
           participationMode,
+          currency: paymentCurrency,
           answers,
         },
       });
@@ -1766,7 +1775,9 @@ export default function RegisterHackathonPage() {
   }
 
   const displaySubtotal = activeTier?.price ?? 0;
-  const displayTotal = couponState?.ok ? couponState.total : displaySubtotal;
+  const displayTicketAfterCoupon = couponState?.ok ? couponState.total : displaySubtotal;
+  const feeBreakdown = computeRegistrationFeeBreakdown(hackathon?.isFree ? 0 : displayTicketAfterCoupon);
+  const displayTotal = feeBreakdown.total;
 
   return (
     <div className="w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 py-6 sm:py-8 space-y-5">
@@ -2053,19 +2064,57 @@ export default function RegisterHackathonPage() {
               </div>
             )}
 
-            <div className="p-4 rounded-2xl bg-[#EEF4FF]/60 border border-[#B3D1FF] space-y-2">
+            <div className="p-4 rounded-2xl bg-[#EEF4FF]/60 border border-[#B3D1FF] space-y-2.5">
+              {!hackathon.isFree && displayTotal > 0 && (
+                <div className="space-y-1 text-xs text-slate-600 pb-2 border-b border-[#B3D1FF]/60">
+                  <div className="flex items-center justify-between">
+                    <span>Registration Fee</span>
+                    <span className="font-semibold text-slate-900 tabular-nums">{formatMoney(feeBreakdown.ticketTotal)}</span>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span>GST (Flat Tax)</span>
+                    <span className="font-semibold text-slate-900 tabular-nums">+ {formatMoney(feeBreakdown.gstAmount)}</span>
+                  </div>
+                </div>
+              )}
               <div className="flex items-center justify-between text-xs font-bold text-slate-600">
                 <span>Total Due</span>
                 <span className="font-display text-xl text-[#1565D8]">
-                  {hackathon.isFree || displayTotal === 0 ? "Free" : formatMoney(displayTotal)}
+                  {hackathon.isFree || displayTotal === 0
+                    ? "Free"
+                    : formatMoney(convertInrPaiseToCurrency(displayTotal, paymentCurrency).amountMinor, paymentCurrency)}
                 </span>
               </div>
+              {!hackathon.isFree && displayTotal > 0 && paymentCurrency !== "INR" && (
+                <p className="text-[11px] font-medium text-slate-500 text-right">
+                  Equivalent to {formatMoney(displayTotal, "INR")} INR
+                </p>
+              )}
+              {!hackathon.isFree && displayTotal > 0 && (
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-[#B3D1FF]/60">
+                  <label htmlFor="reg-currency" className="inline-flex items-center gap-1.5 text-[11px] font-bold text-slate-700">
+                    <Globe size={13} className="text-[#1565D8]" /> Pay Worldwide (Select Currency)
+                  </label>
+                  <select
+                    id="reg-currency"
+                    value={paymentCurrency}
+                    onChange={(e) => setPaymentCurrency(e.target.value as SupportedCurrency)}
+                    className="text-xs font-bold text-slate-900 bg-white border border-[#B3D1FF] rounded-lg px-2 py-1 outline-none focus:border-[#1565D8]"
+                  >
+                    {SUPPORTED_CURRENCIES.map((c) => (
+                      <option key={c} value={c}>
+                        {c} ({CURRENCY_MAP[c].symbol})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
               {couponState?.ok && (
                 <p className="text-xs text-emerald-700 font-semibold">Saved {formatMoney(couponState.discount)} with coupon</p>
               )}
               <p className="text-[11px] text-slate-600 flex items-center gap-1.5 pt-1">
                 <ShieldCheck size={14} className="text-[#1565D8] shrink-0" />
-                <span>Instant QR check-in pass &amp; confirmation email</span>
+                <span>Worldwide cards, UPI &amp; wallets · Instant QR check-in pass &amp; email</span>
               </p>
             </div>
 
@@ -2077,7 +2126,9 @@ export default function RegisterHackathonPage() {
               leftIcon={hackathon.isFree || displayTotal === 0 ? <Rocket size={18} /> : <CreditCard size={18} />}
               rightIcon={<ArrowRight size={17} />}
             >
-              {hackathon.isFree || displayTotal === 0 ? "Confirm Registration" : `Pay ${formatMoney(displayTotal)} & Register`}
+              {hackathon.isFree || displayTotal === 0
+                ? "Confirm Registration"
+                : `Pay ${formatMoney(convertInrPaiseToCurrency(displayTotal, paymentCurrency).amountMinor, paymentCurrency)} & Register`}
             </Button>
           </div>
         </form>

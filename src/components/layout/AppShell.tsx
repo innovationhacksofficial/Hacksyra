@@ -27,7 +27,7 @@ import { useLiveQuery } from "@/lib/data/live";
 import { api } from "@/lib/api-client";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { AREA_META, AREA_NAV, PUBLIC_NAV, type AppArea } from "@/components/layout/nav-config";
-import { Avatar, Button } from "@/components/ui";
+import { Avatar, Button, OrbLoader } from "@/components/ui";
 import { NotificationBell } from "@/components/ui/NotificationBell";
 import { Sheet } from "@/components/ui/Modal";
 import { CommandSearch } from "@/components/layout/CommandSearch";
@@ -182,16 +182,7 @@ export function AppShell({ area, children }: { area: AppArea; children: React.Re
   const visibleAreas = areas.filter((a) => a.show);
 
   if (loading) {
-    return (
-      <div className="min-h-screen bg-[#F8FAFC] flex items-center justify-center">
-        <div className="flex flex-col items-center gap-3">
-          <div className="w-11 h-11 rounded-2xl bg-white border border-slate-200 shadow-sm p-1.5 animate-pulse">
-            <Image src="/logos/ih_logo.png" alt="HACKSYRA" width={36} height={36} className="w-full h-full object-contain" />
-          </div>
-          <div className="w-5 h-5 border-2 border-slate-200 border-t-[#1565D8] rounded-full animate-spin" />
-        </div>
-      </div>
-    );
+    return <OrbLoader fullScreen size="md" label="Loading HACKSYRA..." />;
   }
 
   return (

@@ -58,6 +58,9 @@ const ALLOWED_KEYS = new Set([
   "resultsAnnouncementDate",
   "stages",
   "schedule",
+  "starterKitEmail",
+  "starterKitOverview",
+  "resources",
   "allowSolo",
   "requiresTeam",
   "allowsIndividuals",
@@ -165,6 +168,16 @@ export const POST = route<z.infer<typeof Body>, { id: string }>(
       }
 
       update[k] = val;
+      if (k === "prizes" && Array.isArray(val)) {
+        update.totalPrizeInPaise = (val as { type?: string; cashAmount?: unknown; winnersCount?: unknown }[]).reduce(
+          (sum, p) =>
+            sum +
+            (p.type === "cash" && Number(p.cashAmount) > 0
+              ? Math.round(Number(p.cashAmount) * Math.max(1, Number(p.winnersCount) || 1) * 100)
+              : 0),
+          0
+        );
+      }
       if (k === "judgeInvites" && Array.isArray(val)) {
         const list = val as { email?: string; uid?: string }[];
         update.judgeEmails = list

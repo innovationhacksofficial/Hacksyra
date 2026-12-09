@@ -212,7 +212,35 @@ export const step6Schema = z.object({
     .default([]),
 });
 
-export const step7Schema = z
+export const step7Schema = z.object({
+  starterKitEmail: z
+    .object({
+      enabled: z.boolean().default(true),
+      subject: z.string().trim().max(200).default(""),
+      content: z.string().trim().max(25000).default(""),
+    })
+    .optional()
+    .superRefine((sk, ctx) => {
+      if (sk?.enabled) {
+        if (!sk.subject?.trim()) {
+          ctx.addIssue({
+            code: "custom",
+            path: ["subject"],
+            message: "Starter kit email subject is required when enabled.",
+          });
+        }
+        if (!sk.content?.trim()) {
+          ctx.addIssue({
+            code: "custom",
+            path: ["content"],
+            message: "Starter kit email content is required when enabled.",
+          });
+        }
+      }
+    }),
+});
+
+export const step8Schema = z
   .object({
     isFree: z.boolean(),
     currency: z.string().default("INR"),
@@ -253,9 +281,6 @@ export const step7Schema = z
     }
   });
 
-/** Backward-compatible alias */
-export const step8Schema = step7Schema;
-
 export type StepIssueMap = { step: number; title: string; errors: string[] };
 
 const STEP_TITLES = [
@@ -266,10 +291,11 @@ const STEP_TITLES = [
   "Dates & Timeline",
   "Judging Panel",
   "Tracks & Prizes",
+  "Starter Kit",
   "Publish",
 ];
 
-/** Runs complete validation across steps 1–7 for both the Step 8 review checklist and server /submit. */
+/** Runs complete validation across steps 1–8 for both the Publish review checklist and server /submit. */
 export function validateAllWizardSteps(
   doc: Record<string, unknown>,
   opts: { requireFutureDates?: boolean; now?: number } = {}
@@ -312,6 +338,7 @@ export function validateAllWizardSteps(
   }
 
   check(6, step6Schema, doc);
+  check(7, step7Schema, doc);
 
   const pricing = (doc.pricingDraft as Record<string, unknown>) ?? {
     isFree: doc.isFree ?? true,
@@ -319,7 +346,7 @@ export function validateAllWizardSteps(
     tiers: [],
     coupons: [],
   };
-  check(7, step7Schema, pricing);
+  check(8, step8Schema, pricing);
 
   return out;
 }

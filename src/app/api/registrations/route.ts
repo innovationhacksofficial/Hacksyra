@@ -2,6 +2,8 @@ import { z } from "zod";
 import { route } from "@/lib/server/api";
 import { createOrRetryRegistration } from "@/lib/server/registrations";
 
+export const maxDuration = 30;
+
 const Body = z.object({
   hackathonId: z.string().min(4),
   tierId: z.string().optional(),
@@ -14,12 +16,13 @@ const Body = z.object({
   skills: z.array(z.string().trim().max(40)).max(15).optional(),
   portfolioUrl: z.string().trim().max(300).optional(),
   participationMode: z.enum(["solo", "team"]).optional(),
+  currency: z.string().trim().max(6).optional(),
   answers: z.record(z.string()).optional(),
   age: z.number().int().optional(),
 });
 
 export const POST = route(
-  { auth: "required", body: Body, rateLimit: { limit: 20, windowSec: 60, name: "register" } },
+  { auth: "required", body: Body, rateLimit: { limit: 25, windowSec: 60, name: "register" } },
   async ({ user, body }) => {
     return createOrRetryRegistration({
       uid: user!.uid,

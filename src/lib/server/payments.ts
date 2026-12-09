@@ -3,29 +3,23 @@ import { nanoid } from "nanoid";
 import { adminDb, FieldValue, Timestamp } from "@/lib/firebase/admin";
 import { COLLECTIONS, DOCS } from "@/lib/firebase/collections";
 import { isRazorpayServerConfigured, serverEnv } from "@/lib/env";
-import { razorpay, signTicket } from "@/lib/payments/razorpay";
+import { generateInvoiceNumber, incrementShardedCounter } from "@/lib/server/sharded-counters";
+import { createGlobalRazorpayOrder, razorpay, signTicket } from "@/lib/payments/razorpay";
+import { normalizeCurrency } from "@/lib/payments/currencies";
 import { Errors } from "@/lib/server/api";
 import { audit } from "@/lib/server/audit";
 import { notify, notifyAdmins } from "@/lib/server/notify";
 import { escapeHtml } from "@/lib/email/layout";
-import { buildRegistrationCongratsEmail } from "@/lib/email/templates";
+import { buildRegistrationCongratsEmail, buildStarterKitRegistrationEmail } from "@/lib/email/templates";
 import { formatMoney } from "@/lib/domain/money";
-import type { Organization } from "@/types";
+import type { Hackathon, Organization } from "@/types";
 import type { OrderDoc, PaymentDoc } from "@/types/commerce";
 
 const DEFAULT_LISTING_FEE_PAISE = 399_900;
 const RESERVATION_MS = 15 * 60_000;
 
 export async function nextInvoiceNumber(): Promise<string> {
-  const db = adminDb();
-  const ref = db.collection(COLLECTIONS.STATS).doc("counters");
-  const seq = await db.runTransaction(async (tx) => {
-    const snap = await tx.get(ref);
-    const next = ((snap.data()?.invoiceSeq as number | undefined) ?? 0) + 1;
-    tx.set(ref, { invoiceSeq: next }, { merge: true });
-    return next;
-  });
-  return `HS-${new Date().getFullYear()}-${String(seq).padStart(6, "0")}`;
+  return generateInvoiceNumber();
 }
 
 export async function getListingFeePaise(): Promise<number> {
@@ -34,8 +28,15 @@ export async function getListingFeePaise(): Promise<number> {
   return typeof v === "number" && v >= 0 ? v : DEFAULT_LISTING_FEE_PAISE;
 }
 
-export async function createListingFeeOrder(params: { uid: string; email?: string; name?: string; hackathonId: string }) {
+export async function createListingFeeOrder(params: {
+  uid: string;
+  email?: string;
+  name?: string;
+  hackathonId: string;
+  currency?: string;
+}) {
   const db = adminDb();
+  const requestedCurrency = normalizeCurrency(params.currency);
   const hRef = db.collection(COLLECTIONS.HACKATHONS).doc(params.hackathonId);
   const hSnap = await hRef.get();
   if (!hSnap.exists) throw Errors.notFound("Hackathon not found.");
@@ -51,7 +52,7 @@ export async function createListingFeeOrder(params: { uid: string; email?: strin
   }
   if (amount < 100) throw Errors.badRequest("Platform listing fee must be ₹0 or at least ₹1.");
 
-  const idempotencyKey = `listing_${params.hackathonId}`;
+  const idempotencyKey = `listing_${params.hackathonId}_${requestedCurrency}`;
   const existingSnap = await db
     .collection(COLLECTIONS.ORDERS)
     .where("idempotencyKey", "==", idempotencyKey)
@@ -62,7 +63,7 @@ export async function createListingFeeOrder(params: { uid: string; email?: strin
   if (!existingSnap.empty) {
     const o = existingSnap.docs[0].data() as OrderDoc;
     const expMs = o.expiresAt?.toMillis() ?? 0;
-    if (expMs > Date.now() + 60_000 && o.total === amount) {
+    if (expMs > Date.now() + 60_000 && o.currency === requestedCurrency) {
       return {
         orderId: existingSnap.docs[0].id,
         razorpayOrderId: o.razorpayOrderId!,
@@ -85,14 +86,18 @@ export async function createListingFeeOrder(params: { uid: string; email?: strin
   const orderNumber = `HS-${Date.now().toString(36).toUpperCase()}`;
 
   let rzpOrderId = `order_dev_${nanoid(12)}`;
+  let chargeAmount = amount;
+  let chargeCurrency: string = "INR";
   if (rzpReady) {
-    const rzpOrder = await razorpay().orders.create({
-      amount,
-      currency: "INR",
+    const rzpOrder = await createGlobalRazorpayOrder({
+      inrPaise: amount,
+      requestedCurrency,
       receipt: orderId,
       notes: { kind: "listing_fee", hackathonId: params.hackathonId, orderId, uid: params.uid },
     });
     rzpOrderId = rzpOrder.id;
+    chargeAmount = rzpOrder.amount;
+    chargeCurrency = rzpOrder.currency;
   }
 
   const now = FieldValue.serverTimestamp();
@@ -110,10 +115,11 @@ export async function createListingFeeOrder(params: { uid: string; email?: strin
     userEmail: params.email ?? h.contactEmail,
     userName: params.name ?? h.organizerName,
     organizerId: params.uid,
-    subtotal: amount,
+    subtotal: chargeAmount,
     discountAmount: 0,
-    total: amount,
-    currency: "INR",
+    total: chargeAmount,
+    currency: chargeCurrency,
+    baseInrPaise: amount,
     status: "pending",
     paymentProvider: devBypass ? "dev" : "razorpay",
     razorpayOrderId: rzpOrderId,
@@ -132,8 +138,8 @@ export async function createListingFeeOrder(params: { uid: string; email?: strin
     organizerId: params.uid,
     provider: devBypass ? "dev" : "razorpay",
     providerOrderId: rzpOrderId,
-    amount,
-    currency: "INR",
+    amount: chargeAmount,
+    currency: chargeCurrency,
     status: "pending",
     createdAt: now,
     updatedAt: now,
@@ -144,8 +150,8 @@ export async function createListingFeeOrder(params: { uid: string; email?: strin
   return {
     orderId,
     razorpayOrderId: rzpOrderId,
-    amount,
-    currency: "INR",
+    amount: chargeAmount,
+    currency: chargeCurrency,
     keyId: rzpReady ? serverEnv.razorpayKeyId : "",
     devBypass,
   };
@@ -233,15 +239,23 @@ export async function finalizeCapturedPayment(params: {
       kind: order.kind,
       amount: order.total,
       currency: order.currency,
-      lineItems: [
-        {
-          description:
-            order.kind === "listing_fee"
-              ? `Hackathon listing fee — ${order.hackathonName ?? order.hackathonId}`
-              : `${order.tierName ?? "Ticket"} — ${order.hackathonName ?? order.hackathonId}`,
-          amount: order.total,
-        },
-      ],
+      lineItems:
+        order.kind === "listing_fee"
+          ? [
+              {
+                description: `Hackathon listing fee — ${order.hackathonName ?? order.hackathonId}`,
+                amount: order.total,
+              },
+            ]
+          : [
+              {
+                description: `${order.tierName ?? "Ticket"} — ${order.hackathonName ?? order.hackathonId}`,
+                amount: order.ticketAmount ?? order.subtotal,
+              },
+              ...((order.gstAmount ?? 0) > 0
+                ? [{ description: "GST (₹3 flat platform tax)", amount: order.gstAmount! }]
+                : []),
+            ],
       billedTo: { name: order.userName ?? "User", email: order.userEmail ?? "" },
       createdAt: now,
       updatedAt: now,
@@ -270,13 +284,8 @@ export async function finalizeCapturedPayment(params: {
         }
         tx.update(hRef, updates);
       }
-      tx.set(
-        db.collection(COLLECTIONS.STATS).doc(DOCS.PLATFORM_STATS),
-        { listingFeeRevenueInPaise: FieldValue.increment(order.total), updatedAt: now },
-        { merge: true }
-      );
     } else {
-      // Registration payment
+      // Registration payment (keep ONLY essential user/ticket/seat docs inside transaction; push global stats outside!)
       ticketId = `tkt_${nanoid(12)}`;
       ticketNumber = `TKT-${Date.now().toString(36).toUpperCase()}-${nanoid(4).toUpperCase()}`;
       let qrCode: string | null = null;
@@ -351,46 +360,74 @@ export async function finalizeCapturedPayment(params: {
           updatedAt: now,
         });
       }
-
-      tx.update(hRef, { registrationCount: FieldValue.increment(1), updatedAt: now });
-      tx.set(
-        db.collection(COLLECTIONS.USERS).doc(order.userId),
-        {
-          hackathonsJoined: FieldValue.increment(1),
-          updatedAt: now,
-        },
-        { merge: true }
-      );
-      tx.set(
-        db.collection(COLLECTIONS.STATS).doc(DOCS.PLATFORM_STATS),
-        { totalRegistrations: FieldValue.increment(1), updatedAt: now },
-        { merge: true }
-      );
-      tx.set(
-        db.collection(COLLECTIONS.PAYOUTS).doc(order.organizerId),
-        {
-          organizerId: order.organizerId,
-          grossRevenueInPaise: FieldValue.increment(order.total),
-          ticketsSold: FieldValue.increment(1),
-          updatedAt: now,
-        },
-        { merge: true }
-      );
     }
 
     return { alreadyProcessed: false, order, ticketId, ticketNumber };
   });
 
   if (!txResult.alreadyProcessed) {
-    const o = txResult.order;
-    await audit({
-      actorId: o.userId,
-      actorEmail: o.userEmail,
-      action: o.kind === "listing_fee" ? "payment.listing_fee_captured" : "payment.registration_captured",
-      resource: "orders",
-      resourceId: orderId,
-      metadata: { amount: o.total, provider: params.provider, hackathonId: o.hackathonId },
-    });
+    const o = txResult.order as OrderDoc;
+    const baseInrPaise = Number(o.baseInrPaise ?? o.total);
+    const gstAmount = Number(o.gstAmount ?? 0);
+    const platformFeeAmount = Number(
+      o.platformFeeAmount ?? (o.kind === "registration" && baseInrPaise > 0 ? Math.round(baseInrPaise * 0.05) : 0)
+    );
+    const organizerNetAmount = Number(
+      o.organizerNetAmount ?? Math.max(0, baseInrPaise - gstAmount - platformFeeAmount)
+    );
+    // Fan out non-blocking sharded counters, organizer payout ledger, audit, and notifications concurrently
+    await Promise.allSettled([
+      audit({
+        actorId: o.userId,
+        actorEmail: o.userEmail,
+        action: o.kind === "listing_fee" ? "payment.listing_fee_captured" : "payment.registration_captured",
+        resource: "orders",
+        resourceId: orderId,
+        metadata: {
+          amount: o.total,
+          currency: o.currency,
+          baseInrPaise,
+          gstAmount,
+          platformFeeAmount,
+          organizerNetAmount,
+          provider: params.provider,
+          hackathonId: o.hackathonId,
+        },
+      }),
+      o.kind === "listing_fee"
+        ? incrementShardedCounter(COLLECTIONS.STATS, DOCS.PLATFORM_STATS, { listingFeeRevenueInPaise: baseInrPaise })
+        : Promise.all([
+            incrementShardedCounter(COLLECTIONS.STATS, DOCS.PLATFORM_STATS, {
+              totalRegistrations: 1,
+              gstCollectedInPaise: gstAmount,
+              innovationHacksFeeRevenueInPaise: platformFeeAmount,
+            }),
+            incrementShardedCounter(COLLECTIONS.HACKATHONS, o.hackathonId, { registrationCount: 1 }),
+            db
+              .collection(COLLECTIONS.HACKATHONS)
+              .doc(o.hackathonId)
+              .set({ registrationCount: FieldValue.increment(1), updatedAt: FieldValue.serverTimestamp() }, { merge: true }),
+            db
+              .collection(COLLECTIONS.USERS)
+              .doc(o.userId)
+              .set({ hackathonsJoined: FieldValue.increment(1), updatedAt: FieldValue.serverTimestamp() }, { merge: true }),
+            db
+              .collection(COLLECTIONS.PAYOUTS)
+              .doc(o.organizerId)
+              .set(
+                {
+                  organizerId: o.organizerId,
+                  grossRevenueInPaise: FieldValue.increment(baseInrPaise),
+                  gstCollectedInPaise: FieldValue.increment(gstAmount),
+                  platformFeeInPaise: FieldValue.increment(platformFeeAmount),
+                  netPayableInPaise: FieldValue.increment(organizerNetAmount),
+                  ticketsSold: FieldValue.increment(1),
+                  updatedAt: FieldValue.serverTimestamp(),
+                },
+                { merge: true }
+              ),
+          ]),
+    ]);
 
     if (o.kind === "listing_fee") {
       await Promise.all([
@@ -404,7 +441,7 @@ export async function finalizeCapturedPayment(params: {
           email: {
             subject: `Receipt & submission confirmation: ${o.hackathonName}`,
             layout: {
-              bodyHtml: `<p>Thanks! We received your listing fee of <strong>${escapeHtml(formatMoney(o.total))}</strong> (Order ${escapeHtml(o.orderNumber)}).</p><p><strong>${escapeHtml(o.hackathonName ?? "Your hackathon")}</strong> is now pending admin review and will go live right after approval.</p>`,
+              bodyHtml: `<p>Thanks! We received your listing fee of <strong>${escapeHtml(formatMoney(o.total, o.currency || "INR"))}</strong> (Order ${escapeHtml(o.orderNumber)}).</p><p><strong>${escapeHtml(o.hackathonName ?? "Your hackathon")}</strong> is now pending admin review and will go live right after approval.</p>`,
               cta: { label: "View your events", url: "/organizer/events" },
             },
           },
@@ -412,14 +449,18 @@ export async function finalizeCapturedPayment(params: {
         notifyAdmins({
           type: "system",
           title: "New hackathon awaiting review",
-          message: `${o.hackathonName ?? "A hackathon"} paid the ${formatMoney(o.total)} listing fee and is ready for approval.`,
+          message: `${o.hackathonName ?? "A hackathon"} paid the ${formatMoney(o.total, o.currency || "INR")} listing fee and is ready for approval.`,
           linkUrl: `/admin/reviews/${o.hackathonId}`,
           hackathonId: o.hackathonId,
         }),
       ]);
     } else {
       // Snapshot organizer's verified Bank / UPI / Razorpay payout destination onto payouts/{organizerId}
-      const orgSnap = await db.collection(COLLECTIONS.ORGANIZATIONS).where("ownerId", "==", o.organizerId).limit(1).get();
+      const [orgSnap, hDocSnap] = await Promise.all([
+        db.collection(COLLECTIONS.ORGANIZATIONS).where("ownerId", "==", o.organizerId).limit(1).get(),
+        db.collection(COLLECTIONS.HACKATHONS).doc(o.hackathonId).get(),
+      ]);
+      const hack = hDocSnap.exists ? (hDocSnap.data() as Hackathon) : null;
       if (!orgSnap.empty) {
         const org = orgSnap.docs[0].data() as Organization;
         if (org.payoutDetails) {
@@ -444,28 +485,49 @@ export async function finalizeCapturedPayment(params: {
         }
       }
 
-      const congrats = buildRegistrationCongratsEmail({
-        participantName: o.userName || "Builder",
-        hackathonName: o.hackathonName || "Hackathon",
-        hackathonSlug: o.hackathonSlug || "",
-        ticketNumber: txResult.ticketNumber,
-        tierName: o.tierName || "Ticket",
-        amountPaidPaise: o.total,
-        currency: o.currency,
-        orderNumber: o.orderNumber,
-        status: "confirmed",
-      });
+      const useCustomStarterKit =
+        hack?.starterKitEmail?.enabled !== false &&
+        Boolean(hack?.starterKitEmail?.subject?.trim() && hack?.starterKitEmail?.content?.trim());
+
+      const congrats = useCustomStarterKit
+        ? buildStarterKitRegistrationEmail({
+            participantName: o.userName || "Builder",
+            hackathonName: o.hackathonName || hack?.name || "Hackathon",
+            hackathonSlug: o.hackathonSlug || hack?.slug || "",
+            ticketNumber: txResult.ticketNumber,
+            tierName: o.tierName || "Ticket",
+            amountPaidPaise: o.total,
+            currency: o.currency,
+            orderNumber: o.orderNumber,
+            status: "confirmed",
+            starterKitSubject: hack!.starterKitEmail!.subject,
+            starterKitContent: hack!.starterKitEmail!.content,
+            whatsappUrl: hack?.whatsappUrl,
+            discordUrl: hack?.discordUrl,
+          })
+        : buildRegistrationCongratsEmail({
+            participantName: o.userName || "Builder",
+            hackathonName: o.hackathonName || "Hackathon",
+            hackathonSlug: o.hackathonSlug || "",
+            ticketNumber: txResult.ticketNumber,
+            tierName: o.tierName || "Ticket",
+            amountPaidPaise: o.total,
+            currency: o.currency,
+            orderNumber: o.orderNumber,
+            status: "confirmed",
+          });
 
       await Promise.all([
         notify({
           userId: o.userId,
           type: "registration_confirmed",
           title: congrats.title,
-          message: `Congratulations! Payment of ${formatMoney(o.total)} confirmed. Your QR pass is ready — next: form your team and watch live updates.`,
+          message: `Congratulations! Payment of ${formatMoney(o.total, o.currency || "INR")} confirmed. Your QR pass is ready — next: form your team and watch live updates.`,
           linkUrl: o.hackathonSlug ? `/hackathons/${o.hackathonSlug}/register` : `/dashboard/tickets`,
           hackathonId: o.hackathonId,
           email: {
             subject: congrats.subject,
+            ...(hack?.contactEmail ? { replyTo: hack.contactEmail } : {}),
             layout: {
               title: congrats.title,
               bodyHtml: congrats.bodyHtml,
@@ -477,7 +539,7 @@ export async function finalizeCapturedPayment(params: {
           ? notify({
               userId: o.organizerId,
               type: "payment_success",
-              title: `New paid ticket (${formatMoney(o.total)}) — ${o.hackathonName ?? "Hackathon"}`,
+              title: `New paid ticket (${formatMoney(o.total, o.currency || "INR")}) — ${o.hackathonName ?? "Hackathon"}`,
               message: `${o.userName || o.userEmail || "A builder"} paid ${formatMoney(o.total)} (${o.tierName ?? "Ticket"}). Recorded in your payout ledger.`,
               linkUrl: `/organizer/payments`,
               hackathonId: o.hackathonId,

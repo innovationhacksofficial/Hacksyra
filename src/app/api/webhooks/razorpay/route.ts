@@ -6,6 +6,9 @@ import { verifyWebhookSignature } from "@/lib/payments/razorpay";
 import { serverEnv } from "@/lib/env";
 import { finalizeCapturedPayment, finalizeWebhookRefund, markPaymentFailed } from "@/lib/server/payments";
 
+export const maxDuration = 60;
+export const dynamic = "force-dynamic";
+
 export async function POST(req: NextRequest) {
   const rawBody = await req.text();
   const signature = req.headers.get("x-razorpay-signature");
@@ -21,6 +24,7 @@ export async function POST(req: NextRequest) {
     event?: string;
     payload?: {
       payment?: { entity?: { id?: string; order_id?: string; method?: string; error_code?: string; error_description?: string } };
+      order?: { entity?: { id?: string } };
       refund?: { entity?: { payment_id?: string } };
     };
   };
@@ -54,9 +58,10 @@ export async function POST(req: NextRequest) {
 
   try {
     const payEntity = payload.payload?.payment?.entity;
-    if (eventName === "payment.captured" && payEntity?.id && payEntity?.order_id) {
+    const orderEntity = payload.payload?.order?.entity;
+    if ((eventName === "payment.captured" || eventName === "order.paid") && payEntity?.id && (payEntity?.order_id || orderEntity?.id)) {
       await finalizeCapturedPayment({
-        providerOrderId: payEntity.order_id,
+        providerOrderId: payEntity.order_id || orderEntity!.id,
         providerPaymentId: payEntity.id,
         method: payEntity.method,
         provider: "razorpay",

@@ -13,8 +13,11 @@ function memoryLimit(key: string, limit: number, windowSec: number): Result {
   const b = buckets.get(key);
   if (!b || b.resetAt <= now) {
     buckets.set(key, { count: 1, resetAt: now + windowSec * 1000 });
-    if (buckets.size > 10_000) {
-      for (const [k, v] of buckets) if (v.resetAt <= now) buckets.delete(k);
+    if (buckets.size > 25_000) {
+      for (const [k, v] of buckets) {
+        if (v.resetAt <= now || buckets.size > 20_000) buckets.delete(k);
+        if (buckets.size <= 20_000) break;
+      }
     }
     return { ok: true, remaining: limit - 1, resetAt: now + windowSec * 1000 };
   }

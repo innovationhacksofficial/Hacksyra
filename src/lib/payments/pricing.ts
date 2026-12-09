@@ -1,5 +1,8 @@
 import { applyCoupon, type CouponLike } from "@/lib/domain/money";
 
+export const REGISTRATION_GST_PAISE = 300; // ₹3 flat GST on paid registration checkouts
+export const INNOVATION_HACKS_FEE_RATE = 0; // 0% organizer fee — 100% of ticket fee settles to organizer
+
 export type TierCapacityLike = {
   id: string;
   price: number;
@@ -10,6 +13,45 @@ export type TierCapacityLike = {
   saleStartDate?: number | null;
   saleEndDate?: number | null;
 };
+
+export type RegistrationFeeBreakdown = {
+  ticketTotal: number;
+  gstAmount: number;
+  platformFeeAmount: number;
+  organizerNetAmount: number;
+  total: number;
+};
+
+/**
+ * Computes itemized paid registration totals:
+ * - Free or ₹0 tickets stay ₹0 (₹0 GST, ₹0 fee).
+ * - Paid tickets add ₹3 GST (300 paise) -> overall registration total = ticketTotal + ₹3.
+ * - No platform fee is deducted from the organizer (platformFeeAmount = 0);
+ *   100% of the registration ticket fee settles to the organizer.
+ */
+export function computeRegistrationFeeBreakdown(ticketTotalInrPaise: number): RegistrationFeeBreakdown {
+  const safeTicket = Math.max(0, Math.round(ticketTotalInrPaise));
+  if (safeTicket === 0) {
+    return {
+      ticketTotal: 0,
+      gstAmount: 0,
+      platformFeeAmount: 0,
+      organizerNetAmount: 0,
+      total: 0,
+    };
+  }
+  const gstAmount = REGISTRATION_GST_PAISE;
+  const total = safeTicket + gstAmount;
+  const platformFeeAmount = 0;
+  const organizerNetAmount = safeTicket;
+  return {
+    ticketTotal: safeTicket,
+    gstAmount,
+    platformFeeAmount,
+    organizerNetAmount,
+    total,
+  };
+}
 
 export function canReserveSeat(tier: TierCapacityLike, now = Date.now()): { ok: boolean; reason?: string } {
   if (tier.isActive === false) return { ok: false, reason: "This ticket tier is not available." };
@@ -26,14 +68,28 @@ export function computeRegistrationPricing(
   coupon: (CouponLike & { id?: string; code?: string }) | null,
   now = Date.now()
 ):
-  | { ok: true; subtotal: number; discount: number; total: number }
+  | ({
+      ok: true;
+      subtotal: number;
+      discount: number;
+    } & RegistrationFeeBreakdown)
   | { ok: false; reason: string } {
   const seat = canReserveSeat(tier, now);
   if (!seat.ok) return { ok: false, reason: seat.reason! };
   const subtotal = Math.max(0, Math.round(tier.price));
-  if (!coupon) return { ok: true, subtotal, discount: 0, total: subtotal };
-  const res = applyCoupon(subtotal, coupon, { tierId: tier.id, now });
-  if (!res.ok) return res;
-  return { ok: true, subtotal, discount: res.discount, total: res.total };
+  let discount = 0;
+  let ticketAfterCoupon = subtotal;
+  if (coupon) {
+    const res = applyCoupon(subtotal, coupon, { tierId: tier.id, now });
+    if (!res.ok) return res;
+    discount = res.discount;
+    ticketAfterCoupon = res.total;
+  }
+  const breakdown = computeRegistrationFeeBreakdown(ticketAfterCoupon);
+  return {
+    ok: true,
+    subtotal,
+    discount,
+    ...breakdown,
+  };
 }
-

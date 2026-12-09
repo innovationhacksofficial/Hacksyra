@@ -475,6 +475,39 @@
   animation-play-state: paused;
 }
 
+@keyframes orb-loader-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes orb-loader-spin-rev {
+  from {
+    transform: rotate(360deg);
+  }
+  to {
+    transform: rotate(0deg);
+  }
+}
+
+.orb-loader-fast {
+  animation: orb-loader-spin 0.65s linear infinite;
+  will-change: transform;
+}
+
+.orb-loader-rev {
+  animation: orb-loader-spin-rev 1.15s linear infinite;
+  will-change: transform;
+}
+
+.orb-loader-core {
+  animation: orb-loader-spin 1.05s linear infinite;
+  will-change: transform;
+}
+
 /* Hide Next.js Dev indicator in local dev */
 next-route-announcer ~ nextjs-portal,
 nextjs-portal,

@@ -249,11 +249,18 @@ export async function GET() {
       )
       .map((b, idx) => ({ ...b, rank: idx + 1 }));
 
-    return NextResponse.json({
-      builders,
-      winners: winners.slice(0, 20),
-      updatedAt: new Date().toISOString(),
-    });
+    return NextResponse.json(
+      {
+        builders,
+        winners: winners.slice(0, 20),
+        updatedAt: new Date().toISOString(),
+      },
+      {
+        headers: {
+          "Cache-Control": "public, s-maxage=30, stale-while-revalidate=120",
+        },
+      }
+    );
   } catch (e) {
     return NextResponse.json(
       { error: e instanceof Error ? e.message : "Could not load leaderboard." },

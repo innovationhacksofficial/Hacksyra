@@ -149,7 +149,7 @@ export const POST = route<{ id: string } extends never ? never : undefined, { id
         approvedBy: user!.uid,
         approvedAt: now,
         completionPercentage: 100,
-        completedSteps: [1, 2, 3, 4, 5, 6, 7],
+        completedSteps: [1, 2, 3, 4, 5, 6, 7, 8],
         "pricingDraft.coupons": [],
         listingFee: h.listingFee?.paid
           ? h.listingFee

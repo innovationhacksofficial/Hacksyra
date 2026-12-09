@@ -224,7 +224,7 @@ export default function OrganizerOverviewPage() {
           <EmptyState
             icon={<Calendar size={22} />}
             title="Launch your first hackathon"
-            description="Use our 7-step wizard with autosave, judging panel, tracks, tickets, and instant live publishing."
+            description="Use our 8-step builder with judging panel, tracks, starter kit, registration tiers, and instant live publishing."
             action={<Button href="/organizer/create">Create Hackathon</Button>}
           />
         ) : (

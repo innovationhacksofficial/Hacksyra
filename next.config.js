@@ -4,6 +4,8 @@ const path = require("path");
 const nextConfig = {
   outputFileTracingRoot: path.join(__dirname),
   devIndicators: false,
+  compress: true,
+  poweredByHeader: false,
   experimental: {
     optimizePackageImports: ["lucide-react", "framer-motion", "recharts", "date-fns"],
   },
@@ -19,6 +21,10 @@ const nextConfig = {
   },
   async headers() {
     return [
+      {
+        source: "/(logos|prizes|images)/:path*",
+        headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }],
+      },
       {
         source: "/(.*)",
         headers: [{ key: "Cross-Origin-Opener-Policy", value: "same-origin-allow-popups" }],

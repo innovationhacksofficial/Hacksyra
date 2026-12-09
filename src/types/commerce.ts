@@ -20,6 +20,11 @@ export type OrderDoc = {
   couponId?: string;
   subtotal: number; // paise
   discountAmount: number;
+  ticketAmount?: number; // base ticket after discount (INR paise)
+  gstAmount?: number; // flat ₹3 (300 paise) GST
+  platformFeeAmount?: number; // 5% Innovation Hacks share (INR paise)
+  organizerNetAmount?: number; // net settlement to organizer (INR paise)
+  baseInrPaise?: number;
   total: number;
   currency: string;
   status: "pending" | "processing" | "paid" | "failed" | "cancelled" | "refunded" | "expired";

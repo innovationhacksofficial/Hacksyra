@@ -343,6 +343,8 @@ export type Hackathon = Timestamped & {
   judgeInvites?: JudgeInvite[];
   registrationQuestions?: RegistrationQuestion[];
   stages?: HackathonStage[];
+  starterKitEmail?: StarterKitEmailConfig;
+  starterKitOverview?: string;
   resources?: HackathonResourceLink[];
   pricingDraft?: HackathonPricingDraft;
   resultsPublished?: boolean;
@@ -463,6 +465,12 @@ export type HackathonPricingDraft = {
     usageLimit?: number;
     validUntil?: string;
   }[];
+};
+
+export type StarterKitEmailConfig = {
+  enabled: boolean;
+  subject: string;
+  content: string;
 };
 
 export type HackathonResourceLink = { id: string; title: string; url: string; kind?: string };

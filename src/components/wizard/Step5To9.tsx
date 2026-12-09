@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
   Plus,
   Trash2,
@@ -15,6 +15,15 @@ import {
   Mail,
   Move,
   UserPlus,
+  PackageOpen,
+  Percent,
+  Bold,
+  Italic,
+  List,
+  ListOrdered,
+  Link2,
+  Send,
+  Lock,
 } from "lucide-react";
 import { nanoid } from "nanoid";
 import { Timestamp, collection, limit, query, where } from "firebase/firestore";
@@ -25,7 +34,9 @@ import { DEFAULT_JUDGING_CRITERIA, rebalanceCriteriaWeights, rubricTotal } from 
 import { formatInZone, toDate, viewerTimeZone } from "@/lib/domain/dates";
 import { utcToZonedInput, zonedTimeToUtc } from "@/lib/domain/timezone";
 import { validateTimeline, withDerivedTimeline } from "@/lib/domain/timeline";
+import { isLive } from "@/lib/domain/status";
 import { formatMajor } from "@/lib/domain/money";
+import { computeRegistrationFeeBreakdown } from "@/lib/payments/pricing";
 import { api } from "@/lib/api-client";
 import { Avatar, Button, Input, Select, StatusBadge, Textarea, useToast } from "@/components/ui";
 import { BankPayoutForm } from "@/components/payments/BankPayoutForm";
@@ -39,6 +50,7 @@ import type {
   JudgeInvite,
   JudgingCriterion,
   Organization,
+  StarterKitEmailConfig,
   TicketTierType,
 } from "@/types";
 import { useLiveQuery, type WithId } from "@/lib/data/live";
@@ -1091,9 +1103,261 @@ export function Step6TracksPrizes({ data, patch }: StepProps) {
   );
 }
 
+const DEFAULT_STARTER_KIT_CONTENT = `Dear Innovator,
+
+Congratulations! Your registration for **{{Hackathon Name}}** is confirmed.
+
+Welcome to a global community of developers, innovators, and builders creating groundbreaking solutions together.
+
+**Next Steps:**
+- Join our official WhatsApp community for live updates & winner announcements.
+- Form or join your team under Dashboard -> Teams.
+- Review the timeline, rules, and judging criteria before submitting your project.`;
+
+export function Step7StarterKit({ data, patch }: StepProps) {
+  const { user } = useAuth();
+  const toast = useToast();
+  const contentRef = useRef<HTMLTextAreaElement>(null);
+
+  const starterKit: StarterKitEmailConfig = {
+    enabled: data.starterKitEmail?.enabled !== false,
+    subject: data.starterKitEmail?.subject ?? "Registration Confirmed – Welcome Aboard!",
+    content: data.starterKitEmail?.content ?? DEFAULT_STARTER_KIT_CONTENT,
+  };
+
+  const replyToEmail = (data.contactEmail || user?.email || "support@innovationhacks.in").trim();
+  const [testEmail, setTestEmail] = useState(replyToEmail);
+  const [sendingTest, setSendingTest] = useState(false);
+
+  function updateStarterKit(next: Partial<StarterKitEmailConfig>) {
+    patch({
+      starterKitEmail: {
+        ...starterKit,
+        ...next,
+      },
+    });
+  }
+
+  function applyFormatting(prefix: string, suffix = "", placeholder = "text") {
+    const el = contentRef.current;
+    const val = starterKit.content;
+    if (!el) {
+      updateStarterKit({ content: `${val}${val.endsWith("\n") || !val ? "" : "\n"}${prefix}${placeholder}${suffix}` });
+      return;
+    }
+    const start = el.selectionStart ?? val.length;
+    const end = el.selectionEnd ?? val.length;
+    const selected = val.slice(start, end) || placeholder;
+    const updated = `${val.slice(0, start)}${prefix}${selected}${suffix}${val.slice(end)}`;
+    updateStarterKit({ content: updated });
+    window.requestAnimationFrame(() => {
+      el.focus();
+      el.setSelectionRange(start + prefix.length, start + prefix.length + selected.length);
+    });
+  }
+
+  async function handleSendTestEmail() {
+    const recipient = testEmail.trim();
+    if (!recipient || !recipient.includes("@")) {
+      toast.error("Valid email required", "Enter the email address where you want to receive the test starter kit.");
+      return;
+    }
+    if (!starterKit.subject.trim() || !starterKit.content.trim()) {
+      toast.error("Subject and content required", "Fill in both the email subject and content before sending a test.");
+      return;
+    }
+    setSendingTest(true);
+    try {
+      await api(`/api/organizer/hackathons/${data.id}/starter-kit-test`, {
+        method: "POST",
+        body: {
+          toEmail: recipient,
+          subject: starterKit.subject.trim(),
+          content: starterKit.content.trim(),
+          hackathonName: data.name || "Your Hackathon",
+          replyTo: replyToEmail,
+        },
+      });
+      toast.success("Test email sent!", `Delivered a starter kit preview to ${recipient}.`);
+    } catch (e) {
+      toast.error("Couldn't send test email", e instanceof Error ? e.message : undefined);
+    } finally {
+      setSendingTest(false);
+    }
+  }
+
+  return (
+    <div className="space-y-6">
+      <div className="p-4 sm:p-5 rounded-2xl bg-[#EEF4FF]/70 border border-[#DCE9FF] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="flex items-start gap-3">
+          <div className="w-10 h-10 rounded-xl bg-[#1565D8] text-white flex items-center justify-center shrink-0">
+            <Mail size={19} />
+          </div>
+          <div>
+            <h3 className="font-display font-bold text-sm sm:text-base text-slate-900">
+              Starter Kit Confirmation Email
+            </h3>
+            <p className="text-xs text-slate-600 mt-0.5">
+              Automatically emailed to every participant immediately upon confirmed registration.
+            </p>
+          </div>
+        </div>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={starterKit.enabled}
+          onClick={() => updateStarterKit({ enabled: !starterKit.enabled })}
+          className={`inline-flex items-center gap-2 px-4 py-2 rounded-full text-xs font-bold border transition-colors cursor-pointer shrink-0 ${
+            starterKit.enabled
+              ? "bg-[#1565D8] text-white border-[#1565D8] shadow-xs"
+              : "bg-white text-slate-700 border-slate-300 hover:border-[#1565D8]"
+          }`}
+        >
+          <span>{starterKit.enabled ? "Enabled for Registrants" : "Disabled"}</span>
+        </button>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        {/* Left: Subject, Reply-to & Email Content Editor */}
+        <div className="lg:col-span-8 space-y-5">
+          <div className="form-field">
+            <label className="label text-sm font-bold text-slate-900">
+              <span className="text-red-500 mr-1">*</span>Subject
+            </label>
+            <p className="text-xs italic text-slate-500 -mt-0.5 mb-1.5">
+              This is the subject line of an email that will go to all registrants upon registration, if enabled. It will automatically include the name of the hackathon, so there&apos;s no need to add that here.
+            </p>
+            <input
+              type="text"
+              required={starterKit.enabled}
+              placeholder="Registration Confirmed – Welcome Aboard!"
+              value={starterKit.subject}
+              onChange={(e) => updateStarterKit({ subject: e.target.value })}
+              className="input"
+            />
+          </div>
+
+          <div className="space-y-0.5 pt-1">
+            <p className="text-sm font-bold text-slate-900">
+              <span className="text-red-500 mr-1">*</span>Reply-to:{" "}
+              <span className="font-semibold text-[#1565D8]">{replyToEmail}</span>
+            </p>
+            <p className="text-xs italic text-slate-500">
+              Change this by updating the &apos;Organizer Contact Email&apos; on the Details &amp; Rules tab.
+            </p>
+          </div>
+
+          <div className="form-field">
+            <label className="label text-sm font-bold text-slate-900">
+              <span className="text-red-500 mr-1">*</span>Content
+            </label>
+
+            <div className="rounded-xl border border-slate-300 bg-white overflow-hidden focus-within:border-[#1565D8] focus-within:ring-2 focus-within:ring-[#1565D8]/15">
+              {/* Rich Formatting Toolbar */}
+              <div className="flex flex-wrap items-center gap-1 px-2.5 py-2 border-b border-slate-200 bg-slate-50/80">
+                <button
+                  type="button"
+                  title="Bold"
+                  onClick={() => applyFormatting("**", "**", "bold text")}
+                  className="p-1.5 rounded-lg text-slate-700 hover:bg-white hover:text-[#1565D8] transition-colors cursor-pointer"
+                >
+                  <Bold size={15} />
+                </button>
+                <button
+                  type="button"
+                  title="Italic"
+                  onClick={() => applyFormatting("*", "*", "italic text")}
+                  className="p-1.5 rounded-lg text-slate-700 hover:bg-white hover:text-[#1565D8] transition-colors cursor-pointer"
+                >
+                  <Italic size={15} />
+                </button>
+                <span className="w-px h-4 bg-slate-200 mx-1" />
+                <button
+                  type="button"
+                  title="Bullet list"
+                  onClick={() => applyFormatting("\n- ", "", "List item")}
+                  className="p-1.5 rounded-lg text-slate-700 hover:bg-white hover:text-[#1565D8] transition-colors cursor-pointer"
+                >
+                  <List size={15} />
+                </button>
+                <button
+                  type="button"
+                  title="Numbered list"
+                  onClick={() => applyFormatting("\n1. ", "", "Step one")}
+                  className="p-1.5 rounded-lg text-slate-700 hover:bg-white hover:text-[#1565D8] transition-colors cursor-pointer"
+                >
+                  <ListOrdered size={15} />
+                </button>
+                <button
+                  type="button"
+                  title="Insert link"
+                  onClick={() => applyFormatting("[", "](https://)", "Tutorial / Guide Link")}
+                  className="p-1.5 rounded-lg text-slate-700 hover:bg-white hover:text-[#1565D8] transition-colors cursor-pointer"
+                >
+                  <Link2 size={15} />
+                </button>
+                <span className="w-px h-4 bg-slate-200 mx-1" />
+                {["{{Hackathon Name}}", "{{Participant Name}}", "{{WhatsApp Link}}"].map((token) => (
+                  <button
+                    key={token}
+                    type="button"
+                    onClick={() => applyFormatting(token, "", "")}
+                    className="px-2 py-0.5 rounded-md bg-white border border-slate-200 text-[11px] font-mono text-[#1565D8] hover:border-[#1565D8] cursor-pointer"
+                  >
+                    + {token}
+                  </button>
+                ))}
+              </div>
+
+              <textarea
+                ref={contentRef}
+                rows={12}
+                required={starterKit.enabled}
+                placeholder="Write a welcome note, key links to tutorials, WhatsApp/Discord community invite, and tips to succeed..."
+                value={starterKit.content}
+                onChange={(e) => updateStarterKit({ content: e.target.value })}
+                className="w-full p-3.5 text-sm text-slate-900 bg-white outline-none resize-y leading-relaxed"
+              />
+            </div>
+          </div>
+        </div>
+
+        {/* Right: Cream Info Card + Send a Test Email */}
+        <div className="lg:col-span-4 space-y-5">
+          <div className="p-4 sm:p-5 rounded-xl bg-[#FDF6D8] border border-[#F3E4A7] text-xs sm:text-sm text-slate-800 leading-relaxed">
+            A starter kit is an email sent to every participant upon registration. Things you may want to include in your starter kit include a welcome note and any key links to tutorials, where to get help, or how to succeed.
+          </div>
+
+          <div className="p-4 sm:p-5 rounded-2xl border border-slate-200 bg-white space-y-3">
+            <h4 className="font-display font-bold text-sm text-slate-900">Send a test email</h4>
+            <input
+              type="email"
+              placeholder="support@innovationhacks.in"
+              value={testEmail}
+              onChange={(e) => setTestEmail(e.target.value)}
+              className="input text-sm"
+            />
+            <Button
+              type="button"
+              size="sm"
+              loading={sendingTest}
+              onClick={() => void handleSendTestEmail()}
+              leftIcon={<Send size={13} />}
+              className="!rounded-lg !bg-[#1565D8] hover:!bg-[#1252B3]"
+            >
+              Send
+            </Button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function Step8Pricing({ data, patch }: StepProps) {
   const { firebaseUser, user } = useAuth();
   const pricing: HackathonPricingDraft = data.pricingDraft ?? { isFree: true, currency: "INR", tiers: [], coupons: [] };
+  const feeLockedAfterPublish = isLive(data.status);
 
   const { data: orgs } = useLiveQuery<Organization>(
     ["step8-org", firebaseUser?.uid ?? null],
@@ -1109,20 +1373,48 @@ export function Step8Pricing({ data, patch }: StepProps) {
 
   return (
     <div className="space-y-6">
+      {feeLockedAfterPublish && (
+        <div className="p-4 rounded-2xl bg-amber-50 border border-amber-300 flex items-start gap-3">
+          <Lock size={18} className="text-amber-700 shrink-0 mt-0.5" />
+          <div className="text-xs sm:text-sm text-amber-950">
+            <p className="font-bold">Registration Fee Locked After Publishing</p>
+            <p className="mt-0.5 text-amber-900">
+              Once a hackathon is published, its Free/Paid ticket mode and registration fee tiers cannot be modified in the Organizer Console. You can still update Bank Payout details, Prizes, Dates, and Judges.
+            </p>
+          </div>
+        </div>
+      )}
+
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         {[
           { free: true, title: "Free Mode (No registration fee)", sub: "Instant free tickets for participants. No bank account details required." },
-          { free: false, title: "Paid Mode (Razorpay INR tickets)", sub: "Create early-bird, student, or team tiers. Bank account & phone details required." },
+          {
+            free: false,
+            title: "Paid Mode (Razorpay INR tickets)",
+            sub: "Set registration fee & tiers up top. ₹3 flat GST is added at checkout; 0% organizer fee (100% of your ticket fee settles to your bank).",
+          },
         ].map((opt) => {
           const active = pricing.isFree === opt.free;
           return (
             <button
               key={String(opt.free)}
               type="button"
-              onClick={() => updatePricing({ ...pricing, isFree: opt.free })}
+              disabled={feeLockedAfterPublish}
+              onClick={() => {
+                if (feeLockedAfterPublish) return;
+                if (!opt.free && pricing.tiers.length === 0) {
+                  updatePricing({
+                    ...pricing,
+                    isFree: false,
+                    tiers: [{ id: `tier_${nanoid(8)}`, name: "Standard Pass", type: "standard", price: 19900, perPersonLimit: 1 }],
+                  });
+                } else {
+                  updatePricing({ ...pricing, isFree: opt.free });
+                }
+              }}
               className={`p-5 rounded-2xl border-2 text-left transition-all ${
                 active ? "border-[#1565D8] bg-[#EEF4FF]/70 shadow-xs" : "border-[#1565D8]/35 bg-white hover:border-[#1565D8]"
-              }`}
+              } ${feeLockedAfterPublish ? "opacity-75 cursor-not-allowed" : ""}`}
             >
               <p className="font-display font-extrabold text-base text-slate-900">{opt.title}</p>
               <p className="text-xs sm:text-sm font-bold text-slate-700 mt-1">{opt.sub}</p>
@@ -1139,205 +1431,235 @@ export function Step8Pricing({ data, patch }: StepProps) {
           </p>
         </div>
       ) : (
-        <BankPayoutForm
-          org={org}
-          user={user}
-          compact
-          headerAction={
-            <Button size="sm" variant="secondary" href="/organizer/settings" className="font-bold shrink-0">
-              View in Organizer Console
-            </Button>
-          }
-        />
-      )}
-
-      {!pricing.isFree && (
         <>
-          <div className="space-y-3">
-            <div className="flex items-center justify-between">
+          {/* Registration Fee & Ticket Tiers placed UP TOP so organizers set fee first */}
+          <div className="rounded-2xl border-2 border-[#1565D8]/40 bg-white p-5 sm:p-6 space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
-                <h3 className="font-display font-bold text-sm text-slate-900">Ticket Tiers (INR)</h3>
-                <p className="text-xs text-slate-500">All paid tickets go through HACKSYRA&apos;s platform Razorpay checkout.</p>
+                <h3 className="font-display font-extrabold text-base text-slate-900 flex items-center gap-2">
+                  <span>Registration Fee &amp; Ticket Tiers (INR)</span>
+                  {feeLockedAfterPublish && (
+                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800 border border-amber-300">
+                      <Lock size={11} /> Locked (Published)
+                    </span>
+                  )}
+                </h3>
+                <p className="text-xs font-semibold text-slate-600">
+                  All paid tickets go through HACKSYRA&apos;s platform Razorpay checkout with{" "}
+                  <strong className="text-[#1565D8]">₹3 flat GST</strong> added at checkout (0% organizer fee).
+                </p>
               </div>
-              <Button
-                variant="secondary"
-                size="sm"
-                leftIcon={<Plus size={14} />}
-                className="!rounded-full hover:!border-[#1565D8]/50 hover:!text-[#1565D8]"
-                onClick={() =>
-                  updatePricing({
-                    ...pricing,
-                    tiers: [
-                      ...pricing.tiers,
-                      { id: `tier_${nanoid(8)}`, name: "Standard Pass", type: "standard", price: 19900, perPersonLimit: 1 },
-                    ],
-                  })
-                }
-              >
-                Add tier
-              </Button>
+              {!feeLockedAfterPublish && (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  leftIcon={<Plus size={14} />}
+                  className="!rounded-full hover:!border-[#1565D8]/50 hover:!text-[#1565D8] shrink-0"
+                  onClick={() =>
+                    updatePricing({
+                      ...pricing,
+                      tiers: [
+                        ...pricing.tiers,
+                        { id: `tier_${nanoid(8)}`, name: "Standard Pass", type: "standard", price: 19900, perPersonLimit: 1 },
+                      ],
+                    })
+                  }
+                >
+                  Add tier
+                </Button>
+              )}
             </div>
 
-            {pricing.tiers.map((t) => (
-              <div key={t.id} className="p-4 rounded-2xl border border-slate-200 bg-white space-y-3">
-                <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+            {pricing.tiers.map((t) => {
+              const split = computeRegistrationFeeBreakdown(t.price);
+              return (
+                <div key={t.id} className="p-4 rounded-2xl border border-slate-200 bg-slate-50/50 space-y-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+                    <Input
+                      label="Tier Name"
+                      disabled={feeLockedAfterPublish}
+                      value={t.name}
+                      onChange={(e) =>
+                        updatePricing({
+                          ...pricing,
+                          tiers: pricing.tiers.map((x) => (x.id === t.id ? { ...x, name: e.target.value } : x)),
+                        })
+                      }
+                    />
+                    <Select
+                      label="Type"
+                      disabled={feeLockedAfterPublish}
+                      value={t.type}
+                      onChange={(e) =>
+                        updatePricing({
+                          ...pricing,
+                          tiers: pricing.tiers.map((x) =>
+                            x.id === t.id ? { ...x, type: e.target.value as TicketTierType } : x
+                          ),
+                        })
+                      }
+                    >
+                      <option value="early_bird">Early Bird</option>
+                      <option value="student">Student</option>
+                      <option value="standard">Standard</option>
+                      <option value="team">Team</option>
+                      <option value="vip">VIP</option>
+                    </Select>
+                    <Input
+                      label="Registration Fee (₹)"
+                      type="number"
+                      min={0}
+                      disabled={feeLockedAfterPublish}
+                      value={Math.round(t.price / 100)}
+                      onChange={(e) =>
+                        updatePricing({
+                          ...pricing,
+                          tiers: pricing.tiers.map((x) =>
+                            x.id === t.id ? { ...x, price: Math.max(0, Math.round(Number(e.target.value || 0) * 100)) } : x
+                          ),
+                        })
+                      }
+                    />
+                    <Input
+                      label="Capacity (optional)"
+                      type="number"
+                      min={1}
+                      placeholder="Unlimited"
+                      disabled={feeLockedAfterPublish}
+                      value={t.capacity ?? ""}
+                      onChange={(e) =>
+                        updatePricing({
+                          ...pricing,
+                          tiers: pricing.tiers.map((x) =>
+                            x.id === t.id ? { ...x, capacity: e.target.value ? Number(e.target.value) : undefined } : x
+                          ),
+                        })
+                      }
+                    />
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                    {t.price > 0 ? (
+                      <div className="inline-flex flex-wrap items-center gap-2 text-[11px] font-bold px-3 py-1.5 rounded-xl bg-[#EEF4FF] border border-[#DCE9FF] text-slate-800">
+                        <Percent size={12} className="text-[#1565D8]" />
+                        <span>Participant pays ₹{(split.total / 100).toFixed(2)} (Ticket ₹{(split.ticketTotal / 100).toFixed(2)} + ₹3 GST)</span>
+                        <span className="text-slate-400">·</span>
+                        <span className="text-emerald-700">Your Payout: ₹{(split.organizerNetAmount / 100).toFixed(2)} (0% fee)</span>
+                      </div>
+                    ) : (
+                      <span className="text-[11px] text-slate-500">Free tier (₹0)</span>
+                    )}
+                    {!feeLockedAfterPublish && (
+                      <button
+                        type="button"
+                        onClick={() => updatePricing({ ...pricing, tiers: pricing.tiers.filter((x) => x.id !== t.id) })}
+                        className="text-xs font-semibold text-red-600 hover:underline"
+                      >
+                        Remove tier
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+
+            <div className="pt-4 border-t border-slate-200 space-y-3">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h4 className="font-display font-bold text-sm text-slate-900">Coupon Codes (Optional)</h4>
+                  <p className="text-xs text-slate-500">Stored securely on the server when you submit.</p>
+                </div>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  leftIcon={<Plus size={14} />}
+                  className="!rounded-full hover:!border-[#1565D8]/50 hover:!text-[#1565D8]"
+                  onClick={() =>
+                    updatePricing({
+                      ...pricing,
+                      coupons: [
+                        ...pricing.coupons,
+                        { id: `cpn_${nanoid(8)}`, code: "EARLY20", type: "percentage", value: 20 },
+                      ],
+                    })
+                  }
+                >
+                  Add coupon
+                </Button>
+              </div>
+
+              {pricing.coupons.map((c) => (
+                <div key={c.id} className="p-4 rounded-2xl border border-slate-200 bg-white grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
                   <Input
-                    label="Tier Name"
-                    value={t.name}
+                    label="Code"
+                    value={c.code}
                     onChange={(e) =>
                       updatePricing({
                         ...pricing,
-                        tiers: pricing.tiers.map((x) => (x.id === t.id ? { ...x, name: e.target.value } : x)),
+                        coupons: pricing.coupons.map((x) =>
+                          x.id === c.id ? { ...x, code: e.target.value.toUpperCase() } : x
+                        ),
                       })
                     }
                   />
                   <Select
-                    label="Type"
-                    value={t.type}
+                    label="Discount Type"
+                    value={c.type}
                     onChange={(e) =>
                       updatePricing({
                         ...pricing,
-                        tiers: pricing.tiers.map((x) =>
-                          x.id === t.id ? { ...x, type: e.target.value as TicketTierType } : x
+                        coupons: pricing.coupons.map((x) =>
+                          x.id === c.id ? { ...x, type: e.target.value as "percentage" | "fixed" } : x
                         ),
                       })
                     }
                   >
-                    <option value="early_bird">Early Bird</option>
-                    <option value="student">Student</option>
-                    <option value="standard">Standard</option>
-                    <option value="team">Team</option>
-                    <option value="vip">VIP</option>
+                    <option value="percentage">Percentage (%)</option>
+                    <option value="fixed">Fixed (₹)</option>
                   </Select>
                   <Input
-                    label="Price (₹)"
-                    type="number"
-                    min={0}
-                    value={Math.round(t.price / 100)}
-                    onChange={(e) =>
-                      updatePricing({
-                        ...pricing,
-                        tiers: pricing.tiers.map((x) =>
-                          x.id === t.id ? { ...x, price: Math.max(0, Math.round(Number(e.target.value || 0) * 100)) } : x
-                        ),
-                      })
-                    }
-                  />
-                  <Input
-                    label="Capacity (optional)"
+                    label={c.type === "percentage" ? "Percent (1–100)" : "Amount (₹)"}
                     type="number"
                     min={1}
-                    placeholder="Unlimited"
-                    value={t.capacity ?? ""}
+                    value={c.type === "percentage" ? c.value : Math.round(c.value / 100)}
                     onChange={(e) =>
                       updatePricing({
                         ...pricing,
-                        tiers: pricing.tiers.map((x) =>
-                          x.id === t.id ? { ...x, capacity: e.target.value ? Number(e.target.value) : undefined } : x
+                        coupons: pricing.coupons.map((x) =>
+                          x.id === c.id
+                            ? {
+                                ...x,
+                                value:
+                                  x.type === "percentage"
+                                    ? Math.min(100, Math.max(1, Number(e.target.value || 1)))
+                                    : Math.max(100, Math.round(Number(e.target.value || 1) * 100)),
+                              }
+                            : x
                         ),
                       })
                     }
                   />
-                </div>
-                <div className="flex justify-end">
-                  <button
-                    type="button"
-                    onClick={() => updatePricing({ ...pricing, tiers: pricing.tiers.filter((x) => x.id !== t.id) })}
-                    className="text-xs text-red-600 hover:underline"
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => updatePricing({ ...pricing, coupons: pricing.coupons.filter((x) => x.id !== c.id) })}
                   >
-                    Remove tier
-                  </button>
+                    <Trash2 size={14} className="text-red-600" /> Remove
+                  </Button>
                 </div>
-              </div>
-            ))}
-          </div>
-
-          <div className="pt-4 border-t border-slate-200 space-y-3">
-            <div className="flex items-center justify-between">
-              <div>
-                <h3 className="font-display font-bold text-sm text-slate-900">Coupon Codes (Optional)</h3>
-                <p className="text-xs text-slate-500">Stored securely on the server when you submit.</p>
-              </div>
-              <Button
-                variant="secondary"
-                size="sm"
-                leftIcon={<Plus size={14} />}
-                className="!rounded-full hover:!border-[#1565D8]/50 hover:!text-[#1565D8]"
-                onClick={() =>
-                  updatePricing({
-                    ...pricing,
-                    coupons: [
-                      ...pricing.coupons,
-                      { id: `cpn_${nanoid(8)}`, code: "EARLY20", type: "percentage", value: 20 },
-                    ],
-                  })
-                }
-              >
-                Add coupon
-              </Button>
+              ))}
             </div>
-
-            {pricing.coupons.map((c) => (
-              <div key={c.id} className="p-4 rounded-2xl border border-slate-200 bg-white grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
-                <Input
-                  label="Code"
-                  value={c.code}
-                  onChange={(e) =>
-                    updatePricing({
-                      ...pricing,
-                      coupons: pricing.coupons.map((x) =>
-                        x.id === c.id ? { ...x, code: e.target.value.toUpperCase() } : x
-                      ),
-                    })
-                  }
-                />
-                <Select
-                  label="Discount Type"
-                  value={c.type}
-                  onChange={(e) =>
-                    updatePricing({
-                      ...pricing,
-                      coupons: pricing.coupons.map((x) =>
-                        x.id === c.id ? { ...x, type: e.target.value as "percentage" | "fixed" } : x
-                      ),
-                    })
-                  }
-                >
-                  <option value="percentage">Percentage (%)</option>
-                  <option value="fixed">Fixed (₹)</option>
-                </Select>
-                <Input
-                  label={c.type === "percentage" ? "Percent (1–100)" : "Amount (₹)"}
-                  type="number"
-                  min={1}
-                  value={c.type === "percentage" ? c.value : Math.round(c.value / 100)}
-                  onChange={(e) =>
-                    updatePricing({
-                      ...pricing,
-                      coupons: pricing.coupons.map((x) =>
-                        x.id === c.id
-                          ? {
-                              ...x,
-                              value:
-                                x.type === "percentage"
-                                  ? Math.min(100, Math.max(1, Number(e.target.value || 1)))
-                                  : Math.max(100, Math.round(Number(e.target.value || 1) * 100)),
-                            }
-                          : x
-                      ),
-                    })
-                  }
-                />
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => updatePricing({ ...pricing, coupons: pricing.coupons.filter((x) => x.id !== c.id) })}
-                >
-                  <Trash2 size={14} className="text-red-600" /> Remove
-                </Button>
-              </div>
-            ))}
           </div>
+
+          <BankPayoutForm
+            org={org}
+            user={user}
+            compact
+            headerAction={
+              <Button size="sm" variant="secondary" href="/organizer/settings" className="font-bold shrink-0">
+                View in Organizer Console
+              </Button>
+            }
+          />
         </>
       )}
     </div>

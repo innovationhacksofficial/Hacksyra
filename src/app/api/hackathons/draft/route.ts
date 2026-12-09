@@ -85,6 +85,14 @@ export const POST = route(
       judgeUids: [],
       registrationQuestions: [],
       stages: [],
+      starterKitEmail: {
+        enabled: true,
+        subject: "Registration Confirmed – Welcome Aboard!",
+        content:
+          "Dear Innovator,\n\nCongratulations! Your registration for **{{Hackathon Name}}** is confirmed.\n\nWelcome to a global community of developers, innovators, and builders creating groundbreaking solutions together.\n\n**Next Steps:**\n- Join our official WhatsApp community for live updates & winner announcements.\n- Form or join your team under Dashboard -> Teams.\n- Check the timeline and judging criteria before submitting your project.",
+      },
+      starterKitOverview: "",
+      resources: [],
       pricingDraft: { isFree: true, currency: "INR", tiers: [], coupons: [] },
       createdAt: now,
       updatedAt: now,

@@ -713,7 +713,16 @@ export function HackathonDetailClient({ slug }: { slug: string }) {
     }
   }
 
-  const totalPrize = formatMajor((h.totalPrizeInPaise ?? 0) / 100, h.currency || "INR");
+  const computedPrizePaise = (h.prizes ?? []).reduce(
+    (sum, p) =>
+      sum +
+      (p.type === "cash" && Number(p.cashAmount) > 0
+        ? Math.round(Number(p.cashAmount) * Math.max(1, Number(p.winnersCount) || 1) * 100)
+        : 0),
+    0
+  );
+  const effectivePrizePaise = computedPrizePaise > 0 ? computedPrizePaise : (h.totalPrizeInPaise ?? 0);
+  const totalPrize = formatMajor(effectivePrizePaise / 100, h.currency || "INR");
 
   return (
     <div className="bg-[#F8FAFC] min-h-screen pb-16">

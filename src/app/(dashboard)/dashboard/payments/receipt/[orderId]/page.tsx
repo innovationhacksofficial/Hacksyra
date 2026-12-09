@@ -59,16 +59,24 @@ export default function PaymentReceiptPage() {
         <div className="rounded-xl bg-slate-50 border border-slate-200 p-4 space-y-2 text-sm">
           <div className="flex justify-between">
             <span className="text-slate-600">{order.kind === "listing_fee" ? "Platform Listing Fee" : order.tierName || "Ticket"}</span>
-            <span className="font-semibold tabular-nums">{formatMoney(order.subtotal, order.currency)}</span>
+            <span className="font-semibold tabular-nums">
+              {formatMoney(order.ticketAmount ?? order.subtotal, order.baseInrPaise ? "INR" : order.currency)}
+            </span>
           </div>
           {order.discountAmount > 0 && (
             <div className="flex justify-between text-emerald-700">
               <span>Coupon ({order.couponCode})</span>
-              <span className="tabular-nums">-{formatMoney(order.discountAmount, order.currency)}</span>
+              <span className="tabular-nums">-{formatMoney(order.discountAmount, order.baseInrPaise ? "INR" : order.currency)}</span>
+            </div>
+          )}
+          {(order.gstAmount ?? 0) > 0 && (
+            <div className="flex justify-between text-slate-600">
+              <span>GST</span>
+              <span className="font-semibold tabular-nums">+{formatMoney(order.gstAmount!, "INR")}</span>
             </div>
           )}
           <div className="pt-2 border-t border-slate-200 flex justify-between font-display font-bold text-base text-slate-900">
-            <span>Total</span>
+            <span>Total Paid</span>
             <span className="tabular-nums">{formatMoney(order.total, order.currency)}</span>
           </div>
         </div>

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { doc, serverTimestamp, updateDoc } from "firebase/firestore";
 import { clientDb, firebaseReady } from "@/lib/firebase/client";
 import { COLLECTIONS } from "@/lib/firebase/collections";
@@ -27,15 +27,15 @@ function serializeTimestamps(v: unknown): unknown {
 }
 
 /**
- * Loads a hackathon draft live via onSnapshot and manages autosave (`draft` /
- * `more_info_required`) or explicit atomic save (`live` hackathons).
+ * Loads a hackathon draft live via onSnapshot and stages local edits cleanly
+ * so typing never drops characters; persists explicitly on "Save & Continue"
+ * (or immediate action clicks).
  */
 export function useHackathonDraft(hackathonId: string | null) {
   const { data: rawDraft, isLoading, error } = useHackathon(hackathonId);
   const [saveState, setSaveState] = useState<SaveState>("idle");
   const [lastSavedAt, setLastSavedAt] = useState<Date | null>(null);
   const [localPatch, setLocalPatch] = useState<Record<string, unknown>>({});
-  const timerRef = useRef<number | null>(null);
   const pendingRef = useRef<Record<string, unknown>>({});
 
   const liveMode = Boolean(rawDraft && isLive(rawDraft.status));
@@ -50,7 +50,8 @@ export function useHackathonDraft(hackathonId: string | null) {
     const fallbackSlug = (pendingRef.current.slug as string | undefined) || rawDraft?.slug;
     if (!hackathonId || !firebaseReady()) return { ok: false, slug: fallbackSlug };
     const payload = pendingRef.current;
-    if (Object.keys(payload).length === 0) return { ok: true, slug: fallbackSlug };
+    const flushedKeys = Object.keys(payload);
+    if (flushedKeys.length === 0) return { ok: true, slug: fallbackSlug };
     pendingRef.current = {};
     setSaveState("saving");
     try {
@@ -68,9 +69,22 @@ export function useHackathonDraft(hackathonId: string | null) {
         });
         if (res.slug) resolvedSlug = res.slug;
       }
-      setLocalPatch({});
-      setSaveState("saved");
-      setLastSavedAt(new Date());
+      // Preserve any new edits typed while the network save was in flight.
+      setLocalPatch((prev) => {
+        const remainingPending = pendingRef.current;
+        if (Object.keys(remainingPending).length === 0) return {};
+        const next: Record<string, unknown> = {};
+        for (const k of Object.keys(remainingPending)) {
+          if (k in prev) next[k] = prev[k];
+        }
+        return next;
+      });
+      if (Object.keys(pendingRef.current).length > 0) {
+        setSaveState("dirty");
+      } else {
+        setSaveState("saved");
+        setLastSavedAt(new Date());
+      }
       return { ok: true, slug: resolvedSlug };
     } catch {
       pendingRef.current = { ...payload, ...pendingRef.current };
@@ -84,32 +98,15 @@ export function useHackathonDraft(hackathonId: string | null) {
       pendingRef.current = { ...pendingRef.current, ...patch };
       setLocalPatch((prev) => ({ ...prev, ...patch }));
 
-      if (timerRef.current) window.clearTimeout(timerRef.current);
-
-      // For live hackathons, hold non-immediate changes until explicit save so
-      // partial typing doesn't fire partial requests mid-sentence.
-      if (rawDraft && !EDITABLE_STATUSES.includes(rawDraft.status) && !immediate) {
-        setSaveState("dirty");
-        return;
-      }
-
       if (immediate) {
         void flush();
       } else {
-        setSaveState("saving");
-        timerRef.current = window.setTimeout(() => {
-          void flush();
-        }, 700);
+        // Hold typed edits locally until the user clicks "Save & Continue" / Save.
+        setSaveState("dirty");
       }
     },
-    [flush, rawDraft]
+    [flush]
   );
-
-  useEffect(() => {
-    return () => {
-      if (timerRef.current) window.clearTimeout(timerRef.current);
-    };
-  }, []);
 
   return { draft, isLoading, error, saveState, liveMode, lastSavedAt, queuePatch, flush };
 }

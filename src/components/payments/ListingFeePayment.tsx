@@ -1,9 +1,15 @@
 "use client";
 
 import { useState } from "react";
-import { CreditCard, ShieldCheck, AlertCircle, CheckCircle2, Sparkles, RefreshCw } from "lucide-react";
+import { CreditCard, ShieldCheck, AlertCircle, CheckCircle2, Sparkles, RefreshCw, Globe } from "lucide-react";
 import { api, ApiClientError } from "@/lib/api-client";
 import { openRazorpayCheckout } from "@/lib/payments/checkout";
+import {
+  CURRENCY_MAP,
+  SUPPORTED_CURRENCIES,
+  convertInrPaiseToCurrency,
+  type SupportedCurrency,
+} from "@/lib/payments/currencies";
 import { formatMoney } from "@/lib/domain/money";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { Button, NotConfigured } from "@/components/ui";
@@ -30,8 +36,11 @@ export function ListingFeePayment({
 }) {
   const { user, firebaseUser } = useAuth();
   const [stage, setStage] = useState<"idle" | "creating" | "checkout" | "verifying" | "paid" | "not_configured" | "error">("idle");
+  const [currency, setCurrency] = useState<SupportedCurrency>("INR");
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [devOrder, setDevOrder] = useState<CreateOrderResp | null>(null);
+
+  const converted = convertInrPaiseToCurrency(amountInPaise, currency);
 
   async function startPayment() {
     if (stage === "creating" || stage === "checkout" || stage === "verifying") return;
@@ -41,7 +50,7 @@ export function ListingFeePayment({
     try {
       const order = await api<CreateOrderResp>("/api/payments/listing-fee/create-order", {
         method: "POST",
-        body: { hackathonId },
+        body: { hackathonId, currency },
       });
 
       if (order.devBypass) {
@@ -135,12 +144,35 @@ export function ListingFeePayment({
             <ShieldCheck size={14} /> Platform Listing Verification Fee
           </span>
           <p className="text-xs text-slate-600 mt-1">
-            One-time fee to submit your hackathon for admin review. Secured via Razorpay.
+            One-time fee to submit your hackathon for admin review. Secured via Razorpay Global Checkout (UPI, Cards &amp; International).
           </p>
         </div>
-        <div className="font-display font-bold text-2xl text-slate-900 tabular-nums shrink-0">
-          {formatMoney(amountInPaise, "INR")}
+        <div className="text-right shrink-0">
+          <div className="font-display font-bold text-2xl text-slate-900 tabular-nums">
+            {formatMoney(converted.amountMinor, currency)}
+          </div>
+          {currency !== "INR" && (
+            <p className="text-[11px] font-semibold text-slate-500">Base: {formatMoney(amountInPaise, "INR")}</p>
+          )}
         </div>
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-2 bg-white/85 rounded-xl border border-[#B3D1FF] px-3.5 py-2.5">
+        <label htmlFor="listing-currency" className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-700">
+          <Globe size={14} className="text-[#1565D8]" /> Payment Currency (Worldwide)
+        </label>
+        <select
+          id="listing-currency"
+          value={currency}
+          onChange={(e) => setCurrency(e.target.value as SupportedCurrency)}
+          className="text-xs font-bold text-slate-900 bg-[#F8FAFF] border border-slate-200 rounded-lg px-2.5 py-1.5 outline-none focus:border-[#1565D8]"
+        >
+          {SUPPORTED_CURRENCIES.map((c) => (
+            <option key={c} value={c}>
+              {c} — {CURRENCY_MAP[c].name}
+            </option>
+          ))}
+        </select>
       </div>
 
       {errorMsg && (
@@ -179,8 +211,8 @@ export function ListingFeePayment({
               : stage === "verifying"
                 ? "Verifying signature..."
                 : stage === "error"
-                  ? `Retry ${formatMoney(amountInPaise)} Payment`
-                  : `Pay ${formatMoney(amountInPaise)} & Submit for Review`}
+                  ? `Retry ${formatMoney(converted.amountMinor, currency)} Payment`
+                  : `Pay ${formatMoney(converted.amountMinor, currency)} & Submit for Review`}
         </Button>
       )}
     </div>

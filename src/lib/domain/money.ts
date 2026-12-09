@@ -1,16 +1,17 @@
-/** Money helpers. All amounts are integer minor units (paise for INR). */
+/** Money helpers. Integer minor units (paise/cents for 2-decimal currencies; whole units for 0-decimal like JPY). */
 
 export function formatMoney(minor: number, currency = "INR", opts: { compact?: boolean } = {}): string {
-  const major = minor / 100;
+  const zeroDec = currency.toUpperCase() === "JPY";
+  const major = zeroDec ? minor : minor / 100;
   try {
     return new Intl.NumberFormat(currency === "INR" ? "en-IN" : "en-US", {
       style: "currency",
       currency,
-      maximumFractionDigits: major % 1 === 0 ? 0 : 2,
+      maximumFractionDigits: zeroDec || major % 1 === 0 ? 0 : 2,
       notation: opts.compact ? "compact" : "standard",
     }).format(major);
   } catch {
-    return `${currency} ${major.toFixed(2)}`;
+    return `${currency} ${zeroDec ? Math.round(major) : major.toFixed(2)}`;
   }
 }
 

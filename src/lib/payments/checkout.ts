@@ -53,6 +53,8 @@ export async function openRazorpayCheckout(opts: RazorpayCheckoutOptions): Promi
       order_id: opts.orderId,
       prefill: opts.prefill,
       notes: opts.notes,
+      retry: { enabled: true, max_count: 4 },
+      timeout: 600,
       theme: { color: "#1565D8" },
       modal: {
         ondismiss: () => reject(new Error("Payment was cancelled before completion.")),

@@ -128,6 +128,106 @@ export function buildRegistrationCongratsEmail(input: RegistrationCongratsInput)
   };
 }
 
+function formatStarterKitInline(escapedLine: string): string {
+  return escapedLine
+    .replace(
+      /\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g,
+      '<a href="$2" style="color:#1565D8;font-weight:600;text-decoration:underline;">$1</a>'
+    )
+    .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
+    .replace(/\*([^*]+)\*/g, "<em>$1</em>");
+}
+
+export function renderStarterKitContentHtml(
+  rawContent: string,
+  vars: {
+    hackathonName: string;
+    participantName: string;
+    whatsappUrl?: string;
+    discordUrl?: string;
+  }
+): string {
+  const replaced = rawContent
+    .replace(/\{\{\s*Hackathon Name\s*\}\}/gi, vars.hackathonName || "Hackathon")
+    .replace(/\{\{\s*Participant Name\s*\}\}/gi, vars.participantName || "Innovator")
+    .replace(/\{\{\s*WhatsApp Link\s*\}\}/gi, vars.whatsappUrl || "")
+    .replace(/\{\{\s*Discord Link\s*\}\}/gi, vars.discordUrl || "");
+
+  const blocks = replaced
+    .trim()
+    .split(/\n{2,}/)
+    .filter((b) => b.trim().length > 0);
+
+  if (blocks.length === 0) return "";
+
+  return blocks
+    .map((block) => {
+      const lines = block.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+      const isBullet = lines.every((l) => /^[-*•]\s+/.test(l));
+      const isOrdered = lines.every((l) => /^\d+\.\s+/.test(l));
+      if (isBullet) {
+        const items = lines
+          .map((l) => `<li>${formatStarterKitInline(escapeHtml(l.replace(/^[-*•]\s+/, "")))}</li>`)
+          .join("");
+        return `<ul style="margin:0 0 14px;padding-left:20px;line-height:1.7;">${items}</ul>`;
+      }
+      if (isOrdered) {
+        const items = lines
+          .map((l) => `<li>${formatStarterKitInline(escapeHtml(l.replace(/^\d+\.\s+/, "")))}</li>`)
+          .join("");
+        return `<ol style="margin:0 0 14px;padding-left:20px;line-height:1.7;">${items}</ol>`;
+      }
+      const joined = lines.map((l) => formatStarterKitInline(escapeHtml(l))).join("<br />");
+      return `<p style="margin:0 0 14px;line-height:1.7;color:#0F172A;">${joined}</p>`;
+    })
+    .join("");
+}
+
+export function buildStarterKitRegistrationEmail(
+  input: RegistrationCongratsInput & {
+    starterKitSubject: string;
+    starterKitContent: string;
+    whatsappUrl?: string;
+    discordUrl?: string;
+  }
+) {
+  const base = buildRegistrationCongratsEmail(input);
+  const cleanEvent = input.hackathonName?.trim() || "Hackathon";
+  const cleanSubj = input.starterKitSubject?.trim() || "Registration Confirmed – Welcome Aboard!";
+  const subject = cleanSubj.toLowerCase().includes(cleanEvent.toLowerCase())
+    ? cleanSubj
+    : `${cleanEvent} — ${cleanSubj}`;
+
+  const customHtml = renderStarterKitContentHtml(input.starterKitContent, {
+    hackathonName: cleanEvent,
+    participantName: input.participantName || "Innovator",
+    whatsappUrl: input.whatsappUrl,
+    discordUrl: input.discordUrl,
+  });
+
+  const summaryRows: string[] = [];
+  if (input.ticketNumber) summaryRows.push(`<tr><td style="padding:5px 0;color:#64748B;">Ticket Number</td><td style="padding:5px 0;font-weight:700;color:#1565D8;font-family:monospace;">${escapeHtml(input.ticketNumber)}</td></tr>`);
+  if (input.tierName) summaryRows.push(`<tr><td style="padding:5px 0;color:#64748B;">Pass</td><td style="padding:5px 0;font-weight:600;color:#0F172A;">${escapeHtml(input.tierName)}</td></tr>`);
+  if (typeof input.amountPaidPaise === "number") {
+    summaryRows.push(
+      `<tr><td style="padding:5px 0;color:#64748B;">Amount Paid</td><td style="padding:5px 0;font-weight:700;color:#059669;">${
+        input.amountPaidPaise === 0 ? "Free Pass (₹0)" : escapeHtml(formatMoney(input.amountPaidPaise, input.currency || "INR"))
+      }</td></tr>`
+    );
+  }
+  if (input.orderNumber) summaryRows.push(`<tr><td style="padding:5px 0;color:#64748B;">Order ID</td><td style="padding:5px 0;font-family:monospace;color:#334155;">${escapeHtml(input.orderNumber)}</td></tr>`);
+  const summaryBox = summaryRows.length
+    ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:18px 0;padding:14px 16px;background:#F8FAFC;border:1px solid #E2E8F0;border-radius:12px;font-size:14px;">${summaryRows.join("")}</table>`
+    : "";
+
+  return {
+    subject,
+    title: `${cleanEvent} — Starter Kit`,
+    bodyHtml: `${customHtml}${summaryBox}`,
+    cta: base.cta,
+  };
+}
+
 export function judgeAddedEmail(opts: {
   judgeName: string;
   hackathonId?: string;

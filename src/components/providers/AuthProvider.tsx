@@ -86,6 +86,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setRole("participant");
       }
 
+      // Unblock UI immediately once Firebase Auth state is known instead of waiting
+      // on Firestore WebChannel / IndexedDB initial snapshot round-trip.
+      setLoading(false);
+
       userUnsub.current = onSnapshot(
         doc(clientDb(), COLLECTIONS.USERS, fbUser.uid),
         (snap) => {
