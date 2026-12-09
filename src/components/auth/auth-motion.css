@@ -4,10 +4,10 @@
   --px: 0px;
   --py: 0px;
 
-  --su-top: 68%;
-  --su-bot: 36%;
-  --li-top: 32%;
-  --li-bot: 64%;
+  --su-top: 56%;
+  --su-bot: 38%;
+  --li-top: 44%;
+  --li-bot: 62%;
 
   --exit-dur: calc(0.7s * var(--speed));
   --sweep-delay: calc(0.65s * var(--speed));
@@ -15,6 +15,11 @@
   --enter-base: calc(2s * var(--speed));
   --enter-dur: calc(0.7s * var(--speed));
 
+  width: 100%;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  position: relative;
   font-family: var(--font-poppins), "Poppins", system-ui, sans-serif;
 }
 
@@ -70,13 +75,16 @@
 .auth-card {
   position: relative;
   width: 100%;
-  min-height: 600px;
+  flex: 1;
+  min-height: 100dvh;
   background-color: var(--card);
   color: var(--text);
   border: 2px solid var(--accent);
-  border-radius: 14px;
+  border-radius: 0;
   contain: paint;
   overflow: hidden;
+  display: flex;
+  flex-direction: column;
   box-shadow:
     0 0 25px var(--glow),
     0 0 60px var(--glow-soft),
@@ -164,10 +172,10 @@
     clip-path: polygon(0 0, 100% 0, 100% 0, 23% 100%, 0 100%);
   }
   67.5% {
-    clip-path: polygon(0 0, 88% 0, 88% 0, 21% 100%, 0 100%);
+    clip-path: polygon(0 0, 82% 0, 82% 0, 24% 100%, 0 100%);
   }
   74% {
-    clip-path: polygon(0 0, 76% 0, 76% 0, 20% 100%, 0 100%);
+    clip-path: polygon(0 0, 68% 0, 68% 0, 28% 100%, 0 100%);
     animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
   }
   100% {
@@ -180,10 +188,11 @@
   position: relative;
   z-index: 10;
   display: grid;
-  min-height: 600px;
+  flex: 1;
+  min-height: 100dvh;
 }
 
-/* Both form panes & both panel text blocks share absolute placement per side */
+/* Form panes stay strictly on their clear side (43% < 44% and 57% > 56%) so text never crosses the diagonal */
 .auth-form-pane,
 .auth-panel-pane {
   position: absolute;
@@ -192,32 +201,34 @@
   display: flex;
   flex-direction: column;
   justify-content: center;
-  padding: 28px 36px;
+  padding: 32px clamp(20px, 3vw, 44px);
 }
 
 .auth-form-pane[data-side="signup"] {
   right: 0;
-  width: 50%;
+  width: 43%;
+  align-items: center;
 }
 
 .auth-form-pane[data-side="login"] {
   left: 0;
-  width: 50%;
+  width: 43%;
+  align-items: center;
 }
 
 .auth-panel-pane[data-side="signup"] {
   left: 0;
-  width: 44%;
+  width: 37%;
   color: var(--panel-text);
-  padding: 26px 32px;
+  padding: 32px clamp(16px, 2vw, 28px) 32px clamp(24px, 4vw, 56px);
 }
 
 .auth-panel-pane[data-side="login"] {
   right: 0;
-  width: 44%;
+  width: 37%;
   color: var(--panel-text);
   text-align: right;
-  padding: 26px 32px;
+  padding: 32px clamp(24px, 4vw, 56px) 32px clamp(16px, 2vw, 28px);
 }
 
 .auth-pane-hidden {
@@ -600,7 +611,8 @@
   .auth-form-pane[data-side="login"] {
     position: relative;
     width: 100%;
-    padding: 20px;
+    padding: 24px 20px 32px;
+    align-items: center;
   }
 
   .auth-pane-hidden {

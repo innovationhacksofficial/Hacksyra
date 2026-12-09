@@ -662,18 +662,16 @@ export function AuthFlipCard({ initialMode }: { initialMode: "login" | "signup" 
 
   return (
     <div ref={rootRef} className="auth-root" data-theme={theme}>
-      {/* Compact Light / Dark theme switcher */}
-      <div className="flex justify-end mb-2.5">
-        <button
-          type="button"
-          onClick={() => setTheme((t) => (t === "light" ? "dark" : "light"))}
-          aria-label={`Switch to ${theme === "light" ? "dark" : "light"} theme`}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold border border-[var(--line)] bg-[var(--card)] text-[var(--text)] hover:border-[var(--accent)] transition-colors"
-        >
-          {theme === "light" ? <Moon size={13} className="text-[var(--accent)]" /> : <Sun size={13} className="text-[var(--accent)]" />}
-          <span>{theme === "light" ? "Dark Neon" : "Light Blue"}</span>
-        </button>
-      </div>
+      {/* Floating Light / Dark theme toggle top-right */}
+      <button
+        type="button"
+        onClick={() => setTheme((t) => (t === "light" ? "dark" : "light"))}
+        aria-label={`Switch to ${theme === "light" ? "dark" : "light"} theme`}
+        className="fixed top-4 right-5 z-30 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold border border-[var(--line)] bg-[var(--card)] text-[var(--text)] shadow-sm hover:border-[var(--accent)] transition-colors"
+      >
+        {theme === "light" ? <Moon size={13} className="text-[var(--accent)]" /> : <Sun size={13} className="text-[var(--accent)]" />}
+        <span>{theme === "light" ? "Dark Neon" : "Light Blue"}</span>
+      </button>
 
       <div className="auth-card" data-mode={mode} data-sweep={sweepState}>
         {/* Twin 2px accent line layer + single clip-path diagonal sweep panel */}
@@ -723,7 +721,7 @@ export function AuthFlipCard({ initialMode }: { initialMode: "login" | "signup" 
             <form
               onSubmit={loginForm.handleSubmit(onLoginSubmit, triggerErrorReaction)}
               onInvalid={triggerErrorReaction}
-              className="space-y-3.5"
+              className="w-full max-w-[440px] space-y-4"
             >
               {/* Item 0: Uppercase 700 Title + Auth Error */}
               <div
@@ -884,7 +882,7 @@ export function AuthFlipCard({ initialMode }: { initialMode: "login" | "signup" 
             <form
               onSubmit={signupForm.handleSubmit(onSignupSubmit, triggerErrorReaction)}
               onInvalid={triggerErrorReaction}
-              className="space-y-3"
+              className="w-full max-w-[460px] space-y-3.5"
             >
               {/* Item 0: Uppercase 700 Title + Auth Error */}
               <div
