@@ -12,69 +12,71 @@ export function RobotMascot({
   privacy?: RobotPrivacy;
   compact?: boolean;
 }) {
-  const size = compact ? 66 : 136;
-  const showSquint = mood === "happy" && privacy === "open";
+  const size = compact ? 64 : 132;
+  const ringSize = compact ? 76 : 160;
 
   return (
-    <div aria-hidden="true" className="mascot-wrap mascot-root" data-privacy={privacy}>
-      <div className="mascot-shake" data-mood={mood}>
-        <svg
-          width={size}
-          height={size}
-          viewBox="0 0 120 120"
-          fill="none"
-          xmlns="http://www.w3.org/2000/svg"
-          className="block drop-shadow-[0_10px_18px_rgba(7,22,51,0.45)]"
+    <div
+      aria-hidden="true"
+      className="mascot-wrap mascot-root relative flex items-center justify-center"
+      data-privacy={privacy}
+      style={{ width: ringSize, height: ringSize }}
+    >
+      {/* Static luminous halo */}
+      <div
+        className="absolute inset-0 rounded-full pointer-events-none"
+        style={{
+          background:
+            "radial-gradient(circle, rgba(46, 168, 255, 0.42) 0%, rgba(16, 101, 217, 0.16) 46%, transparent 72%)",
+        }}
+      />
+
+      {/* Counter-rotating sleek orbital ring */}
+      <svg
+        width={ringSize}
+        height={ringSize}
+        viewBox="0 0 160 160"
+        fill="none"
+        xmlns="http://www.w3.org/2000/svg"
+        className="orb-ring-spin absolute inset-0 w-full h-full pointer-events-none"
+      >
+        <circle
+          cx="80"
+          cy="80"
+          r="72"
+          stroke="rgba(255,255,255,0.28)"
+          strokeWidth="1.5"
+          strokeDasharray="18 10 6 10"
+        />
+        <circle
+          cx="80"
+          cy="80"
+          r="64"
+          stroke="rgba(46,168,255,0.65)"
+          strokeWidth="2"
+          strokeDasharray="48 64"
+          strokeLinecap="round"
+        />
+        <circle cx="80" cy="8" r="3.5" fill="#FFFFFF" />
+        <circle cx="80" cy="152" r="3" fill="#2EA8FF" />
+      </svg>
+
+      {/* Shake / cursor parallax wrapper + spinning HACKSYRA orb */}
+      <div className="mascot-shake relative z-[2]" data-mood={mood}>
+        <div
+          className="mascot-eyes rounded-full p-1 bg-white/15 border border-white/35 shadow-[0_14px_30px_rgba(7,22,51,0.5)]"
+          style={{ width: size + 8, height: size + 8 }}
         >
-          {/* Headband & antenna */}
-          <path d="M26 56C26 30 94 30 94 56" stroke="#FFFFFF" strokeWidth="6" strokeLinecap="round" />
-          <circle cx="60" cy="18" r="4.5" fill="#2EA8FF" />
-          <rect x="58.5" y="21" width="3" height="9" rx="1.5" fill="#FFFFFF" />
-
-          {/* Headphones */}
-          <rect x="11" y="47" width="14" height="32" rx="7" fill="#0A3A8F" stroke="#2EA8FF" strokeWidth="2" />
-          <rect x="95" y="47" width="14" height="32" rx="7" fill="#0A3A8F" stroke="#2EA8FF" strokeWidth="2" />
-          <rect x="15" y="54" width="4" height="18" rx="2" fill="#2EA8FF" />
-          <rect x="101" y="54" width="4" height="18" rx="2" fill="#2EA8FF" />
-
-          {/* Round blue shell */}
-          <rect x="21" y="29" width="78" height="68" rx="34" fill="#1065D9" stroke="#FFFFFF" strokeWidth="2.5" />
-
-          {/* White faceplate */}
-          <rect x="30" y="41" width="60" height="44" rx="22" fill="#FFFFFF" />
-
-          {/* Tracked eyes */}
-          <g className="mascot-eyes">
-            {showSquint ? (
-              <>
-                <path d="M40 60Q46 52 52 60" stroke="#1065D9" strokeWidth="3.8" strokeLinecap="round" />
-                <path d="M68 60Q74 52 80 60" stroke="#1065D9" strokeWidth="3.8" strokeLinecap="round" />
-              </>
-            ) : (
-              <>
-                <g className="mascot-blink">
-                  <circle cx="46" cy="59" r="6.5" fill="#1065D9" />
-                  <circle cx="44" cy="57" r="2.1" fill="#FFFFFF" />
-                </g>
-                <g className="mascot-blink">
-                  <circle cx="74" cy="59" r="6.5" fill="#1065D9" />
-                  <circle cx="72" cy="57" r="2.1" fill="#FFFFFF" />
-                </g>
-              </>
-            )}
-          </g>
-
-          {/* Privacy eyelids */}
-          <rect x="38" y="51" width="16" height="16" rx="7" fill="#0A3A8F" className="mascot-eyelid" />
-          <rect x="66" y="51" width="16" height="16" rx="7" fill="#0A3A8F" className="mascot-eyelid" />
-
-          {/* Mouth */}
-          {mood === "error" ? (
-            <path d="M51 77Q60 71 69 77" stroke="#1065D9" strokeWidth="3.2" strokeLinecap="round" />
-          ) : (
-            <path d="M49 72Q60 80 71 72" stroke="#1065D9" strokeWidth="3.4" strokeLinecap="round" />
-          )}
-        </svg>
+          <img
+            src="/logos/ih_logo.png"
+            alt=""
+            width={size}
+            height={size}
+            className={`orb-logo-spin w-full h-full rounded-full object-contain block transition-transform duration-300 ${
+              mood === "happy" ? "scale-110" : privacy === "closed" ? "opacity-85 scale-95" : ""
+            }`}
+          />
+        </div>
       </div>
     </div>
   );
