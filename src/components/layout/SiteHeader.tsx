@@ -33,6 +33,11 @@ export function SiteHeader() {
   const router = useRouter();
   const { firebaseUser, user, role, isAdmin, loading, signOut } = useAuth();
   const isSuperAdmin = role === "super_admin";
+  const isJudge =
+    role === "judge" ||
+    Boolean(user?.roles?.includes("judge")) ||
+    user?.userType === "judge" ||
+    isSuperAdmin;
   const reduced = useReducedMotion();
 
   const [scrolled, setScrolled] = useState(false);
@@ -193,7 +198,9 @@ export function SiteHeader() {
                       className="h-10 px-3 rounded-xl border-2 border-[#1565D8]/45 hover:border-[#1565D8] bg-white hover:bg-[#EEF4FF]/60 flex items-center gap-2 text-xs font-bold text-slate-900 transition-colors"
                     >
                       <ArrowLeftRight size={14} className="text-[#1565D8]" />
-                      <span className="hidden sm:inline">{isSuperAdmin ? "All Workspaces" : "Participant"}</span>
+                      <span className="hidden sm:inline">
+                        {isSuperAdmin ? "All Workspaces" : role === "judge" ? "Judge" : role === "organizer" ? "Organizer" : "Student"}
+                      </span>
                     </button>
 
                     <AnimatePresence>
@@ -210,9 +217,9 @@ export function SiteHeader() {
                           </p>
                           {[
                             ...(isAdmin ? [{ label: "Platform Admin", href: "/admin", icon: ShieldCheck }] : []),
-                            { label: "Participant", href: "/dashboard", icon: LayoutDashboard },
+                            { label: "Student", href: "/dashboard", icon: LayoutDashboard },
                             { label: "Organizer Console", href: "/organizer", icon: Trophy },
-                            { label: "Judge Portal", href: "/judge", icon: Gavel },
+                            ...(isJudge ? [{ label: "Judge Portal", href: "/judge", icon: Gavel }] : []),
                           ].map((ws) => (
                             <Link
                               key={ws.href}
@@ -322,7 +329,7 @@ export function SiteHeader() {
                                 href="/dashboard"
                                 className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm font-medium text-slate-700 hover:bg-[#EEF4FF] hover:text-[#1565D8]"
                               >
-                                <LayoutDashboard size={15} /> Participant Dashboard
+                                <LayoutDashboard size={15} /> Student Dashboard
                               </Link>
                               <Link
                                 href="/organizer"
@@ -330,12 +337,14 @@ export function SiteHeader() {
                               >
                                 <Trophy size={15} /> Organizer Console
                               </Link>
-                              <Link
-                                href="/judge"
-                                className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm font-medium text-slate-700 hover:bg-[#EEF4FF] hover:text-[#1565D8]"
-                              >
-                                <Gavel size={15} /> Judge Portal
-                              </Link>
+                              {isJudge && (
+                                <Link
+                                  href="/judge"
+                                  className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm font-medium text-slate-700 hover:bg-[#EEF4FF] hover:text-[#1565D8]"
+                                >
+                                  <Gavel size={15} /> Judge Portal
+                                </Link>
+                              )}
                               {user?.username && (
                                 <Link
                                   href={`/u/${user.username}`}

@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { adminDb } from "@/lib/firebase/admin";
 import { COLLECTIONS } from "@/lib/firebase/collections";
+import { isAdminRole } from "@/lib/auth/roles";
 import { errorResponse, Errors, resolveUser } from "@/lib/server/api";
 import type { Project, SubmissionWithMeta } from "@/types";
 
@@ -31,6 +32,12 @@ export async function GET(req: NextRequest, context: { params: Promise<{ usernam
 
     const viewer = await resolveUser(req).catch(() => null);
     const isSelf = viewer?.uid === uid;
+    const isAdmin = Boolean(viewer && isAdminRole(viewer.role));
+
+    // Submitted projects are private to the submitter (and platform admins); organizers view entries via Submissions.
+    if (!isSelf && !isAdmin) {
+      return NextResponse.json({ projects: [] });
+    }
 
     const [projSnap, subSnap] = await Promise.all([
       db.collection(COLLECTIONS.PROJECTS).where("memberIds", "array-contains", uid).get(),
@@ -48,7 +55,7 @@ export async function GET(req: NextRequest, context: { params: Promise<{ usernam
 
     const projects = projSnap.docs
       .map((d) => d.data() as Project)
-      .filter((p) => !p.deletedAt && ((p.isPublic && p.status === "published") || subsByProject.has(p.id) || isSelf))
+      .filter((p) => !p.deletedAt)
       .map((p) => {
         const subs = subsByProject.get(p.id) ?? [];
         const updatedMs = (p.updatedAt as { toMillis?: () => number } | undefined)?.toMillis?.() ?? 0;

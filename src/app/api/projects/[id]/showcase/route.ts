@@ -15,18 +15,70 @@ export async function GET(req: NextRequest, context: { params: Promise<{ id: str
     const project = pSnap.data() as Project;
 
     const viewer = await resolveUser(req).catch(() => null);
-    const isMember = Boolean(viewer && (project.memberIds ?? []).includes(viewer.uid));
-    const isAdmin = Boolean(viewer && isAdminRole(viewer.role));
-    const isPublicPublished = Boolean(project.isPublic && project.status === "published");
-
-    if (!isPublicPublished && !isMember && !isAdmin) {
-      throw Errors.forbidden("This project is private.");
+    if (!viewer) {
+      throw Errors.unauthorized("Sign in to view submitted projects.");
     }
 
     let team: Team | null = null;
     if (project.teamId) {
       const tSnap = await db.collection(COLLECTIONS.TEAMS).doc(project.teamId).get();
       if (tSnap.exists) team = tSnap.data() as Team;
+    }
+
+    const subSnap = await db
+      .collection(COLLECTIONS.SUBMISSIONS)
+      .where("projectId", "==", project.id)
+      .get();
+
+    const activeSubs = subSnap.docs
+      .map((d) => d.data() as SubmissionWithMeta)
+      .filter((s) => s.status !== "withdrawn" && s.status !== "draft");
+
+    const hackIds = Array.from(
+      new Set([...activeSubs.map((s) => s.hackathonId), ...(project.linkedHackathons ?? [])])
+    ).filter(Boolean);
+
+    const hackMap = new Map<string, Hackathon>();
+    await Promise.all(
+      hackIds.map(async (hid) => {
+        const hDoc = await db.collection(COLLECTIONS.HACKATHONS).doc(hid).get();
+        if (hDoc.exists) hackMap.set(hid, hDoc.data() as Hackathon);
+      })
+    );
+
+    const isMember = Boolean(
+      (project.memberIds ?? []).includes(viewer.uid) ||
+        project.ownerId === viewer.uid ||
+        (team?.memberIds ?? []).includes(viewer.uid) ||
+        activeSubs.some((s) => (s.memberIds ?? []).includes(viewer.uid))
+    );
+    const isAdmin = isAdminRole(viewer.role);
+    const viewerEmail = (viewer.email ?? "").trim().toLowerCase();
+    const isHackathonReviewer = activeSubs.some((s) => {
+      const h = hackMap.get(s.hackathonId) as
+        | (Hackathon & { judgeUids?: string[]; judgeEmails?: string[] })
+        | undefined;
+      if (!h) return false;
+      const isOrganizer =
+        h.organizerId === viewer.uid || (h.coOrganizerIds ?? []).includes(viewer.uid);
+      const subJudgeIds = (s as SubmissionWithMeta & { judgeIds?: string[] }).judgeIds ?? [];
+      const isJudge =
+        subJudgeIds.includes(viewer.uid) ||
+        (h.judgeUids ?? []).includes(viewer.uid) ||
+        (viewerEmail !== "" &&
+          ((h.judgeEmails ?? []).some((e: string) => e.trim().toLowerCase() === viewerEmail) ||
+            (h.judgeInvites ?? []).some(
+              (j) =>
+                j.uid === viewer.uid ||
+                (j.email ?? "").trim().toLowerCase() === viewerEmail
+            )));
+      return isOrganizer || isJudge;
+    });
+
+    if (!isMember && !isAdmin && !isHackathonReviewer) {
+      throw Errors.forbidden(
+        "This project is private. Only its submitters and event organizers can view it."
+      );
     }
 
     const memberIds = Array.from(
@@ -53,27 +105,6 @@ export async function GET(req: NextRequest, context: { params: Promise<{ id: str
           email: isMember || isAdmin ? u?.email || authUser?.email || null : null,
           isCaptain: team ? uid === team.captainId : uid === project.ownerId,
         };
-      })
-    );
-
-    const subSnap = await db
-      .collection(COLLECTIONS.SUBMISSIONS)
-      .where("projectId", "==", project.id)
-      .get();
-
-    const activeSubs = subSnap.docs
-      .map((d) => d.data() as SubmissionWithMeta)
-      .filter((s) => s.status !== "withdrawn" && s.status !== "draft");
-
-    const hackIds = Array.from(
-      new Set([...activeSubs.map((s) => s.hackathonId), ...(project.linkedHackathons ?? [])])
-    ).filter(Boolean);
-
-    const hackMap = new Map<string, Hackathon>();
-    await Promise.all(
-      hackIds.map(async (hid) => {
-        const hDoc = await db.collection(COLLECTIONS.HACKATHONS).doc(hid).get();
-        if (hDoc.exists) hackMap.set(hid, hDoc.data() as Hackathon);
       })
     );
 

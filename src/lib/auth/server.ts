@@ -1,7 +1,8 @@
 import "server-only";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { adminAuth } from "@/lib/firebase/admin";
+import { adminAuth, adminDb } from "@/lib/firebase/admin";
+import { COLLECTIONS } from "@/lib/firebase/collections";
 import { publicEnv } from "@/lib/env";
 import { isAdminRole, normalizeRole } from "@/lib/auth/roles";
 import type { UserRole } from "@/types";
@@ -99,11 +100,28 @@ export async function requireAdmin(): Promise<SessionUser> {
   return { ...user, role };
 }
 
-/** For non-admin user/organizer/judge areas: keep plain admins in /admin, allow super_admin everywhere. */
+/** For non-admin user/organizer areas: keep plain admins in /admin, allow super_admin everywhere. */
 export async function requireNonAdminUser(nextPath?: string): Promise<SessionUser> {
   const user = await requireUser(nextPath);
   const role = await freshRole(user.uid);
   if (role === "admin") redirect("/admin");
   return { ...user, role };
+}
+
+/** Restricted guard for /judge: only accounts with Judge role (or super_admin) may enter Judging Panel. */
+export async function requireJudgeUser(nextPath = "/judge"): Promise<SessionUser> {
+  const user = await requireUser(nextPath);
+  const role = await freshRole(user.uid);
+  if (role === "admin") redirect("/admin");
+  if (role === "judge" || role === "super_admin") {
+    return { ...user, role };
+  }
+  const snap = await adminDb().collection(COLLECTIONS.USERS).doc(user.uid).get().catch(() => null);
+  const docData = snap?.data() as { roles?: string[]; userType?: string } | undefined;
+  const hasJudgeRole = Boolean(docData?.roles?.includes("judge") || docData?.userType === "judge");
+  if (hasJudgeRole) {
+    return { ...user, role: "judge" };
+  }
+  redirect(role === "organizer" ? "/organizer?denied=judge" : "/dashboard?denied=judge");
 }
 

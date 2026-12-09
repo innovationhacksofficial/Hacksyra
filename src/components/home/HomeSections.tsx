@@ -63,15 +63,21 @@ export function OrganizersMarquee() {
 }
 
 export function LiveCommunityShowcase() {
-  const { data: rawProjects, isLoading: projLoading } = useLiveQuery<Project>(["home", "projects"], () =>
-    query(
-      collection(clientDb(), COLLECTIONS.PROJECTS),
-      where("isPublic", "==", true),
-      where("status", "==", "published")
-    )
+  const { firebaseUser, role } = useAuth();
+  const { data: rawProjects, isLoading: projLoading } = useLiveQuery<Project>(
+    ["home", "my-projects", firebaseUser?.uid ?? null],
+    firebaseUser?.uid
+      ? () => query(collection(clientDb(), COLLECTIONS.PROJECTS), where("memberIds", "array-contains", firebaseUser.uid))
+      : null
   );
   const projects = useMemo(
-    () => (rawProjects ? [...rawProjects].sort((a, b) => (b.likesCount ?? 0) - (a.likesCount ?? 0)).slice(0, 6) : undefined),
+    () =>
+      rawProjects
+        ? [...rawProjects]
+            .filter((p) => !p.deletedAt)
+            .sort((a, b) => (b.likesCount ?? 0) - (a.likesCount ?? 0))
+            .slice(0, 6)
+        : undefined,
     [rawProjects]
   );
 
@@ -83,22 +89,22 @@ export function LiveCommunityShowcase() {
   return (
     <section className="py-12 sm:py-16">
       <div className="container-app space-y-14">
-        {/* Top Shipped Projects */}
+        {/* Your Shipped Projects */}
         <div className="space-y-6">
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
             <div>
-              <span className="section-tag">Project Gallery</span>
-              <h2 className="section-title !mb-1">Shipped by the community</h2>
+              <span className="section-tag">My Projects</span>
+              <h2 className="section-title !mb-1">Your shipped projects</h2>
               <p className="text-sm sm:text-base text-slate-600">
-                Real projects built at hackathons on HACKSYRA.
+                Submitted projects are private to your team and reviewed by hackathon organizers via Submissions.
               </p>
             </div>
-            <Link href="/projects" className="btn-secondary btn-sm self-start sm:self-auto">
-              Explore all projects <ArrowRight size={14} />
+            <Link href={role === "organizer" ? "/organizer/submissions" : "/projects"} className="btn-secondary btn-sm self-start sm:self-auto">
+              {role === "organizer" ? "Organizer Submissions" : "View my projects"} <ArrowRight size={14} />
             </Link>
           </div>
 
-          {projLoading ? (
+          {firebaseUser && projLoading ? (
             <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
               {Array.from({ length: 3 }).map((_, i) => (
                 <Skeleton key={i} className="h-44 rounded-2xl" />
@@ -107,11 +113,15 @@ export function LiveCommunityShowcase() {
           ) : !projects || projects.length === 0 ? (
             <EmptyState
               icon={<Code2 size={22} />}
-              title="No public projects published yet"
-              description="Join an active hackathon and submit your project to showcase it here."
+              title={firebaseUser ? "No submitted projects yet" : "Project submissions stay private"}
+              description={
+                firebaseUser
+                  ? "Join an active hackathon and submit your project to access it here."
+                  : "Projects submitted on HACKSYRA are only visible to their submitters and event organizers."
+              }
               action={
-                <Link href="/hackathons" className="btn-primary btn-sm">
-                  Find a hackathon
+                <Link href={role === "organizer" ? "/organizer/submissions" : "/hackathons"} className="btn-primary btn-sm">
+                  {role === "organizer" ? "Review Submissions" : "Find a hackathon"}
                 </Link>
               }
             />

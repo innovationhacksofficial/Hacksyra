@@ -50,7 +50,7 @@ export async function ensureOrganizerRole(uid: string): Promise<void> {
  */
 export async function bootstrapUser(params: {
   uid: string;
-  requestedRole?: "participant" | "organizer";
+  requestedRole?: "participant" | "organizer" | "judge";
   userType?: AccountType;
   displayName?: string;
   username?: string;
@@ -64,14 +64,25 @@ export async function bootstrapUser(params: {
   let role = normalizeRole(rec.customClaims?.role);
   const isBootstrapAdmin = email && rec.emailVerified && serverEnv.adminEmails.includes(email);
   if (isBootstrapAdmin && role !== "super_admin") role = "super_admin";
-  else if (!rec.customClaims?.role) role = params.requestedRole === "organizer" ? "organizer" : "participant";
+  else if (!rec.customClaims?.role) {
+    role =
+      params.requestedRole === "organizer"
+        ? "organizer"
+        : params.requestedRole === "judge"
+          ? "judge"
+          : "participant";
+  }
 
   const adminAccount = isAdminRole(role);
-  const roles = adminAccount ? [role] : Array.from(new Set(["participant", role]));
+  const roles: UserRole[] = adminAccount
+    ? [role]
+    : role === "judge"
+      ? ["judge"]
+      : Array.from(new Set(["participant", role]));
   const explicitUserType = adminAccount ? undefined : params.userType;
   const defaultUserType: AccountType | undefined = adminAccount
     ? undefined
-    : explicitUserType ?? (role === "organizer" ? "organizer" : "user");
+    : explicitUserType ?? (role === "organizer" ? "organizer" : role === "judge" ? "judge" : "student");
 
   const userRef = db.collection(COLLECTIONS.USERS).doc(params.uid);
   const profileRef = db.collection(COLLECTIONS.USER_PROFILES).doc(params.uid);
@@ -84,12 +95,14 @@ export async function bootstrapUser(params: {
   const result = await db.runTransaction(async (tx) => {
     const existing = await tx.get(userRef);
     if (existing.exists) {
-      const data = existing.data() as { username?: string; userType?: AccountType };
-      const nextUserType = adminAccount ? undefined : explicitUserType ?? data.userType ?? defaultUserType;
+      const data = existing.data() as { username?: string; userType?: AccountType; roles?: UserRole[] };
+      const existingRoles = Array.isArray(data.roles) && data.roles.length > 0 ? data.roles : roles;
+      const preservedRoles = adminAccount ? [role] : existingRoles;
+      const nextUserType = adminAccount ? undefined : data.userType ?? explicitUserType ?? defaultUserType;
       tx.set(
         userRef,
         {
-          roles,
+          roles: preservedRoles,
           ...(adminAccount ? { onboardingComplete: true } : nextUserType ? { userType: nextUserType } : {}),
           lastActiveAt: FieldValue.serverTimestamp(),
         },

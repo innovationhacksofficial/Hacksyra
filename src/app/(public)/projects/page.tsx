@@ -17,7 +17,7 @@ function ProjectsGalleryInner() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const highlightId = searchParams.get("highlight");
-  const { notConfigured } = useAuth();
+  const { firebaseUser, role, isAdmin, loading: authLoading, notConfigured } = useAuth();
 
   const [search, setSearch] = useState("");
   const [techFilter, setTechFilter] = useState("all");
@@ -28,16 +28,27 @@ function ProjectsGalleryInner() {
     }
   }, [highlightId, router]);
 
-  const { data: rawProjects, isLoading } = useLiveQuery<Project>(["public-projects"], () =>
-    query(
-      collection(clientDb(), COLLECTIONS.PROJECTS),
-      where("isPublic", "==", true),
-      where("status", "==", "published")
-    )
+  const { data: rawProjects, isLoading } = useLiveQuery<Project>(
+    ["my-projects", firebaseUser?.uid ?? null, isAdmin ? "admin" : "user"],
+    firebaseUser?.uid
+      ? () =>
+          isAdmin
+            ? query(collection(clientDb(), COLLECTIONS.PROJECTS))
+            : query(
+                collection(clientDb(), COLLECTIONS.PROJECTS),
+                where("memberIds", "array-contains", firebaseUser.uid)
+              )
+      : null
   );
 
   const projects = useMemo(
-    () => (rawProjects ? [...rawProjects].sort((a, b) => (b.likesCount ?? 0) - (a.likesCount ?? 0)).slice(0, 80) : undefined),
+    () =>
+      rawProjects
+        ? [...rawProjects]
+            .filter((p) => !p.deletedAt)
+            .sort((a, b) => (b.likesCount ?? 0) - (a.likesCount ?? 0))
+            .slice(0, 80)
+        : undefined,
     [rawProjects]
   );
 
@@ -70,16 +81,29 @@ function ProjectsGalleryInner() {
     <div className="container-app py-8 sm:py-10 space-y-6">
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
         <div>
-          <span className="section-tag">Showcase</span>
-          <h1 className="font-display font-bold text-3xl sm:text-4xl text-slate-900">Project Gallery</h1>
-          <p className="text-sm sm:text-base text-slate-600 mt-1">Real builds shipped at HACKSYRA hackathons.</p>
+          <span className="section-tag">My Projects</span>
+          <h1 className="font-display font-bold text-3xl sm:text-4xl text-slate-900">Your Submitted Projects</h1>
+          <p className="text-sm sm:text-base text-slate-600 mt-1">
+            Only team members who submitted a project can see it here. Organizers review all entries via Submissions.
+          </p>
         </div>
-        <Button
-          href="/dashboard/projects"
-          className="!rounded-full !bg-gradient-to-r !from-[#1565D8] !to-[#0284C7] !text-white !border-0 !shadow-md hover:!shadow-lg"
-        >
-          Publish Your Project
-        </Button>
+        <div className="flex flex-wrap items-center gap-2.5">
+          {(role === "organizer" || role === "super_admin") && (
+            <Button
+              href="/organizer/submissions"
+              variant="secondary"
+              className="!rounded-full !border-[#1565D8]/40 !text-[#1565D8]"
+            >
+              Organizer Submissions
+            </Button>
+          )}
+          <Button
+            href="/dashboard/projects"
+            className="!rounded-full !bg-gradient-to-r !from-[#1565D8] !to-[#0284C7] !text-white !border-0 !shadow-md hover:!shadow-lg"
+          >
+            Submit Your Project
+          </Button>
+        </div>
       </div>
 
       <div className="flex flex-col sm:flex-row gap-3">
@@ -103,18 +127,31 @@ function ProjectsGalleryInner() {
 
       {notConfigured ? (
         <NotConfigured service="Firestore" />
-      ) : isLoading ? (
+      ) : authLoading || (firebaseUser && isLoading) ? (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
           <CardSkeleton />
           <CardSkeleton />
           <CardSkeleton />
         </div>
+      ) : !firebaseUser ? (
+        <EmptyState
+          icon={<Code2 size={22} />}
+          title="Projects are private to their creators"
+          description="Log in to view the projects you submitted. Organizers can inspect all hackathon submissions from the Organizer Submissions console."
+          action={<Button href="/login?next=/projects">Log in to View Projects</Button>}
+        />
       ) : filtered.length === 0 ? (
         <EmptyState
           icon={<Code2 size={22} />}
-          title="No projects published yet"
-          description="Be the first builder to publish a project!"
-          action={<Button href="/dashboard/projects">Create Project</Button>}
+          title="No submitted projects yet"
+          description="Submitted projects are visible only to team members who submitted them, and to organizers inside Organizer Submissions."
+          action={
+            role === "organizer" ? (
+              <Button href="/organizer/submissions">Go to Organizer Submissions</Button>
+            ) : (
+              <Button href="/dashboard/projects">Submit a Project</Button>
+            )
+          }
         />
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">

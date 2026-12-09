@@ -1,7 +1,7 @@
 import { adminDb, FieldValue } from "@/lib/firebase/admin";
 import { COLLECTIONS, SUB } from "@/lib/firebase/collections";
 import { LIVE_STATUSES } from "@/lib/domain/status";
-import { route } from "@/lib/server/api";
+import { Errors, route } from "@/lib/server/api";
 import type { Hackathon, JudgeInvite, Project, SubmissionWithMeta } from "@/types";
 
 type HydratedSnapshot = {
@@ -47,6 +47,15 @@ export const GET = route({ auth: "required" }, async ({ user }) => {
   const db = adminDb();
   const uid = user!.uid;
   const email = (user!.email ?? "").trim().toLowerCase();
+
+  if (user!.role !== "judge" && user!.role !== "super_admin") {
+    const uDoc = await db.collection(COLLECTIONS.USERS).doc(uid).get().catch(() => null);
+    const uData = uDoc?.data() as { roles?: string[]; userType?: string } | undefined;
+    const hasJudgeRole = Boolean(uData?.roles?.includes("judge") || uData?.userType === "judge");
+    if (!hasJudgeRole) {
+      throw Errors.forbidden("Judging Panel is restricted to Judge accounts. Sign up as a Judge to access it.");
+    }
+  }
 
   // Query index-free top-level fields first; optionally fall back to collectionGroup only if an index exists.
   const [own, coOrg, byJudgeUid, byJudgeEmail, liveSnap, listedSnap, subAssigned, cgByUid, cgByEmail] = await Promise.all([

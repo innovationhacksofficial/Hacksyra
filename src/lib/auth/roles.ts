@@ -45,6 +45,9 @@ export function resolvePostSignInPath(
   if (isAdminRole(role)) {
     return safe && (safe === "/admin" || safe.startsWith("/admin/")) ? safe : "/admin";
   }
+  if (role === "judge") {
+    return safe ?? "/judge";
+  }
   return safe ?? (isNewUser ? "/onboarding" : homeForRole(role));
 }
 

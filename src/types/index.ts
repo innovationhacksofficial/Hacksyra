@@ -28,7 +28,7 @@ export type UserRole =
   | "admin"
   | "super_admin";
 
-export type AccountType = "user" | "student" | "organizer";
+export type AccountType = "user" | "student" | "organizer" | "judge";
 
 export type ExperienceLevel = "beginner" | "intermediate" | "advanced" | "expert";
 

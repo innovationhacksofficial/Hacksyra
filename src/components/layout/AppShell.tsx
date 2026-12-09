@@ -38,6 +38,11 @@ export function AppShell({ area, children }: { area: AppArea; children: React.Re
   const router = useRouter();
   const { firebaseUser, user, role, isAdmin, loading, signOut } = useAuth();
   const isSuperAdmin = role === "super_admin";
+  const isJudge =
+    role === "judge" ||
+    Boolean(user?.roles?.includes("judge")) ||
+    user?.userType === "judge" ||
+    isSuperAdmin;
   const reduced = useReducedMotion();
   const toast = useToast();
 
@@ -87,6 +92,8 @@ export function AppShell({ area, children }: { area: AppArea; children: React.Re
       router.replace(`/login?next=${encodeURIComponent(pathname)}`);
     } else if (!loading && isAdmin && !isSuperAdmin && area !== "admin") {
       router.replace("/admin");
+    } else if (!loading && area === "judge" && !isJudge) {
+      router.replace(role === "organizer" ? "/organizer?denied=judge" : "/dashboard?denied=judge");
     }
   }, [loading, firebaseUser, isAdmin, isSuperAdmin, area, pathname, router]);
 
@@ -169,8 +176,8 @@ export function AppShell({ area, children }: { area: AppArea; children: React.Re
   const areas: { id: AppArea; label: string; href: string; icon: React.ElementType; show: boolean }[] = [
     { id: "admin", label: "Platform Admin", href: "/admin", icon: ShieldCheck, show: isAdmin },
     { id: "organizer", label: "Organizer Console", href: "/organizer", icon: Trophy, show: !isAdmin || isSuperAdmin },
-    { id: "participant", label: "Participant", href: "/dashboard", icon: LayoutDashboard, show: !isAdmin || isSuperAdmin },
-    { id: "judge", label: "Judge Portal", href: "/judge", icon: Gavel, show: !isAdmin || isSuperAdmin },
+    { id: "participant", label: "Student", href: "/dashboard", icon: LayoutDashboard, show: !isAdmin || isSuperAdmin },
+    { id: "judge", label: "Judge Portal", href: "/judge", icon: Gavel, show: isJudge },
   ];
   const visibleAreas = areas.filter((a) => a.show);
 

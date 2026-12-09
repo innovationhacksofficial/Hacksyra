@@ -18,12 +18,22 @@ export const POST = route(
   { auth: "required", body: Body, rateLimit: { limit: 15, windowSec: 60, name: "judge-request" } },
   async ({ user, body }) => {
     const db = adminDb();
+    const uid = user!.uid;
+
+    if (user!.role !== "judge" && user!.role !== "super_admin") {
+      const uDoc = await db.collection(COLLECTIONS.USERS).doc(uid).get().catch(() => null);
+      const uData = uDoc?.data() as { roles?: string[]; userType?: string } | undefined;
+      const hasJudgeRole = Boolean(uData?.roles?.includes("judge") || uData?.userType === "judge");
+      if (!hasJudgeRole) {
+        throw Errors.forbidden("Only Judge accounts can submit judge access requests.");
+      }
+    }
+
     const hRef = db.collection(COLLECTIONS.HACKATHONS).doc(body.hackathonId);
     const hSnap = await hRef.get();
     if (!hSnap.exists) throw Errors.notFound("Hackathon not found.");
 
     const h = hSnap.data() as Hackathon;
-    const uid = user!.uid;
     const email = (user!.email ?? "").trim().toLowerCase();
     const displayName = user!.name || email.split("@")[0] || "Judge Candidate";
 

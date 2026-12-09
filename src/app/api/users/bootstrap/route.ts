@@ -4,8 +4,8 @@ import { bootstrapUser } from "@/lib/server/users";
 import { audit } from "@/lib/server/audit";
 
 const Body = z.object({
-  role: z.enum(["participant", "organizer"]).optional(),
-  userType: z.enum(["user", "student", "organizer"]).optional(),
+  role: z.enum(["participant", "organizer", "judge"]).optional(),
+  userType: z.enum(["user", "student", "organizer", "judge"]).optional(),
   displayName: z.string().trim().min(1).max(80).optional(),
   username: z.string().trim().min(3).max(24).optional(),
 });

@@ -594,13 +594,15 @@ export function HackathonDetailClient({ slug }: { slug: string }) {
   const teams = useMemo(() => sortByTime(rawTeams, (t) => t.createdAt, "desc"), [rawTeams]);
 
   const { data: rawSubmissions } = useLiveQuery<Submission>(
-    ["hack-subs-public"],
-    h?.id ? () => query(collection(clientDb(), COLLECTIONS.SUBMISSIONS), where("isPublic", "==", true)) : null
+    ["hack-my-subs", h?.id ?? null, firebaseUser?.uid ?? null],
+    h?.id && firebaseUser?.uid
+      ? () => query(collection(clientDb(), COLLECTIONS.SUBMISSIONS), where("memberIds", "array-contains", firebaseUser.uid))
+      : null
   );
   const submissions = useMemo(() => {
     if (!rawSubmissions || !h?.id) return undefined;
     return rawSubmissions
-      .filter((s) => s.hackathonId === h.id)
+      .filter((s) => s.hackathonId === h.id && s.status !== "withdrawn")
       .sort((a, b) => (b.finalScore ?? -1) - (a.finalScore ?? -1));
   }, [rawSubmissions, h?.id]);
 
@@ -1094,9 +1096,30 @@ export function HackathonDetailClient({ slug }: { slug: string }) {
         )}
 
         {tab === "gallery" && (
-          <div>
+          <div className="space-y-4">
+            {(h.organizerId === firebaseUser?.uid ||
+              (h.coOrganizerIds ?? []).includes(firebaseUser?.uid ?? "")) && (
+              <div className="card p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-[#F5F9FF] border-[#DCE9FF]">
+                <div>
+                  <p className="font-display font-bold text-sm text-slate-900">Organizer Submission Review</p>
+                  <p className="text-xs text-slate-600">
+                    All submitted projects are private to their creators. Review every team&apos;s submission in your Organizer Submissions console.
+                  </p>
+                </div>
+                <Button href="/organizer/submissions" size="sm" className="shrink-0">
+                  Open Submissions
+                </Button>
+              </div>
+            )}
             {!submissions || submissions.length === 0 ? (
-              <EmptyState title="No public project submissions yet" description="Submitted projects appear here in real time." />
+              <EmptyState
+                title={firebaseUser ? "No project submitted by your team yet" : "Submitted projects are private"}
+                description={
+                  firebaseUser
+                    ? "Only your own submitted projects appear here. Organizers can inspect all entries from Organizer Submissions."
+                    : "Projects submitted to this hackathon are visible only to the submitters, organizers, and assigned judges."
+                }
+              />
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
                 {submissions.map((s) => (

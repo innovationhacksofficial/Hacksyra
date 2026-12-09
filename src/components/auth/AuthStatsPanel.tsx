@@ -12,7 +12,7 @@ export function AuthStatsPanel({ mode }: { mode: "login" | "signup" }) {
 
   const metrics = [
     {
-      label: "Builders on platform",
+      label: "Students & builders",
       value: stats?.users ?? null,
       format: (n: number) => n.toLocaleString("en-IN"),
       icon: Users,

@@ -2,7 +2,7 @@
 
 import type { User as FirebaseUser } from "firebase/auth";
 import { createServerSession } from "@/components/providers/AuthProvider";
-import { isAdminRole, normalizeRole, resolvePostSignInPath, safeNext } from "@/lib/auth/roles";
+import { isAdminRole, homeForRole, normalizeRole, resolvePostSignInPath, safeNext } from "@/lib/auth/roles";
 import type { AccountType, UserRole } from "@/types";
 
 /**
@@ -16,9 +16,9 @@ import type { AccountType, UserRole } from "@/types";
 export async function completeSignIn(
   fbUser: FirebaseUser,
   opts: {
-    requestedRole?: "participant" | "organizer";
+    requestedRole?: "participant" | "organizer" | "judge";
     userType?: AccountType;
-    loginView?: "user" | "organizer" | "judge";
+    loginView?: "student" | "user" | "organizer" | "judge";
     displayName?: string;
     username?: string;
     next?: string | null;
@@ -49,7 +49,7 @@ export async function completeSignIn(
   const defaultWorkspaceNext = safe === "/dashboard" || safe === "/organizer" || safe === "/judge";
   if (!isAdminRole(role) && opts.loginView && (!safe || defaultWorkspaceNext)) {
     if (opts.loginView === "judge") {
-      redirectTo = "/judge";
+      redirectTo = role === "judge" ? "/judge" : `${homeForRole(role)}?denied=judge`;
     } else if (opts.loginView === "organizer") {
       redirectTo = isNewUser ? "/onboarding?next=%2Forganizer" : "/organizer";
     } else {

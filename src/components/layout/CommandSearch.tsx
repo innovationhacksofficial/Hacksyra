@@ -20,7 +20,7 @@ const RECENT_KEY = "hacksyra_recent_searches";
 
 export function CommandSearch({ open, onClose }: { open: boolean; onClose: () => void }) {
   const router = useRouter();
-  const { isAdmin } = useAuth();
+  const { firebaseUser, isAdmin } = useAuth();
   const reduced = useReducedMotion();
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -82,13 +82,14 @@ export function CommandSearch({ open, onClose }: { open: boolean; onClose: () =>
         const db = clientDb();
         const [hSnap, pSnap, bSnap] = await Promise.all([
           getDocs(query(collection(db, COLLECTIONS.HACKATHONS), where("isListed", "==", true))).catch(() => null),
-          getDocs(
-            query(
-              collection(db, COLLECTIONS.PROJECTS),
-              where("isPublic", "==", true),
-              where("status", "==", "published")
-            )
-          ).catch(() => null),
+          firebaseUser?.uid
+            ? getDocs(
+                query(
+                  collection(db, COLLECTIONS.PROJECTS),
+                  where("memberIds", "array-contains", firebaseUser.uid)
+                )
+              ).catch(() => null)
+            : Promise.resolve(null),
           getDocs(query(collection(db, COLLECTIONS.USER_PROFILES), where("isPublic", "==", true))).catch(() => null),
         ]);
 

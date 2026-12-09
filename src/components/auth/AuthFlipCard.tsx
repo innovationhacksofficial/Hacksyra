@@ -20,7 +20,17 @@ import {
   updateProfile,
   sendEmailVerification,
 } from "firebase/auth";
-import { Eye, EyeOff, AlertCircle, ArrowRight, Trophy, Users, Gavel, CheckCircle2 } from "lucide-react";
+import {
+  Eye,
+  EyeOff,
+  AlertCircle,
+  ArrowRight,
+  Trophy,
+  GraduationCap,
+  Gavel,
+  CheckCircle2,
+  Sparkles,
+} from "lucide-react";
 import { clientAuth } from "@/lib/firebase/client";
 import { completeSignIn, authErrorMessage } from "@/lib/auth/client-flow";
 import { normalizeRole, resolvePostSignInPath } from "@/lib/auth/roles";
@@ -87,24 +97,64 @@ function GithubIcon() {
   );
 }
 
+type AuthViewType = "student" | "organizer" | "judge";
+
+const ROLE_CHOICES: {
+  id: AuthViewType;
+  label: string;
+  hint: string;
+  icon: typeof GraduationCap;
+  iconGradient: string;
+  ctaGradient: string;
+}[] = [
+  {
+    id: "student",
+    label: "Student",
+    hint: "Join hackathons, form teams, submit projects & climb the leaderboard.",
+    icon: GraduationCap,
+    iconGradient: "from-[#1565D8] to-[#0284C7]",
+    ctaGradient: "from-[#1565D8] via-[#1D74F2] to-[#0284C7] shadow-[0_10px_26px_-6px_rgba(21,101,216,0.55)] hover:shadow-[0_14px_32px_-6px_rgba(21,101,216,0.7)]",
+  },
+  {
+    id: "organizer",
+    label: "Organizer",
+    hint: "Host hackathons, manage submissions, invite judges & publish winners.",
+    icon: Trophy,
+    iconGradient: "from-[#4F46E5] to-[#7C3AED]",
+    ctaGradient: "from-[#1565D8] via-[#4F46E5] to-[#7C3AED] shadow-[0_10px_26px_-6px_rgba(79,70,229,0.55)] hover:shadow-[0_14px_32px_-6px_rgba(79,70,229,0.7)]",
+  },
+  {
+    id: "judge",
+    label: "Judge",
+    hint: "Exclusive Judging Panel access — review assigned events & score entries.",
+    icon: Gavel,
+    iconGradient: "from-[#0F766E] to-[#059669]",
+    ctaGradient: "from-[#0F766E] via-[#0D9488] to-[#1565D8] shadow-[0_10px_26px_-6px_rgba(13,148,136,0.55)] hover:shadow-[0_14px_32px_-6px_rgba(13,148,136,0.7)]",
+  },
+];
+
+function requestedRoleForView(view: AuthViewType): "participant" | "organizer" | "judge" {
+  if (view === "organizer") return "organizer";
+  if (view === "judge") return "judge";
+  return "participant";
+}
+
 export function AuthFlipCard({ initialMode }: { initialMode: "login" | "signup" }) {
   const params = useSearchParams();
   const reduced = useReducedMotion();
   const { firebaseUser, role: currentRole, loading, notConfigured } = useAuth();
 
   const nextParam = params.get("next");
-  const initialSignupType: "user" | "organizer" =
-    params.get("role") === "organizer" || nextParam?.startsWith("/organizer") ? "organizer" : "user";
-  const initialLoginType: "user" | "organizer" | "judge" =
+  const urlRole: AuthViewType =
     params.get("role") === "judge" || nextParam?.startsWith("/judge")
       ? "judge"
       : params.get("role") === "organizer" || nextParam?.startsWith("/organizer")
         ? "organizer"
-        : "user";
+        : "student";
 
   const [mode, setMode] = useState<"login" | "signup">(initialMode);
-  const [signupType, setSignupType] = useState<"user" | "organizer">(initialSignupType);
-  const [loginUserType, setLoginUserType] = useState<"user" | "organizer" | "judge">(initialLoginType);
+  const [signupType, setSignupType] = useState<AuthViewType>(urlRole);
+  const [loginUserType, setLoginUserType] = useState<AuthViewType>(urlRole);
   const [showLoginPw, setShowLoginPw] = useState(false);
   const [showSignupPw, setShowSignupPw] = useState(false);
   const [oauthLoading, setOauthLoading] = useState<string | null>(null);
@@ -172,8 +222,8 @@ export function AuthFlipCard({ initialMode }: { initialMode: "login" | "signup" 
           setAutoRedirecting(true);
           let saved: {
             mode?: "login" | "signup";
-            signupType?: "user" | "organizer";
-            loginUserType?: "user" | "organizer" | "judge";
+            signupType?: AuthViewType;
+            loginUserType?: AuthViewType;
             next?: string | null;
           } = {};
           try {
@@ -185,10 +235,10 @@ export function AuthFlipCard({ initialMode }: { initialMode: "login" | "signup" 
           const reqMode = saved.mode ?? mode;
           const reqSignupType = saved.signupType ?? signupType;
           const reqLoginType = saved.loginUserType ?? loginUserType;
-          const activeView = reqMode === "signup" ? reqSignupType : reqLoginType;
+          const activeView: AuthViewType = reqMode === "signup" ? reqSignupType : reqLoginType;
           const { redirectTo } = await completeSignIn(res.user, {
-            requestedRole: activeView === "organizer" ? "organizer" : "participant",
-            userType: activeView === "organizer" ? "organizer" : "user",
+            requestedRole: requestedRoleForView(activeView),
+            userType: activeView,
             loginView: activeView,
             next: saved.next ?? nextParam,
           });
@@ -269,8 +319,8 @@ export function AuthFlipCard({ initialMode }: { initialMode: "login" | "signup" 
 
       const cred = await signInWithEmailAndPassword(clientAuth(), resolvedEmail, values.password);
       const { redirectTo } = await completeSignIn(cred.user, {
-        requestedRole: loginUserType === "organizer" ? "organizer" : "participant",
-        userType: loginUserType === "organizer" ? "organizer" : "user",
+        requestedRole: requestedRoleForView(loginUserType),
+        userType: loginUserType,
         loginView: loginUserType,
         next: nextParam,
       });
@@ -298,7 +348,7 @@ export function AuthFlipCard({ initialMode }: { initialMode: "login" | "signup" 
       await updateProfile(cred.user, { displayName: values.displayName });
       sendEmailVerification(cred.user).catch(() => {});
       const { redirectTo } = await completeSignIn(cred.user, {
-        requestedRole: signupType === "organizer" ? "organizer" : "participant",
+        requestedRole: requestedRoleForView(signupType),
         userType: signupType,
         loginView: signupType,
         displayName: values.displayName,
@@ -343,8 +393,8 @@ export function AuthFlipCard({ initialMode }: { initialMode: "login" | "signup" 
       if (oauthRunRef.current !== runId) return;
       const activeView = mode === "signup" ? signupType : loginUserType;
       const { redirectTo } = await completeSignIn(cred.user, {
-        requestedRole: activeView === "organizer" ? "organizer" : "participant",
-        userType: activeView === "organizer" ? "organizer" : "user",
+        requestedRole: requestedRoleForView(activeView),
+        userType: activeView,
         loginView: activeView,
         next: nextParam,
       });
@@ -417,7 +467,7 @@ export function AuthFlipCard({ initialMode }: { initialMode: "login" | "signup" 
           loading={oauthLoading === "google"}
           disabled={oauthBusy}
           leftIcon={<GoogleIcon />}
-          className="w-full"
+          className="w-full !h-11 !rounded-2xl !border-2 !border-slate-200/90 !bg-white hover:!border-[#1565D8]/45 hover:!bg-[#F5F9FF] hover:!-translate-y-0.5 hover:!shadow-md !font-bold !text-slate-800 !transition-all !duration-200"
         >
           {labelPrefix} with Google
         </Button>
@@ -428,7 +478,7 @@ export function AuthFlipCard({ initialMode }: { initialMode: "login" | "signup" 
             loading={oauthLoading === "github"}
             disabled={oauthBusy}
             leftIcon={<GithubIcon />}
-            className="w-full"
+            className="w-full !h-11 !rounded-2xl !border-2 !border-slate-200/90 !bg-white hover:!border-[#1565D8]/45 hover:!bg-[#F5F9FF] hover:!-translate-y-0.5 hover:!shadow-md !font-bold !text-slate-800 !transition-all !duration-200"
           >
             {labelPrefix} with GitHub
           </Button>
@@ -460,6 +510,84 @@ export function AuthFlipCard({ initialMode }: { initialMode: "login" | "signup" 
 
   // 3D flip container: CSS perspective + Framer rotateY 0 <-> 180 (falls back to crossfade under reduced motion)
   const isFlipped = mode === "signup";
+  const activeLoginChoice = ROLE_CHOICES.find((r) => r.id === loginUserType) ?? ROLE_CHOICES[0];
+  const activeSignupChoice = ROLE_CHOICES.find((r) => r.id === signupType) ?? ROLE_CHOICES[0];
+
+  const renderModeSwitcher = (current: "login" | "signup") => (
+    <div className="inline-flex items-center p-1 rounded-full bg-slate-100 border border-slate-200/90 shadow-inner shrink-0">
+      <button
+        type="button"
+        onClick={() => (current !== "login" ? flipTo("login") : undefined)}
+        className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition-all ${
+          current === "login"
+            ? "bg-gradient-to-r from-[#1565D8] to-[#0284C7] text-white shadow-sm"
+            : "text-slate-600 hover:text-slate-900"
+        }`}
+      >
+        Log in
+      </button>
+      <button
+        type="button"
+        onClick={() => (current !== "signup" ? flipTo("signup") : undefined)}
+        className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition-all ${
+          current === "signup"
+            ? "bg-gradient-to-r from-[#1565D8] to-[#0284C7] text-white shadow-sm"
+            : "text-slate-600 hover:text-slate-900"
+        }`}
+      >
+        Register
+      </button>
+    </div>
+  );
+
+  const renderRoleChooser = (
+    selected: AuthViewType,
+    onSelect: (v: AuthViewType) => void,
+    pillLayoutId: string
+  ) => {
+    const activeRole = ROLE_CHOICES.find((r) => r.id === selected) ?? ROLE_CHOICES[0];
+    return (
+      <div className="mb-4 space-y-2">
+        <div className="bg-slate-100/90 p-1.5 rounded-2xl grid grid-cols-3 gap-1.5 border border-slate-200/90 shadow-inner">
+          {ROLE_CHOICES.map((opt) => {
+            const active = selected === opt.id;
+            return (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => onSelect(opt.id)}
+                className={`relative flex items-center justify-center gap-2 py-2.5 px-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all min-h-[46px] ${
+                  active ? "text-slate-900" : "text-slate-600 hover:text-slate-900 hover:bg-white/50"
+                }`}
+              >
+                {active && (
+                  <motion.span
+                    layoutId={pillLayoutId}
+                    transition={{ duration: reduced ? 0.01 : 0.22 }}
+                    className="absolute inset-0 bg-white rounded-xl shadow-[0_6px_18px_-4px_rgba(21,101,216,0.22)] border-2 border-[#1565D8]/45"
+                  />
+                )}
+                <span className="relative z-10 flex items-center gap-2">
+                  <span
+                    className={`w-6 h-6 rounded-lg flex items-center justify-center transition-all ${
+                      active ? `bg-gradient-to-br ${opt.iconGradient} text-white shadow-xs` : "bg-slate-200/80 text-slate-600"
+                    }`}
+                  >
+                    <opt.icon size={14} />
+                  </span>
+                  <span>{opt.label}</span>
+                </span>
+              </button>
+            );
+          })}
+        </div>
+        <p className="flex items-center gap-1.5 text-[11px] sm:text-xs font-medium text-slate-600 px-1">
+          <Sparkles size={12} className="text-[#1565D8] shrink-0" />
+          <span>{activeRole.hint}</span>
+        </p>
+      </div>
+    );
+  };
 
   return (
     <div style={{ perspective: 1600 }} className="w-full">
@@ -480,52 +608,22 @@ export function AuthFlipCard({ initialMode }: { initialMode: "login" | "signup" 
         >
           <AuthStatsPanel mode="login" />
 
-          <div className="w-full md:w-[58%] p-6 sm:p-9 lg:p-10 flex flex-col justify-center">
+          <div className="w-full md:w-[58%] p-6 sm:p-9 lg:p-10 flex flex-col justify-center relative bg-gradient-to-b from-white via-white to-[#F8FAFF]/60">
             {mobileBrandHeader}
 
-            <div className="mb-4">
-              <h1 className="font-display font-bold text-2xl sm:text-3xl text-slate-900 tracking-tight">
-                Log in to HACKSYRA
-              </h1>
-              <p className="text-xs sm:text-sm text-slate-500 mt-1">
-                Select User, Organizer, or Judge view when signing in — admin emails enter the Admin Panel directly.
-              </p>
+            <div className="mb-4 flex items-start justify-between gap-3">
+              <div>
+                <h1 className="font-display font-bold text-2xl sm:text-3xl text-slate-900 tracking-tight">
+                  Log in to HACKSYRA
+                </h1>
+                <p className="text-xs sm:text-sm text-slate-500 mt-1">
+                  Select Student, Organizer, or Judge view — admin emails enter the Admin Panel directly.
+                </p>
+              </div>
+              {renderModeSwitcher("login")}
             </div>
 
-            {/* User / Organizer / Judge chooser on login */}
-            <div className="bg-slate-100 p-1 rounded-2xl grid grid-cols-3 gap-1 mb-4 border-2 border-slate-200">
-              {(
-                [
-                  { id: "user", label: "User", icon: Users },
-                  { id: "organizer", label: "Organizer", icon: Trophy },
-                  { id: "judge", label: "Judge", icon: Gavel },
-                ] as const
-              ).map((opt) => {
-                const active = loginUserType === opt.id;
-                return (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    onClick={() => setLoginUserType(opt.id)}
-                    className={`relative flex items-center justify-center gap-1.5 py-2.5 px-2.5 rounded-xl text-xs sm:text-sm font-bold transition-colors min-h-[44px] ${
-                      active ? "text-[#1565D8]" : "text-slate-700 hover:text-slate-900"
-                    }`}
-                  >
-                    {active && (
-                      <motion.span
-                        layoutId="login-type-pill"
-                        transition={{ duration: reduced ? 0.01 : 0.2 }}
-                        className="absolute inset-0 bg-white rounded-xl shadow-xs border-2 border-[#1565D8]/45"
-                      />
-                    )}
-                    <span className="relative z-10 flex items-center gap-1.5">
-                      <opt.icon size={15} />
-                      <span>{opt.label}</span>
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
+            {renderRoleChooser(loginUserType, setLoginUserType, "login-type-pill")}
 
             <div className="space-y-4">
               {oauthButtons("Continue")}
@@ -591,16 +689,12 @@ export function AuthFlipCard({ initialMode }: { initialMode: "login" | "signup" 
                   size="lg"
                   loading={loginForm.formState.isSubmitting || autoRedirecting}
                   disabled={formBusy}
-                  rightIcon={<ArrowRight size={16} />}
-                  className="w-full"
+                  rightIcon={<ArrowRight size={17} className="group-hover:translate-x-1 transition-transform" />}
+                  className={`group w-full !h-12 !rounded-2xl !bg-gradient-to-r ${activeLoginChoice.ctaGradient} !text-white !font-bold !border-0 hover:!-translate-y-0.5 active:!translate-y-0 !transition-all !duration-200`}
                 >
                   {autoRedirecting
                     ? "Entering workspace..."
-                    : loginUserType === "organizer"
-                      ? "Log in as Organizer"
-                      : loginUserType === "judge"
-                        ? "Log in as Judge"
-                        : "Log in as User"}
+                    : `Log in as ${activeLoginChoice.label}`}
                 </Button>
               </form>
 
@@ -636,51 +730,22 @@ export function AuthFlipCard({ initialMode }: { initialMode: "login" | "signup" 
         >
           <AuthStatsPanel mode="signup" />
 
-          <div className="w-full md:w-[58%] p-6 sm:p-9 lg:p-10 flex flex-col justify-center">
+          <div className="w-full md:w-[58%] p-6 sm:p-9 lg:p-10 flex flex-col justify-center relative bg-gradient-to-b from-white via-white to-[#F8FAFF]/60">
             {mobileBrandHeader}
 
-            <div className="mb-4">
-              <h1 className="font-display font-bold text-2xl sm:text-3xl text-slate-900 tracking-tight">
-                Create your account
-              </h1>
-              <p className="text-xs sm:text-sm text-slate-500 mt-1">
-                Join as a User or Organizer — anyone can build or host a hackathon.
-              </p>
+            <div className="mb-4 flex items-start justify-between gap-3">
+              <div>
+                <h1 className="font-display font-bold text-2xl sm:text-3xl text-slate-900 tracking-tight">
+                  Create your account
+                </h1>
+                <p className="text-xs sm:text-sm text-slate-500 mt-1">
+                  Join as a Student, Organizer, or Judge to unlock your HACKSYRA workspace.
+                </p>
+              </div>
+              {renderModeSwitcher("signup")}
             </div>
 
-            {/* Account type chooser: User / Organizer */}
-            <div className="bg-slate-100 p-1 rounded-2xl grid grid-cols-2 gap-1 mb-4 border-2 border-slate-200">
-              {(
-                [
-                  { id: "user", label: "User", sub: "Compete & build", icon: Users },
-                  { id: "organizer", label: "Organizer", sub: "Host hackathons", icon: Trophy },
-                ] as const
-              ).map((opt) => {
-                const active = signupType === opt.id;
-                return (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    onClick={() => setSignupType(opt.id)}
-                    className={`relative flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs sm:text-sm font-bold transition-colors min-h-[44px] ${
-                      active ? "text-[#1565D8]" : "text-slate-700 hover:text-slate-900"
-                    }`}
-                  >
-                    {active && (
-                      <motion.span
-                        layoutId="signup-role-pill"
-                        transition={{ duration: reduced ? 0.01 : 0.2 }}
-                        className="absolute inset-0 bg-white rounded-xl shadow-xs border-2 border-[#1565D8]/45"
-                      />
-                    )}
-                    <span className="relative z-10 flex items-center gap-2">
-                      <opt.icon size={15} />
-                      <span>{opt.label}</span>
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
+            {renderRoleChooser(signupType, setSignupType, "signup-role-pill")}
 
             <div className="space-y-3.5">
               {oauthButtons("Sign up")}
@@ -812,10 +877,10 @@ export function AuthFlipCard({ initialMode }: { initialMode: "login" | "signup" 
                   size="lg"
                   loading={signupForm.formState.isSubmitting}
                   disabled={formBusy}
-                  rightIcon={<ArrowRight size={16} />}
-                  className="w-full"
+                  rightIcon={<ArrowRight size={17} className="group-hover:translate-x-1 transition-transform" />}
+                  className={`group w-full !h-12 !rounded-2xl !bg-gradient-to-r ${activeSignupChoice.ctaGradient} !text-white !font-bold !border-0 hover:!-translate-y-0.5 active:!translate-y-0 !transition-all !duration-200`}
                 >
-                  Create {signupType === "organizer" ? "Organizer" : "User"} Account
+                  Create {activeSignupChoice.label} Account
                 </Button>
               </form>
 
