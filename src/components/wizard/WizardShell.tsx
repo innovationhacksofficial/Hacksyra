@@ -1,35 +1,26 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { collection, limit, query, where } from "firebase/firestore";
 import {
   Check,
   Cloud,
   CloudOff,
   Loader2,
-  Plus,
   ArrowLeft,
   ArrowRight,
-  FileEdit,
   Eye,
-  ShieldCheck,
   Rocket,
   AlertCircle,
 } from "lucide-react";
 import { api, ApiClientError } from "@/lib/api-client";
-import { clientDb, firebaseReady } from "@/lib/firebase/client";
-import { COLLECTIONS } from "@/lib/firebase/collections";
 import { useAuth } from "@/components/providers/AuthProvider";
-import { useLiveQuery } from "@/lib/data/live";
-import { useMyHackathons } from "@/lib/data/hooks";
 import { validateAllWizardSteps } from "@/lib/domain/hackathon-schema";
-import { EDITABLE_STATUSES, isLive } from "@/lib/domain/status";
-import { Button, EmptyState, ErrorState, PageHeader, Skeleton, StatusBadge, useToast } from "@/components/ui";
+import { isLive } from "@/lib/domain/status";
+import { Button, ErrorState, Skeleton, StatusBadge, useToast } from "@/components/ui";
 import { useHackathonDraft } from "./useHackathonDraft";
 import { Step1Basics, Step2Details, Step3Location, Step4Timeline } from "./Step1To4";
 import { Step5JudgingPanel, Step6TracksPrizes, Step8Pricing } from "./Step5To9";
-import type { Organization } from "@/types";
 
 const PRIMARY_BTN =
   "!rounded-full !bg-gradient-to-r !from-[#1565D8] !via-[#0284C7] !to-[#2563EB] !text-white !font-bold !border-0 !shadow-[0_10px_24px_-6px_rgba(21,101,216,0.45)] hover:!shadow-[0_14px_28px_-6px_rgba(21,101,216,0.58)] hover:!-translate-y-0.5 active:!scale-[0.98] !transition-all !duration-200";
@@ -53,35 +44,42 @@ export function WizardShell() {
   const toast = useToast();
   const { firebaseUser } = useAuth();
 
-  const { data: orgs } = useLiveQuery<Organization>(
-    ["wizard-org", firebaseUser?.uid ?? null],
-    firebaseUser?.uid && firebaseReady()
-      ? () => query(collection(clientDb(), COLLECTIONS.ORGANIZATIONS), where("ownerId", "==", firebaseUser.uid), limit(1))
-      : null
-  );
-  const org = orgs?.[0];
-
-  const { data: myEvents, isLoading: listLoading } = useMyHackathons(draftId ? null : firebaseUser?.uid);
   const { draft, isLoading, error, saveState, liveMode, queuePatch, flush } = useHackathonDraft(draftId);
 
   const [step, setStep] = useState(1);
   const [creating, setCreating] = useState(false);
+  const [createError, setCreateError] = useState<string | null>(null);
   const [publishing, setPublishing] = useState(false);
   const [savingRedirect, setSavingRedirect] = useState(false);
   const [publishAttempted, setPublishAttempted] = useState(false);
   const [publishError, setPublishError] = useState<string | null>(null);
+  const autoStartedRef = useRef(false);
 
-  async function createNewDraft() {
+  const createNewDraft = useCallback(async () => {
     setCreating(true);
+    setCreateError(null);
     try {
       const res = await api<{ id: string }>("/api/hackathons/draft", { method: "POST", body: {} });
       router.replace(`/organizer/create?id=${res.id}`);
     } catch (e) {
-      toast.error("Couldn't create draft", e instanceof Error ? e.message : undefined);
+      const msg = e instanceof Error ? e.message : "Could not start a new hackathon draft.";
+      setCreateError(msg);
+      toast.error("Couldn't create draft", msg);
     } finally {
       setCreating(false);
     }
-  }
+  }, [router, toast]);
+
+  useEffect(() => {
+    if (draftId) {
+      autoStartedRef.current = false;
+      setStep(1);
+      return;
+    }
+    if (!firebaseUser?.uid || autoStartedRef.current) return;
+    autoStartedRef.current = true;
+    void createNewDraft();
+  }, [draftId, firebaseUser?.uid, createNewDraft]);
 
   function goToStep(next: number) {
     const clamped = Math.max(1, Math.min(7, next));
@@ -150,115 +148,28 @@ export function WizardShell() {
     }
   }
 
-  // No ?id → Draft Launcher / Created Hackathons Resumer
+  // No ?id → auto-create a fresh draft and open Step 1 Basics directly
   if (!draftId) {
-    const allEvents = myEvents ?? [];
-    const drafts = allEvents.filter((e) => EDITABLE_STATUSES.includes(e.status) || e.status === "pending_review");
-    const publishedOrOther = allEvents.filter((e) => !drafts.some((d) => d.id === e.id));
-
-    return (
-      <div className="space-y-6">
-        <PageHeader
-          title="Host a Hackathon"
-          description="Create and launch your hackathon step by step with autosave and instant live publishing."
-          badge={
-            org?.verificationStatus === "verified" ? (
-              <span className="badge-green">
-                <ShieldCheck size={12} /> Verified Organizer
-              </span>
-            ) : undefined
-          }
-          actions={
-            <Button onClick={createNewDraft} loading={creating} leftIcon={<Plus size={16} />} size="lg" className={PRIMARY_BTN}>
-              Start New Hackathon
-            </Button>
-          }
+    if (createError && !creating) {
+      return (
+        <ErrorState
+          title="Couldn't start new hackathon"
+          message={createError}
+          onRetry={() => {
+            autoStartedRef.current = false;
+            void createNewDraft();
+          }}
         />
-
-        {listLoading ? (
-          <Skeleton className="h-44 rounded-2xl" />
-        ) : allEvents.length === 0 ? (
-          <EmptyState
-            icon={<FileEdit size={22} />}
-            title="No hackathons created yet"
-            description="Start a new hackathon and we'll autosave every change so you can resume anytime from any device."
-            action={
-              <Button onClick={createNewDraft} loading={creating} leftIcon={<Plus size={16} />} className={PRIMARY_BTN}>
-                Create your first hackathon
-              </Button>
-            }
-          />
-        ) : (
-          <div className="space-y-6">
-            {drafts.length > 0 && (
-              <div className="space-y-3">
-                <h2 className="font-display font-bold text-base text-slate-900">Resume an existing draft</h2>
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                  {drafts.map((d) => (
-                    <div key={d.id} className="card p-5 flex flex-col justify-between gap-4">
-                      <div className="space-y-1.5">
-                        <div className="flex items-center justify-between gap-2">
-                          <StatusBadge status={d.status} />
-                          <span className="text-xs font-mono text-slate-400">{d.completionPercentage ?? 0}%</span>
-                        </div>
-                        <h3 className="font-display font-bold text-base text-slate-900 truncate">
-                          {d.name || "Untitled draft"}
-                        </h3>
-                        <p className="text-xs text-slate-500 line-clamp-2">{d.tagline || "No tagline yet"}</p>
-                      </div>
-                      <Button variant="secondary" size="sm" href={`/organizer/create?id=${d.id}`} className={`w-full ${SECONDARY_BTN}`}>
-                        Continue editing
-                      </Button>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {publishedOrOther.length > 0 && (
-              <div className="space-y-3">
-                <div className="flex items-center justify-between gap-3">
-                  <h2 className="font-display font-bold text-base text-slate-900">
-                    Your Created Hackathons ({publishedOrOther.length})
-                  </h2>
-                  {drafts.length === 0 && (
-                    <Button variant="secondary" size="sm" onClick={createNewDraft} loading={creating} leftIcon={<Plus size={14} />} className={SECONDARY_BTN}>
-                      Create Another Hackathon
-                    </Button>
-                  )}
-                </div>
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                  {publishedOrOther.map((h) => (
-                    <div key={h.id} className="card p-5 flex flex-col justify-between gap-4">
-                      <div className="space-y-1.5">
-                        <div className="flex items-center justify-between gap-2">
-                          <StatusBadge status={h.status} />
-                          <span className={h.isFree ? "badge-green" : "badge-blue"}>
-                            {h.isFree ? "Free" : "Paid"}
-                          </span>
-                        </div>
-                        <h3 className="font-display font-bold text-base text-slate-900 truncate">
-                          {h.name || "Untitled Hackathon"}
-                        </h3>
-                        <p className="text-xs text-slate-500 line-clamp-2">{h.tagline || "Live hackathon"}</p>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <Button variant="secondary" size="sm" href={`/organizer/create?id=${h.id}`} className={`flex-1 ${SECONDARY_BTN}`}>
-                          Edit Event
-                        </Button>
-                        {h.slug && (
-                          <Button variant="primary" size="sm" href={`/hackathons/${h.slug}`} leftIcon={<Eye size={14} />} className={`flex-1 ${PRIMARY_BTN}`}>
-                            View Live
-                          </Button>
-                        )}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-          </div>
-        )}
+      );
+    }
+    return (
+      <div className="space-y-5">
+        <div className="flex items-center gap-3">
+          <Loader2 size={18} className="animate-spin text-[#1565D8]" />
+          <p className="text-sm font-semibold text-slate-700">Opening New Hackathon Draft (Step 1 of 7)...</p>
+        </div>
+        <Skeleton className="h-14 w-full rounded-2xl" />
+        <Skeleton className="h-96 w-full rounded-2xl" />
       </div>
     );
   }
