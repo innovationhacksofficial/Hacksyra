@@ -1,9 +1,18 @@
 "use client";
 
 import "./auth-motion.css";
-import { forwardRef, useCallback, useEffect, useId, useRef, useState, type InputHTMLAttributes, type ReactNode } from "react";
+import {
+  forwardRef,
+  useCallback,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type CSSProperties,
+  type InputHTMLAttributes,
+  type ReactNode,
+} from "react";
 import Link from "next/link";
-import Image from "next/image";
 import { useSearchParams } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -23,17 +32,17 @@ import {
 import {
   Eye,
   EyeOff,
-  AlertCircle,
   ArrowRight,
   Trophy,
   GraduationCap,
   Gavel,
-  CheckCircle2,
   Mail,
   Lock,
   User as UserIcon,
   AtSign,
   Loader2,
+  Sun,
+  Moon,
 } from "lucide-react";
 import { clientAuth } from "@/lib/firebase/client";
 import { completeSignIn, authErrorMessage } from "@/lib/auth/client-flow";
@@ -82,27 +91,13 @@ const signupSchema = z
 type LoginValues = z.infer<typeof loginSchema>;
 type SignupValues = z.infer<typeof signupSchema>;
 type AuthViewType = "student" | "organizer" | "judge";
-type SparkleDot = { id: number; sx: string; sy: string; color: string };
+type AnimPhase = "load-enter" | "switching" | "settled";
 
-const ROLE_CHOICES: {
-  id: AuthViewType;
-  label: string;
-  icon: typeof GraduationCap;
-}[] = [
+const ROLE_CHOICES: { id: AuthViewType; label: string; icon: typeof GraduationCap }[] = [
   { id: "student", label: "Student", icon: GraduationCap },
   { id: "organizer", label: "Organizer", icon: Trophy },
   { id: "judge", label: "Judge", icon: Gavel },
 ];
-
-const SPARKLE_VECTORS: { sx: string; sy: string; color: string }[] = Array.from({ length: 12 }, (_, i) => {
-  const angle = (i / 12) * Math.PI * 2;
-  const dist = i % 2 === 0 ? 54 : 38;
-  return {
-    sx: `${Math.round(Math.cos(angle) * dist)}px`,
-    sy: `${Math.round(Math.sin(angle) * dist * 0.68)}px`,
-    color: i % 3 === 0 ? "#FFFFFF" : i % 2 === 0 ? "#0384C8" : "#1A7BE8",
-  };
-});
 
 function requestedRoleForView(view: AuthViewType): "participant" | "organizer" | "judge" {
   if (view === "organizer") return "organizer";
@@ -129,55 +124,53 @@ function GithubIcon() {
   );
 }
 
-type AuthFieldProps = Omit<InputHTMLAttributes<HTMLInputElement>, "size"> & {
+type UnderlineFieldProps = Omit<InputHTMLAttributes<HTMLInputElement>, "size"> & {
   label: string;
   icon: ReactNode;
+  extraRight?: ReactNode;
   error?: string;
-  rightAdornment?: ReactNode;
-  stagger?: number;
-  onBoxBlur?: () => void;
+  onGroupBlur?: () => void;
 };
 
-const AuthFloatingInput = forwardRef<HTMLInputElement, AuthFieldProps>(function AuthFloatingInput(
-  { label, icon, error, rightAdornment, stagger = 0, onBoxBlur, id: propId, required, className = "", ...rest },
+const UnderlineInput = forwardRef<HTMLInputElement, UnderlineFieldProps>(function UnderlineInput(
+  { label, icon, extraRight, error, onGroupBlur, id: propId, className = "", ...rest },
   ref
 ) {
   const autoId = useId();
   const id = propId || autoId;
 
   return (
-    <div className="auth-field-wrap auth-stagger" style={{ "--stagger": stagger } as React.CSSProperties}>
+    <div>
       <div
-        className="auth-input-box"
+        className="auth-underline-group"
         onBlurCapture={(e) => {
-          if (onBoxBlur && !e.currentTarget.contains(e.relatedTarget as Node)) {
-            onBoxBlur();
+          if (onGroupBlur && !e.currentTarget.contains(e.relatedTarget as Node)) {
+            onGroupBlur();
           }
         }}
       >
-        <span className="auth-input-icon" aria-hidden="true">
-          {icon}
-        </span>
         <input
           ref={ref}
           id={id}
+          placeholder=" "
           aria-invalid={error ? true : undefined}
-          className={`auth-input ${rightAdornment ? "has-right" : ""} ${className}`}
+          className={`auth-underline-input ${extraRight ? "has-two-right" : ""} ${className}`}
           {...rest}
         />
-        <label htmlFor={id} className="auth-float-label">
+        <label htmlFor={id} className="auth-underline-label">
           {label}
-          {required ? " *" : ""}
         </label>
-        {rightAdornment && (
-          <div className="absolute right-2.5 top-1/2 -translate-y-1/2 z-[4] flex items-center">{rightAdornment}</div>
+        {extraRight && (
+          <div className="absolute right-7 top-1/2 -translate-y-1/2 flex items-center">{extraRight}</div>
         )}
+        <span className="auth-underline-icon" aria-hidden="true">
+          {icon}
+        </span>
       </div>
       {error && (
-        <div role="alert" aria-live="polite" className="auth-error-bubble">
-          <AlertCircle size={13} className="text-[#1065D9] shrink-0" />
-          <span>{error}</span>
-        </div>
+        <p role="alert" aria-live="polite" className="text-[11px] font-medium text-[var(--accent)] mt-1">
+          {error}
+        </p>
       )}
     </div>
   );
@@ -195,9 +188,12 @@ export function AuthFlipCard({ initialMode }: { initialMode: "login" | "signup" 
         ? "organizer"
         : "student";
 
+  const [theme, setTheme] = useState<"light" | "dark">("light");
   const [mode, setMode] = useState<"login" | "signup">(initialMode);
-  const [sweeping, setSweeping] = useState(false);
-  const [sweepDir, setSweepDir] = useState<"none" | "to-login" | "to-signup">("none");
+  const [phase, setPhase] = useState<AnimPhase>("load-enter");
+  const [exitingMode, setExitingMode] = useState<"login" | "signup" | null>(null);
+  const [sweepState, setSweepState] = useState<"idle" | "to-login" | "to-signup">("idle");
+
   const [signupType, setSignupType] = useState<AuthViewType>(urlRole);
   const [loginUserType, setLoginUserType] = useState<AuthViewType>(urlRole);
   const [showLoginPw, setShowLoginPw] = useState(false);
@@ -209,24 +205,16 @@ export function AuthFlipCard({ initialMode }: { initialMode: "login" | "signup" 
   const [autoRedirecting, setAutoRedirecting] = useState(false);
   const [checkingRedirect, setCheckingRedirect] = useState(true);
 
-  // Mascot & motion states
-  const [focusKind, setFocusKind] = useState<"none" | "text" | "password">("none");
+  const [focusKind, setFocusKind] = useState<"none" | "password">("none");
   const [robotMood, setRobotMood] = useState<RobotMood>("neutral");
-  const [robotIdle, setRobotIdle] = useState(false);
-  const [ctaHot, setCtaHot] = useState(false);
-  const [isPaused, setIsPaused] = useState(false);
-  const [reducedMotion, setReducedMotion] = useState(false);
-  const [sparkles, setSparkles] = useState<SparkleDot[]>([]);
 
-  const stageRef = useRef<HTMLDivElement>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
   const activeSubmitRef = useRef(false);
   const triedAutoRef = useRef(false);
   const triedRedirectRef = useRef(false);
   const oauthRunRef = useRef(0);
-  const sweepTimerRef = useRef<number | null>(null);
-  const errorTimerRef = useRef<number | null>(null);
-  const idleTimerRef = useRef<number | null>(null);
-  const sparkleTimerRef = useRef<number | null>(null);
+  const phaseTimerRef = useRef<number | null>(null);
+  const moodTimerRef = useRef<number | null>(null);
 
   const loginForm = useForm<LoginValues>({
     resolver: zodResolver(loginSchema),
@@ -237,6 +225,50 @@ export function AuthFlipCard({ initialMode }: { initialMode: "login" | "signup" 
     resolver: zodResolver(signupSchema),
     defaultValues: { displayName: "", username: "", email: "", password: "", confirmPassword: "" },
   });
+
+  // Settle initial load entrance animation
+  useEffect(() => {
+    const speedRaw = rootRef.current ? getComputedStyle(rootRef.current).getPropertyValue("--speed") : "1";
+    const speed = Number.parseFloat(speedRaw) || 1;
+    const t = window.setTimeout(() => setPhase("settled"), Math.round(1600 * speed));
+    return () => window.clearTimeout(t);
+  }, []);
+
+  // Cursor eye tracking (desktop mouse only; disabled on touch devices and reduced motion)
+  useEffect(() => {
+    const mqReduced = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const mqMouse = window.matchMedia("(hover: hover) and (pointer: fine)");
+    let raf = 0;
+    let px = 0;
+    let py = 0;
+
+    const onPointerMove = (e: PointerEvent) => {
+      if (e.pointerType === "touch" || !mqMouse.matches || mqReduced.matches || !rootRef.current) return;
+      const rect = rootRef.current.getBoundingClientRect();
+      const nx = Math.max(-1, Math.min(1, ((e.clientX - rect.left) / Math.max(rect.width, 1)) * 2 - 1));
+      const ny = Math.max(-1, Math.min(1, ((e.clientY - rect.top) / Math.max(rect.height, 1)) * 2 - 1));
+      px = Math.round(nx * 40) / 10;
+      py = Math.round(ny * 40) / 10;
+      if (!raf) {
+        raf = window.requestAnimationFrame(() => {
+          raf = 0;
+          if (rootRef.current) {
+            rootRef.current.style.setProperty("--px", `${px}px`);
+            rootRef.current.style.setProperty("--py", `${py}px`);
+          }
+        });
+      }
+    };
+
+    const el = rootRef.current;
+    el?.addEventListener("pointermove", onPointerMove, { passive: true });
+    return () => {
+      el?.removeEventListener("pointermove", onPointerMove);
+      if (raf) window.cancelAnimationFrame(raf);
+      if (phaseTimerRef.current) window.clearTimeout(phaseTimerRef.current);
+      if (moodTimerRef.current) window.clearTimeout(moodTimerRef.current);
+    };
+  }, []);
 
   const watchedUsername = signupForm.watch("username") || "";
   useEffect(() => {
@@ -258,7 +290,7 @@ export function AuthFlipCard({ initialMode }: { initialMode: "login" | "signup" 
         const json = (await res.json().catch(() => ({}))) as { valid?: boolean; available?: boolean; reason?: string };
         if (json.valid && json.available) {
           setUsernameStatus("available");
-          setUsernameHint(`@${clean} is unique and available`);
+          setUsernameHint(`@${clean} is available`);
         } else {
           setUsernameStatus("taken");
           setUsernameHint(json.reason || `@${clean} is already taken`);
@@ -270,142 +302,13 @@ export function AuthFlipCard({ initialMode }: { initialMode: "login" | "signup" 
     return () => window.clearTimeout(timer);
   }, [watchedUsername]);
 
-  // Reset idle 8s loop on any interaction, deferred via requestIdleCallback
-  const bumpActivity = useCallback(() => {
-    setRobotIdle(false);
-    if (idleTimerRef.current) window.clearTimeout(idleTimerRef.current);
-    idleTimerRef.current = window.setTimeout(() => {
-      setRobotIdle(true);
-    }, 8000);
-  }, []);
-
-  // Lazy motion effects after first paint: cursor tracking, reduced-motion, visibility + viewport pause, 8s idle
-  useEffect(() => {
-    const mqReduced = window.matchMedia("(prefers-reduced-motion: reduce)");
-    const mqDesktop = window.matchMedia("(min-width: 768px) and (pointer: fine)");
-    setReducedMotion(mqReduced.matches);
-    const onReducedChange = () => setReducedMotion(mqReduced.matches);
-    mqReduced.addEventListener?.("change", onReducedChange);
-
-    let rafId = 0;
-    let nextPx = 0;
-    let nextPy = 0;
-    let pointerAttached = false;
-    let observer: IntersectionObserver | null = null;
-    let inView = true;
-    let tabVisible = !document.hidden;
-
-    const updatePause = () => setIsPaused(!tabVisible || !inView);
-    const onVisibility = () => {
-      tabVisible = !document.hidden;
-      updatePause();
-    };
-    document.addEventListener("visibilitychange", onVisibility);
-
-    const onPointerMove = (e: PointerEvent) => {
-      if (mqReduced.matches || !mqDesktop.matches || !stageRef.current) return;
-      const rect = stageRef.current.getBoundingClientRect();
-      const nx = Math.max(-1, Math.min(1, ((e.clientX - rect.left) / Math.max(rect.width, 1)) * 2 - 1));
-      const ny = Math.max(-1, Math.min(1, ((e.clientY - rect.top) / Math.max(rect.height, 1)) * 2 - 1));
-      nextPx = Math.round(nx * 40) / 10; // max 4px
-      nextPy = Math.round(ny * 40) / 10;
-      bumpActivity();
-      if (!rafId) {
-        rafId = window.requestAnimationFrame(() => {
-          rafId = 0;
-          if (stageRef.current) {
-            stageRef.current.style.setProperty("--px", `${nextPx}px`);
-            stageRef.current.style.setProperty("--py", `${nextPy}px`);
-          }
-        });
-      }
-    };
-
-    const stageEl = stageRef.current;
-    const startEffects = () => {
-      if (stageEl) {
-        stageEl.addEventListener("pointermove", onPointerMove, { passive: true });
-        pointerAttached = true;
-        if ("IntersectionObserver" in window) {
-          observer = new IntersectionObserver(
-            (entries) => {
-              inView = entries[0]?.isIntersecting ?? true;
-              updatePause();
-            },
-            { threshold: 0.05 }
-          );
-          observer.observe(stageEl);
-        }
-      }
-      bumpActivity();
-    };
-
-    const hasRic = typeof window.requestIdleCallback === "function";
-    const idleInitId = hasRic
-      ? window.requestIdleCallback(startEffects, { timeout: 600 })
-      : window.setTimeout(startEffects, 120);
-
-    return () => {
-      if (hasRic && typeof window.cancelIdleCallback === "function") {
-        window.cancelIdleCallback(idleInitId);
-      } else {
-        window.clearTimeout(idleInitId);
-      }
-      mqReduced.removeEventListener?.("change", onReducedChange);
-      document.removeEventListener("visibilitychange", onVisibility);
-      if (pointerAttached && stageEl) {
-        stageEl.removeEventListener("pointermove", onPointerMove);
-      }
-      observer?.disconnect();
-      if (rafId) window.cancelAnimationFrame(rafId);
-      if (idleTimerRef.current) window.clearTimeout(idleTimerRef.current);
-      if (sweepTimerRef.current) window.clearTimeout(sweepTimerRef.current);
-      if (errorTimerRef.current) window.clearTimeout(errorTimerRef.current);
-      if (sparkleTimerRef.current) window.clearTimeout(sparkleTimerRef.current);
-    };
-  }, [bumpActivity]);
-
-  // Apply robot tilt and focus gaze toward form whenever focusKind or mode changes
-  useEffect(() => {
-    const stage = stageRef.current;
-    if (!stage) return;
-    if (focusKind === "text") {
-      const towardFormTilt = mode === "signup" ? "4deg" : "-4deg";
-      const towardFormX = mode === "signup" ? "3.5px" : "-3.5px";
-      stage.style.setProperty("--tilt", towardFormTilt);
-      stage.style.setProperty("--px", towardFormX);
-      stage.style.setProperty("--py", "0.5px");
-      stage.setAttribute("data-mascot-active", "true");
-    } else {
-      stage.style.setProperty("--tilt", "0deg");
-      if (focusKind === "none") {
-        stage.removeAttribute("data-mascot-active");
-      } else {
-        stage.setAttribute("data-mascot-active", "true");
-      }
-    }
-  }, [focusKind, mode]);
-
   const triggerErrorReaction = useCallback(() => {
     setRobotMood("error");
-    if (errorTimerRef.current) window.clearTimeout(errorTimerRef.current);
-    errorTimerRef.current = window.setTimeout(() => {
-      setRobotMood((prev) => (prev === "error" ? "neutral" : prev));
-    }, 1100);
+    if (moodTimerRef.current) window.clearTimeout(moodTimerRef.current);
+    moodTimerRef.current = window.setTimeout(() => setRobotMood("neutral"), 1000);
   }, []);
 
-  const triggerSuccessBurst = useCallback(() => {
-    setRobotMood("happy");
-    if (reducedMotion) return;
-    const base = Date.now();
-    setSparkles(SPARKLE_VECTORS.map((v, i) => ({ id: base + i, ...v })));
-    if (sparkleTimerRef.current) window.clearTimeout(sparkleTimerRef.current);
-    sparkleTimerRef.current = window.setTimeout(() => {
-      setSparkles([]);
-    }, 700);
-  }, [reducedMotion]);
-
-  // Handle redirect-based OAuth return
+  // OAuth redirect return
   useEffect(() => {
     if (notConfigured || triedRedirectRef.current) return;
     triedRedirectRef.current = true;
@@ -428,9 +331,7 @@ export function AuthFlipCard({ initialMode }: { initialMode: "login" | "signup" 
             /* ignore */
           }
           const reqMode = saved.mode ?? mode;
-          const reqSignupType = saved.signupType ?? signupType;
-          const reqLoginType = saved.loginUserType ?? loginUserType;
-          const activeView: AuthViewType = reqMode === "signup" ? reqSignupType : reqLoginType;
+          const activeView: AuthViewType = reqMode === "signup" ? saved.signupType ?? signupType : saved.loginUserType ?? loginUserType;
           const { redirectTo } = await completeSignIn(res.user, {
             requestedRole: requestedRoleForView(activeView),
             userType: activeView,
@@ -449,7 +350,7 @@ export function AuthFlipCard({ initialMode }: { initialMode: "login" | "signup" 
     })();
   }, [notConfigured, mode, signupType, loginUserType, nextParam, triggerErrorReaction]);
 
-  // Auto-enter if already signed in
+  // Existing session check
   useEffect(() => {
     if (loading || checkingRedirect || !firebaseUser || activeSubmitRef.current || triedAutoRef.current) return;
     triedAutoRef.current = true;
@@ -480,8 +381,14 @@ export function AuthFlipCard({ initialMode }: { initialMode: "login" | "signup" 
     activeSubmitRef.current = false;
   }
 
+  function clearWillChange(el: HTMLElement) {
+    el.style.willChange = "auto";
+  }
+
+  const isSwitching = phase === "switching";
+
   function flipTo(target: "login" | "signup") {
-    if (target === mode) return;
+    if (target === mode || isSwitching) return;
     if (typeof document !== "undefined" && document.activeElement instanceof HTMLElement) {
       document.activeElement.blur();
     }
@@ -489,17 +396,24 @@ export function AuthFlipCard({ initialMode }: { initialMode: "login" | "signup" 
     setAuthError(null);
     setFocusKind("none");
     setRobotMood("neutral");
-    bumpActivity();
 
-    setSweepDir(target === "login" ? "to-login" : "to-signup");
-    setSweeping(true);
+    const speedRaw = rootRef.current ? getComputedStyle(rootRef.current).getPropertyValue("--speed") : "1";
+    const speed = Number.parseFloat(speedRaw) || 1;
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const isMobile = window.matchMedia("(max-width: 767px)").matches;
+    const totalMs = reduced ? 220 : isMobile ? Math.round(700 * speed) : Math.round(2750 * speed);
+
+    setExitingMode(mode);
     setMode(target);
+    setPhase("switching");
+    setSweepState(target === "login" ? "to-login" : "to-signup");
 
-    if (sweepTimerRef.current) window.clearTimeout(sweepTimerRef.current);
-    sweepTimerRef.current = window.setTimeout(() => {
-      setSweeping(false);
-      setSweepDir("none");
-    }, 460);
+    if (phaseTimerRef.current) window.clearTimeout(phaseTimerRef.current);
+    phaseTimerRef.current = window.setTimeout(() => {
+      setExitingMode(null);
+      setSweepState("idle");
+      setPhase("settled");
+    }, totalMs);
 
     const qs = new URLSearchParams(window.location.search);
     const search = qs.toString();
@@ -509,7 +423,6 @@ export function AuthFlipCard({ initialMode }: { initialMode: "login" | "signup" 
   async function onLoginSubmit(values: LoginValues) {
     cancelOAuth();
     setAuthError(null);
-    bumpActivity();
     activeSubmitRef.current = true;
     try {
       const rawId = values.email.trim();
@@ -528,14 +441,13 @@ export function AuthFlipCard({ initialMode }: { initialMode: "login" | "signup" 
       }
 
       const cred = await signInWithEmailAndPassword(clientAuth(), resolvedEmail, values.password);
-      triggerSuccessBurst();
+      setRobotMood("happy");
       const { redirectTo } = await completeSignIn(cred.user, {
         requestedRole: requestedRoleForView(loginUserType),
         userType: loginUserType,
         loginView: loginUserType,
         next: nextParam,
       });
-      await new Promise((r) => window.setTimeout(r, 220));
       window.location.assign(redirectTo);
     } catch (err) {
       activeSubmitRef.current = false;
@@ -547,7 +459,6 @@ export function AuthFlipCard({ initialMode }: { initialMode: "login" | "signup" 
   async function onSignupSubmit(values: SignupValues) {
     cancelOAuth();
     setAuthError(null);
-    bumpActivity();
     activeSubmitRef.current = true;
     try {
       const checkRes = await fetch(`/api/users/check-username?username=${encodeURIComponent(values.username)}`);
@@ -562,7 +473,7 @@ export function AuthFlipCard({ initialMode }: { initialMode: "login" | "signup" 
       const cred = await createUserWithEmailAndPassword(clientAuth(), values.email, values.password);
       await updateProfile(cred.user, { displayName: values.displayName });
       sendEmailVerification(cred.user).catch(() => {});
-      triggerSuccessBurst();
+      setRobotMood("happy");
       const { redirectTo } = await completeSignIn(cred.user, {
         requestedRole: requestedRoleForView(signupType),
         userType: signupType,
@@ -571,7 +482,6 @@ export function AuthFlipCard({ initialMode }: { initialMode: "login" | "signup" 
         username: values.username,
         next: nextParam,
       });
-      await new Promise((r) => window.setTimeout(r, 220));
       window.location.assign(redirectTo);
     } catch (err) {
       activeSubmitRef.current = false;
@@ -604,13 +514,12 @@ export function AuthFlipCard({ initialMode }: { initialMode: "login" | "signup" 
   async function handleOAuth(provider: "google" | "github") {
     const runId = ++oauthRunRef.current;
     setAuthError(null);
-    bumpActivity();
     setOauthLoading(provider);
     activeSubmitRef.current = true;
     try {
       const cred = await signInWithPopup(clientAuth(), buildOAuthProvider(provider));
       if (oauthRunRef.current !== runId) return;
-      triggerSuccessBurst();
+      setRobotMood("happy");
       const activeView = mode === "signup" ? signupType : loginUserType;
       const { redirectTo } = await completeSignIn(cred.user, {
         requestedRole: requestedRoleForView(activeView),
@@ -619,7 +528,6 @@ export function AuthFlipCard({ initialMode }: { initialMode: "login" | "signup" 
         next: nextParam,
       });
       if (oauthRunRef.current !== runId) return;
-      await new Promise((r) => window.setTimeout(r, 180));
       window.location.assign(redirectTo);
     } catch (err) {
       if (oauthRunRef.current !== runId) return;
@@ -644,7 +552,7 @@ export function AuthFlipCard({ initialMode }: { initialMode: "login" | "signup" 
 
   if (notConfigured) {
     return (
-      <div className="bg-white rounded-3xl border border-slate-200 p-8 shadow-xl max-w-xl mx-auto">
+      <div className="bg-white rounded-2xl border border-slate-200 p-8 shadow-xl max-w-xl mx-auto">
         <NotConfigured
           service="Firebase Authentication"
           hint="Configure NEXT_PUBLIC_FIREBASE_* in .env.local or enable NEXT_PUBLIC_USE_FIREBASE_EMULATORS=true and run npm run emulators."
@@ -653,75 +561,97 @@ export function AuthFlipCard({ initialMode }: { initialMode: "login" | "signup" 
     );
   }
 
-  const formBusy = loginForm.formState.isSubmitting || signupForm.formState.isSubmitting || autoRedirecting;
+  const formBusy = loginForm.formState.isSubmitting || signupForm.formState.isSubmitting || autoRedirecting || isSwitching;
   const oauthBusy = formBusy || !!oauthLoading;
   const isLogin = mode === "login";
 
   const activePwVisible = isLogin ? showLoginPw : showSignupPw;
-  const robotPrivacy: RobotPrivacy =
-    focusKind === "password" ? (activePwVisible ? "peek" : "closed") : "open";
-  const effectiveMood: RobotMood =
-    robotMood === "neutral" && focusKind === "text" ? "attentive" : robotMood;
+  const robotPrivacy: RobotPrivacy = focusKind === "password" ? (activePwVisible ? "peek" : "closed") : "open";
 
-  const mobileBrandHeader = (
-    <div className="md:hidden flex items-center justify-between mb-4 pb-3 border-b border-slate-100">
-      <Link href="/" className="inline-flex items-center gap-2">
-        <div className="w-7 h-7 rounded-lg bg-white border border-slate-200 p-1">
-          <Image src="/logos/ih_logo.png" alt="HACKSYRA" width={24} height={24} className="w-full h-full object-contain" />
-        </div>
-        <span className="font-display font-bold text-base text-[#0B1B3A]">
-          HACK<span className="text-[#1065D9]">SYRA</span>
-        </span>
-      </Link>
-      <span className="text-[11px] font-bold text-[#1065D9] bg-[#F8FBFF] border border-[#A4B7D5]/60 px-2.5 py-1 rounded-full">
-        Innovation Hacks
-      </span>
+  function paneMotion(side: "login" | "signup", isPanel: boolean) {
+    const isActive = mode === side;
+    const isExit = exitingMode === side && phase === "switching";
+    const visible = isActive || isExit;
+    const enterDelayBase = phase === "load-enter" ? "0.2s" : "2s";
+    const enterDirClass = isPanel
+      ? side === "signup"
+        ? "auth-item-enter-left"
+        : "auth-item-enter-right"
+      : side === "signup"
+        ? "auth-item-enter-right"
+        : "auth-item-enter-left";
+
+    const itemClass = isExit ? "auth-item-exit" : isActive && phase !== "settled" ? enterDirClass : "";
+    return {
+      visible,
+      isActive,
+      animClass: phase !== "settled" ? "auth-pane-anim" : "",
+      itemClass,
+      enterDelayBase,
+    };
+  }
+
+  const loginPanel = paneMotion("login", true);
+  const signupPanel = paneMotion("signup", true);
+  const loginFormMotion = paneMotion("login", false);
+  const signupFormMotion = paneMotion("signup", false);
+
+  const itemStyle = (idx: number, totalCount: number, enterDelayBase: string): CSSProperties => {
+    const step = totalCount > 6 ? `${(0.6 / totalCount).toFixed(4)}s` : "0.1s";
+    return {
+      "--i": idx,
+      "--step": step,
+      "--enter-delay-base": enterDelayBase,
+    } as CSSProperties;
+  };
+
+  const renderRoleTabs = (selected: AuthViewType, onSelect: (v: AuthViewType) => void, disabled: boolean) => (
+    <div className="auth-role-tabs">
+      {ROLE_CHOICES.map((opt) => {
+        const active = selected === opt.id;
+        return (
+          <button
+            key={opt.id}
+            type="button"
+            disabled={disabled}
+            data-active={active ? "true" : "false"}
+            onClick={() => onSelect(opt.id)}
+            className="auth-role-tab"
+          >
+            <opt.icon size={14} />
+            <span>{opt.label}</span>
+          </button>
+        );
+      })}
     </div>
   );
 
-  const errorBanner = authError ? (
-    <div role="alert" aria-live="polite" className="auth-error-bubble !flex !w-full">
-      <AlertCircle size={15} className="text-[#1065D9] shrink-0" />
-      <span>{authError}</span>
-    </div>
-  ) : null;
-
-  const renderOAuth = (labelPrefix: string) => (
-    <div className="space-y-1.5 auth-stagger" style={{ "--stagger": 1 } as React.CSSProperties}>
-      <div className={`grid gap-2.5 ${publicEnv.githubAuthEnabled ? "grid-cols-1 sm:grid-cols-2" : "grid-cols-1"}`}>
-        <button
-          type="button"
-          onClick={() => handleOAuth("google")}
-          disabled={oauthBusy}
-          className="auth-oauth-btn"
-        >
-          {oauthLoading === "google" ? <Loader2 size={15} className="animate-spin text-[#1065D9]" /> : <GoogleIcon />}
+  const renderOAuth = (labelPrefix: string, disabled: boolean) => (
+    <div className="space-y-1.5">
+      <div className={`grid gap-2 ${publicEnv.githubAuthEnabled ? "grid-cols-1 sm:grid-cols-2" : "grid-cols-1"}`}>
+        <button type="button" onClick={() => handleOAuth("google")} disabled={oauthBusy || disabled} className="auth-oauth-link">
+          {oauthLoading === "google" ? <Loader2 size={14} className="animate-spin text-[var(--accent)]" /> : <GoogleIcon />}
           <span>{labelPrefix} with Google</span>
         </button>
         {publicEnv.githubAuthEnabled && (
-          <button
-            type="button"
-            onClick={() => handleOAuth("github")}
-            disabled={oauthBusy}
-            className="auth-oauth-btn"
-          >
-            {oauthLoading === "github" ? <Loader2 size={15} className="animate-spin text-[#1065D9]" /> : <GithubIcon />}
+          <button type="button" onClick={() => handleOAuth("github")} disabled={oauthBusy || disabled} className="auth-oauth-link">
+            {oauthLoading === "github" ? <Loader2 size={14} className="animate-spin text-[var(--accent)]" /> : <GithubIcon />}
             <span>{labelPrefix} with GitHub</span>
           </button>
         )}
       </div>
       {oauthLoading && (
-        <div className="flex items-center justify-between gap-2 px-1 text-[11px] text-slate-500">
-          <span>Complete sign-in in the {oauthLoading === "google" ? "Google" : "GitHub"} popup...</span>
-          <div className="flex items-center gap-2.5 shrink-0">
+        <div className="flex items-center justify-between gap-2 text-[11px] text-[var(--muted)]">
+          <span>Complete sign-in in popup...</span>
+          <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
               onClick={() => void startOAuthRedirect(oauthLoading as "google" | "github")}
-              className="font-semibold text-[#1065D9] hover:underline"
+              className="font-semibold text-[var(--accent)] hover:underline"
             >
               Use redirect
             </button>
-            <button type="button" onClick={cancelOAuth} className="font-semibold text-slate-600 hover:underline">
+            <button type="button" onClick={cancelOAuth} className="font-semibold hover:underline">
               Cancel
             </button>
           </div>
@@ -730,465 +660,449 @@ export function AuthFlipCard({ initialMode }: { initialMode: "login" | "signup" 
     </div>
   );
 
-  const renderModeSwitcher = (current: "login" | "signup") => (
-    <div className="auth-mode-pill">
-      <button
-        type="button"
-        data-active={current === "login" ? "true" : "false"}
-        onClick={() => flipTo("login")}
-        className="auth-mode-btn"
-      >
-        Log in
-      </button>
-      <button
-        type="button"
-        data-active={current === "signup" ? "true" : "false"}
-        onClick={() => flipTo("signup")}
-        className="auth-mode-btn"
-      >
-        Register
-      </button>
-    </div>
-  );
-
-  const renderRoleChooser = (selected: AuthViewType, onSelect: (v: AuthViewType) => void) => (
-    <div
-      className="auth-role-dock auth-stagger"
-      style={{ "--stagger": 0 } as React.CSSProperties}
-    >
-      {ROLE_CHOICES.map((opt) => {
-        const active = selected === opt.id;
-        return (
-          <button
-            key={opt.id}
-            type="button"
-            data-active={active ? "true" : "false"}
-            onClick={() => {
-              onSelect(opt.id);
-              bumpActivity();
-            }}
-            className="auth-role-btn"
-          >
-            <opt.icon size={15} className={active ? "text-[#1065D9]" : "text-slate-500"} />
-            <span>{opt.label}</span>
-          </button>
-        );
-      })}
-    </div>
-  );
-
-  const loginRoleLabel = ROLE_CHOICES.find((r) => r.id === loginUserType)?.label ?? "Student";
-  const signupRoleLabel = ROLE_CHOICES.find((r) => r.id === signupType)?.label ?? "Student";
-
   return (
-    <div
-      ref={stageRef}
-      className="auth-stage"
-      data-cta-hot={ctaHot ? "true" : "false"}
-      data-paused={isPaused ? "true" : "false"}
-    >
-      <div className="auth-card-shell">
-        <div
-          className="auth-card"
-          data-mode={mode}
-          data-sweeping={sweeping ? "true" : "false"}
-          data-sweep-dir={sweepDir}
+    <div ref={rootRef} className="auth-root" data-theme={theme}>
+      {/* Compact Light / Dark theme switcher */}
+      <div className="flex justify-end mb-2.5">
+        <button
+          type="button"
+          onClick={() => setTheme((t) => (t === "light" ? "dark" : "light"))}
+          aria-label={`Switch to ${theme === "light" ? "dark" : "light"} theme`}
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold border border-[var(--line)] bg-[var(--card)] text-[var(--text)] hover:border-[var(--accent)] transition-colors"
         >
-          {/* Skewed diagonal sweep beam */}
-          <div aria-hidden="true" className="auth-sweep-blade" />
+          {theme === "light" ? <Moon size={13} className="text-[var(--accent)]" /> : <Sun size={13} className="text-[var(--accent)]" />}
+          <span>{theme === "light" ? "Dark Neon" : "Light Blue"}</span>
+        </button>
+      </div>
 
-          {/* Blue panel: left on Sign Up, mirrored right on Login */}
-          <div className="auth-panel-slot">
+      <div className="auth-card" data-mode={mode} data-sweep={sweepState}>
+        {/* Twin 2px accent line layer + single clip-path diagonal sweep panel */}
+        <div aria-hidden="true" className="auth-panel-edge" />
+        <div aria-hidden="true" className="auth-panel-fill" />
+
+        <div className="auth-content-grid">
+          {/* Colored Panel Content — Signup Side (LEFT) */}
+          <aside
+            aria-hidden={!signupPanel.isActive ? true : undefined}
+            className={`auth-panel-pane ${signupPanel.animClass} ${!signupPanel.visible ? "auth-pane-hidden" : ""}`}
+            data-side="signup"
+          >
             <AuthStatsPanel
-              mode={mode}
-              robotMood={effectiveMood}
+              side="signup"
+              itemClass={signupPanel.itemClass}
+              enterDelayBase={signupPanel.enterDelayBase}
+              robotMood={robotMood}
               robotPrivacy={robotPrivacy}
-              robotIdle={robotIdle}
+              onItemEnd={clearWillChange}
             />
-          </div>
+          </aside>
 
-          {/* Form panel: right on Sign Up, mirrored left on Login */}
-          <div className="auth-form-slot p-6 sm:p-9 lg:p-10 flex flex-col justify-center">
-            {mobileBrandHeader}
+          {/* Colored Panel Content — Login Side (RIGHT) */}
+          <aside
+            aria-hidden={!loginPanel.isActive ? true : undefined}
+            className={`auth-panel-pane ${loginPanel.animClass} ${!loginPanel.visible ? "auth-pane-hidden" : ""}`}
+            data-side="login"
+          >
+            <AuthStatsPanel
+              side="login"
+              itemClass={loginPanel.itemClass}
+              enterDelayBase={loginPanel.enterDelayBase}
+              robotMood={robotMood}
+              robotPrivacy={robotPrivacy}
+              onItemEnd={clearWillChange}
+            />
+          </aside>
 
-            <div className="auth-form-stage">
-              {/* ───────────────── SIGN UP PANE ───────────────── */}
-              <section
-                aria-hidden={isLogin ? true : undefined}
-                inert={isLogin ? true : undefined}
-                data-state={isLogin ? "inactive" : "active"}
-                className="auth-form-pane flex flex-col justify-center"
+          {/* ───────────────── LOGIN FORM (LEFT) ───────────────── */}
+          <section
+            aria-hidden={!loginFormMotion.isActive ? true : undefined}
+            inert={!loginFormMotion.isActive ? true : undefined}
+            data-side="login"
+            className={`auth-form-pane ${loginFormMotion.animClass} ${!loginFormMotion.visible ? "auth-pane-hidden" : ""}`}
+          >
+            <form
+              onSubmit={loginForm.handleSubmit(onLoginSubmit, triggerErrorReaction)}
+              onInvalid={triggerErrorReaction}
+              className="space-y-3.5"
+            >
+              {/* Item 0: Uppercase 700 Title + Auth Error */}
+              <div
+                className={`auth-item ${loginFormMotion.itemClass}`}
+                style={itemStyle(0, 7, loginFormMotion.enterDelayBase)}
+                onAnimationEnd={(e) => clearWillChange(e.currentTarget)}
+                onTransitionEnd={(e) => clearWillChange(e.currentTarget)}
               >
-                <div className="mb-4 flex items-start justify-between gap-3">
-                  <div>
-                    <h1 className="font-display font-bold text-2xl sm:text-3xl text-[#0B1B3A] tracking-tight">
-                      Create your account
-                    </h1>
-                    <p className="text-xs sm:text-sm text-slate-600 mt-1">
-                      Join as a Student, Organizer, or Judge — unlock your HACKSYRA workspace.
-                    </p>
-                  </div>
-                  {renderModeSwitcher("signup")}
+                <h1 className="font-bold text-2xl sm:text-[26px] uppercase tracking-tight text-[var(--text)]">
+                  WELCOME BACK!
+                </h1>
+                <p className="text-xs text-[var(--muted)] mt-0.5">
+                  Log in as Student, Organizer, or Judge — admins enter the Admin Panel directly.
+                </p>
+                {isLogin && authError && (
+                  <p role="alert" aria-live="polite" className="text-xs font-semibold text-[var(--accent)] mt-2">
+                    {authError}
+                  </p>
+                )}
+              </div>
+
+              {/* Item 1: Role tabs */}
+              <div
+                className={`auth-item ${loginFormMotion.itemClass}`}
+                style={itemStyle(1, 7, loginFormMotion.enterDelayBase)}
+                onAnimationEnd={(e) => clearWillChange(e.currentTarget)}
+                onTransitionEnd={(e) => clearWillChange(e.currentTarget)}
+              >
+                {renderRoleTabs(loginUserType, setLoginUserType, !loginFormMotion.isActive)}
+              </div>
+
+              {/* Item 2: OAuth */}
+              <div
+                className={`auth-item ${loginFormMotion.itemClass}`}
+                style={itemStyle(2, 7, loginFormMotion.enterDelayBase)}
+                onAnimationEnd={(e) => clearWillChange(e.currentTarget)}
+                onTransitionEnd={(e) => clearWillChange(e.currentTarget)}
+              >
+                {renderOAuth("Continue", !loginFormMotion.isActive)}
+                <div className="flex items-center gap-3 pt-2.5">
+                  <div className="flex-1 border-t border-[var(--line)]/60" />
+                  <span className="text-[10px] font-semibold uppercase tracking-wider text-[var(--muted)]">
+                    or with email
+                  </span>
+                  <div className="flex-1 border-t border-[var(--line)]/60" />
                 </div>
+              </div>
 
-                {renderRoleChooser(signupType, setSignupType)}
+              {/* Item 3: Email / Username */}
+              <div
+                className={`auth-item ${loginFormMotion.itemClass}`}
+                style={itemStyle(3, 7, loginFormMotion.enterDelayBase)}
+                onAnimationEnd={(e) => clearWillChange(e.currentTarget)}
+                onTransitionEnd={(e) => clearWillChange(e.currentTarget)}
+              >
+                <UnderlineInput
+                  label="Email or Username"
+                  type="text"
+                  autoComplete="username"
+                  required
+                  disabled={!loginFormMotion.isActive}
+                  icon={<UserIcon size={16} />}
+                  error={loginForm.formState.errors.email?.message}
+                  {...loginForm.register("email")}
+                />
+              </div>
 
-                <div className="space-y-3.5">
-                  {renderOAuth("Sign up")}
-
-                  <div className="flex items-center gap-3 py-0.5">
-                    <div className="flex-1 border-t border-slate-200" />
-                    <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                      or with email
-                    </span>
-                    <div className="flex-1 border-t border-slate-200" />
-                  </div>
-
-                  {!isLogin && errorBanner}
-
-                  <form
-                    onSubmit={signupForm.handleSubmit(onSignupSubmit, triggerErrorReaction)}
-                    className="space-y-3.5"
-                    noValidate
-                  >
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      <AuthFloatingInput
-                        label="Full Name"
-                        autoComplete="name"
-                        placeholder="Priya Nair"
-                        required
-                        stagger={2}
-                        icon={<UserIcon size={16} />}
-                        error={signupForm.formState.errors.displayName?.message}
-                        onFocus={() => {
-                          setFocusKind("text");
-                          bumpActivity();
-                        }}
-                        onBoxBlur={() => setFocusKind("none")}
-                        {...signupForm.register("displayName")}
-                      />
-
-                      <div>
-                        <AuthFloatingInput
-                          label="Unique Username"
-                          autoComplete="username"
-                          placeholder="@priya_dev"
-                          required
-                          stagger={3}
-                          icon={<AtSign size={16} />}
-                          error={signupForm.formState.errors.username?.message}
-                          rightAdornment={
-                            usernameStatus === "available" ? (
-                              <CheckCircle2 size={16} className="text-[#1065D9]" />
-                            ) : undefined
-                          }
-                          onFocus={() => {
-                            setFocusKind("text");
-                            bumpActivity();
-                          }}
-                          onBoxBlur={() => setFocusKind("none")}
-                          {...signupForm.register("username")}
-                        />
-                        {usernameHint && !signupForm.formState.errors.username?.message && (
-                          <p
-                            className={`text-[11px] font-bold mt-1 ${
-                              usernameStatus === "available"
-                                ? "text-[#1065D9]"
-                                : usernameStatus === "taken"
-                                  ? "text-[#1252B3]"
-                                  : "text-slate-500"
-                            }`}
-                          >
-                            {usernameHint}
-                          </p>
-                        )}
-                      </div>
-                    </div>
-
-                    <AuthFloatingInput
-                      label="Email"
-                      type="email"
-                      autoComplete="email"
-                      placeholder="priya@example.com"
-                      required
-                      stagger={4}
-                      icon={<Mail size={16} />}
-                      error={signupForm.formState.errors.email?.message}
-                      onFocus={() => {
-                        setFocusKind("text");
-                        bumpActivity();
-                      }}
-                      onBoxBlur={() => setFocusKind("none")}
-                      {...signupForm.register("email")}
-                    />
-
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      <AuthFloatingInput
-                        label="Password"
-                        type={showSignupPw ? "text" : "password"}
-                        autoComplete="new-password"
-                        placeholder="Min 8 chars"
-                        required
-                        stagger={5}
-                        icon={<Lock size={16} />}
-                        error={signupForm.formState.errors.password?.message}
-                        rightAdornment={
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setShowSignupPw((v) => !v);
-                              bumpActivity();
-                            }}
-                            aria-label={showSignupPw ? "Hide password" : "Show password"}
-                            className="text-slate-400 hover:text-[#1065D9] p-1"
-                          >
-                            {showSignupPw ? <EyeOff size={15} /> : <Eye size={15} />}
-                          </button>
-                        }
-                        onFocus={() => {
-                          setFocusKind("password");
-                          bumpActivity();
-                        }}
-                        onBoxBlur={() => setFocusKind("none")}
-                        {...signupForm.register("password")}
-                      />
-
-                      <AuthFloatingInput
-                        label="Confirm Password"
-                        type={showSignupPw ? "text" : "password"}
-                        autoComplete="new-password"
-                        placeholder="Repeat password"
-                        required
-                        stagger={6}
-                        icon={<Lock size={16} />}
-                        error={signupForm.formState.errors.confirmPassword?.message}
-                        onFocus={() => {
-                          setFocusKind("password");
-                          bumpActivity();
-                        }}
-                        onBoxBlur={() => setFocusKind("none")}
-                        {...signupForm.register("confirmPassword")}
-                      />
-                    </div>
-
-                    <PasswordStrength password={signupForm.watch("password") || ""} />
-
-                    <div className="auth-stagger" style={{ "--stagger": 6 } as React.CSSProperties}>
-                      <label className="flex items-start gap-2.5 text-xs text-slate-600 cursor-pointer pt-0.5">
-                        <input
-                          type="checkbox"
-                          className="mt-0.5 w-4 h-4 rounded accent-[#1065D9]"
-                          {...signupForm.register("terms")}
-                        />
-                        <span>
-                          I agree to the{" "}
-                          <Link href="/terms" className="text-[#1065D9] font-semibold hover:underline">
-                            Terms of Service
-                          </Link>{" "}
-                          and{" "}
-                          <Link href="/privacy" className="text-[#1065D9] font-semibold hover:underline">
-                            Privacy Policy
-                          </Link>
-                          .
-                        </span>
-                      </label>
-                      {signupForm.formState.errors.terms?.message && (
-                        <div role="alert" aria-live="polite" className="auth-error-bubble">
-                          <AlertCircle size={13} className="text-[#1065D9] shrink-0" />
-                          <span>{signupForm.formState.errors.terms.message}</span>
-                        </div>
-                      )}
-                    </div>
-
-                    <div className="relative auth-stagger" style={{ "--stagger": 7 } as React.CSSProperties}>
-                      <button
-                        type="submit"
-                        disabled={formBusy}
-                        onMouseEnter={() => setCtaHot(true)}
-                        onMouseLeave={() => setCtaHot(false)}
-                        onFocus={() => setCtaHot(true)}
-                        onBlur={() => setCtaHot(false)}
-                        className="auth-submit-btn"
-                      >
-                        {signupForm.formState.isSubmitting ? (
-                          <Loader2 size={17} className="animate-spin" />
-                        ) : (
-                          <>
-                            <span>Create {signupRoleLabel} Account</span>
-                            <ArrowRight size={16} />
-                          </>
-                        )}
-                      </button>
-                      {!isLogin && sparkles.length > 0 && (
-                        <div aria-hidden="true" className="auth-sparkle-layer">
-                          {sparkles.map((s) => (
-                            <span
-                              key={s.id}
-                              className="auth-sparkle-dot"
-                              style={{ "--sx": s.sx, "--sy": s.sy, backgroundColor: s.color } as React.CSSProperties}
-                            />
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                  </form>
-
-                  <p className="text-center text-xs sm:text-sm text-slate-600 pt-2 border-t border-slate-100">
-                    Already have an account?{" "}
+              {/* Item 4: Password + Forgot password */}
+              <div
+                className={`auth-item ${loginFormMotion.itemClass} space-y-1`}
+                style={itemStyle(4, 7, loginFormMotion.enterDelayBase)}
+                onAnimationEnd={(e) => clearWillChange(e.currentTarget)}
+                onTransitionEnd={(e) => clearWillChange(e.currentTarget)}
+              >
+                <UnderlineInput
+                  label="Password"
+                  type={showLoginPw ? "text" : "password"}
+                  autoComplete="current-password"
+                  required
+                  disabled={!loginFormMotion.isActive}
+                  icon={<Lock size={16} />}
+                  error={loginForm.formState.errors.password?.message}
+                  extraRight={
                     <button
                       type="button"
-                      onClick={() => flipTo("login")}
-                      className="font-bold text-[#1065D9] hover:underline"
+                      tabIndex={loginFormMotion.isActive ? 0 : -1}
+                      onClick={() => setShowLoginPw((v) => !v)}
+                      aria-label={showLoginPw ? "Hide password" : "Show password"}
+                      className="text-[var(--muted)] hover:text-[var(--accent)] p-1"
                     >
-                      Log in
+                      {showLoginPw ? <EyeOff size={15} /> : <Eye size={15} />}
                     </button>
-                  </p>
-                </div>
-              </section>
-
-              {/* ───────────────── LOG IN PANE ───────────────── */}
-              <section
-                aria-hidden={!isLogin ? true : undefined}
-                inert={!isLogin ? true : undefined}
-                data-state={isLogin ? "active" : "inactive"}
-                className="auth-form-pane flex flex-col justify-center"
-              >
-                <div className="mb-4 flex items-start justify-between gap-3">
-                  <div>
-                    <h1 className="font-display font-bold text-2xl sm:text-3xl text-[#0B1B3A] tracking-tight">
-                      Log in to HACKSYRA
-                    </h1>
-                    <p className="text-xs sm:text-sm text-slate-600 mt-1">
-                      Select Student, Organizer, or Judge view — admin emails enter the Admin Panel directly.
-                    </p>
-                  </div>
-                  {renderModeSwitcher("login")}
-                </div>
-
-                {renderRoleChooser(loginUserType, setLoginUserType)}
-
-                <div className="space-y-4">
-                  {renderOAuth("Continue")}
-
-                  <div className="flex items-center gap-3 py-0.5">
-                    <div className="flex-1 border-t border-slate-200" />
-                    <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                      or with email
-                    </span>
-                    <div className="flex-1 border-t border-slate-200" />
-                  </div>
-
-                  {isLogin && errorBanner}
-
-                  <form
-                    onSubmit={loginForm.handleSubmit(onLoginSubmit, triggerErrorReaction)}
-                    className="space-y-4"
-                    noValidate
+                  }
+                  onFocus={() => setFocusKind("password")}
+                  onGroupBlur={() => setFocusKind("none")}
+                  {...loginForm.register("password")}
+                />
+                <div className="flex justify-end pt-1">
+                  <Link
+                    href="/forgot-password"
+                    tabIndex={loginFormMotion.isActive ? 0 : -1}
+                    className="text-xs font-semibold text-[var(--accent)] hover:underline"
                   >
-                    <AuthFloatingInput
-                      label="Email or HACKSYRA Username"
-                      type="text"
-                      autoComplete="username"
-                      placeholder="you@example.com or @username"
-                      required
-                      stagger={2}
-                      icon={<Mail size={16} />}
-                      error={loginForm.formState.errors.email?.message}
-                      onFocus={() => {
-                        setFocusKind("text");
-                        bumpActivity();
-                      }}
-                      onBoxBlur={() => setFocusKind("none")}
-                      {...loginForm.register("email")}
-                    />
-
-                    <div className="space-y-1.5 auth-stagger" style={{ "--stagger": 3 } as React.CSSProperties}>
-                      <div className="flex justify-end">
-                        <Link href="/forgot-password" className="text-xs font-semibold text-[#1065D9] hover:underline">
-                          Forgot password?
-                        </Link>
-                      </div>
-                      <AuthFloatingInput
-                        label="Password"
-                        type={showLoginPw ? "text" : "password"}
-                        autoComplete="current-password"
-                        placeholder="Enter your password"
-                        required
-                        stagger={3}
-                        icon={<Lock size={16} />}
-                        error={loginForm.formState.errors.password?.message}
-                        rightAdornment={
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setShowLoginPw((v) => !v);
-                              bumpActivity();
-                            }}
-                            aria-label={showLoginPw ? "Hide password" : "Show password"}
-                            className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-400 hover:text-[#1065D9]"
-                          >
-                            {showLoginPw ? <EyeOff size={16} /> : <Eye size={16} />}
-                          </button>
-                        }
-                        onFocus={() => {
-                          setFocusKind("password");
-                          bumpActivity();
-                        }}
-                        onBoxBlur={() => setFocusKind("none")}
-                        {...loginForm.register("password")}
-                      />
-                    </div>
-
-                    <div className="relative auth-stagger" style={{ "--stagger": 4 } as React.CSSProperties}>
-                      <button
-                        type="submit"
-                        disabled={formBusy}
-                        onMouseEnter={() => setCtaHot(true)}
-                        onMouseLeave={() => setCtaHot(false)}
-                        onFocus={() => setCtaHot(true)}
-                        onBlur={() => setCtaHot(false)}
-                        className="auth-submit-btn"
-                      >
-                        {loginForm.formState.isSubmitting || autoRedirecting ? (
-                          <>
-                            <Loader2 size={17} className="animate-spin" />
-                            <span>{autoRedirecting ? "Entering workspace..." : "Signing in..."}</span>
-                          </>
-                        ) : (
-                          <>
-                            <span>Log in as {loginRoleLabel}</span>
-                            <ArrowRight size={16} />
-                          </>
-                        )}
-                      </button>
-                      {isLogin && sparkles.length > 0 && (
-                        <div aria-hidden="true" className="auth-sparkle-layer">
-                          {sparkles.map((s) => (
-                            <span
-                              key={s.id}
-                              className="auth-sparkle-dot"
-                              style={{ "--sx": s.sx, "--sy": s.sy, backgroundColor: s.color } as React.CSSProperties}
-                            />
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                  </form>
-
-                  <p className="text-center text-xs sm:text-sm text-slate-600 pt-2 border-t border-slate-100">
-                    New to HACKSYRA?{" "}
-                    <button
-                      type="button"
-                      onClick={() => flipTo("signup")}
-                      className="font-bold text-[#1065D9] hover:underline"
-                    >
-                      Sign up
-                    </button>
-                  </p>
+                    Forgot password?
+                  </Link>
                 </div>
-              </section>
-            </div>
-          </div>
+              </div>
+
+              {/* Item 5: Glossy Pill Submit */}
+              <div
+                className={`auth-item ${loginFormMotion.itemClass} pt-1`}
+                style={itemStyle(5, 7, loginFormMotion.enterDelayBase)}
+                onAnimationEnd={(e) => clearWillChange(e.currentTarget)}
+                onTransitionEnd={(e) => clearWillChange(e.currentTarget)}
+              >
+                <button type="submit" disabled={formBusy || !loginFormMotion.isActive} className="auth-pill-btn">
+                  {loginForm.formState.isSubmitting || autoRedirecting ? (
+                    <>
+                      <Loader2 size={16} className="animate-spin" />
+                      <span>{autoRedirecting ? "Entering..." : "Logging in..."}</span>
+                    </>
+                  ) : (
+                    <>
+                      <span>Log in as {ROLE_CHOICES.find((r) => r.id === loginUserType)?.label ?? "Student"}</span>
+                      <ArrowRight size={15} />
+                    </>
+                  )}
+                </button>
+              </div>
+
+              {/* Item 6: Switch to Signup */}
+              <p
+                className={`auth-item ${loginFormMotion.itemClass} text-center text-xs sm:text-sm text-[var(--muted)] pt-1`}
+                style={itemStyle(6, 7, loginFormMotion.enterDelayBase)}
+                onAnimationEnd={(e) => clearWillChange(e.currentTarget)}
+                onTransitionEnd={(e) => clearWillChange(e.currentTarget)}
+              >
+                Don&apos;t have an account?{" "}
+                <button
+                  type="button"
+                  disabled={isSwitching || !loginFormMotion.isActive}
+                  onClick={() => flipTo("signup")}
+                  className="font-bold text-[var(--accent)] hover:underline disabled:opacity-50"
+                >
+                  Sign Up
+                </button>
+              </p>
+            </form>
+          </section>
+
+          {/* ───────────────── SIGNUP FORM (RIGHT) ───────────────── */}
+          <section
+            aria-hidden={!signupFormMotion.isActive ? true : undefined}
+            inert={!signupFormMotion.isActive ? true : undefined}
+            data-side="signup"
+            className={`auth-form-pane ${signupFormMotion.animClass} ${!signupFormMotion.visible ? "auth-pane-hidden" : ""}`}
+          >
+            <form
+              onSubmit={signupForm.handleSubmit(onSignupSubmit, triggerErrorReaction)}
+              onInvalid={triggerErrorReaction}
+              className="space-y-3"
+            >
+              {/* Item 0: Uppercase 700 Title + Auth Error */}
+              <div
+                className={`auth-item ${signupFormMotion.itemClass}`}
+                style={itemStyle(0, 8, signupFormMotion.enterDelayBase)}
+                onAnimationEnd={(e) => clearWillChange(e.currentTarget)}
+                onTransitionEnd={(e) => clearWillChange(e.currentTarget)}
+              >
+                <h1 className="font-bold text-2xl sm:text-[26px] uppercase tracking-tight text-[var(--text)]">
+                  SIGN UP
+                </h1>
+                <p className="text-xs text-[var(--muted)] mt-0.5">
+                  Create a Student, Organizer, or Judge account to get started.
+                </p>
+                {!isLogin && authError && (
+                  <p role="alert" aria-live="polite" className="text-xs font-semibold text-[var(--accent)] mt-1.5">
+                    {authError}
+                  </p>
+                )}
+              </div>
+
+              {/* Item 1: Role tabs */}
+              <div
+                className={`auth-item ${signupFormMotion.itemClass}`}
+                style={itemStyle(1, 8, signupFormMotion.enterDelayBase)}
+                onAnimationEnd={(e) => clearWillChange(e.currentTarget)}
+                onTransitionEnd={(e) => clearWillChange(e.currentTarget)}
+              >
+                {renderRoleTabs(signupType, setSignupType, !signupFormMotion.isActive)}
+              </div>
+
+              {/* Item 2: OAuth */}
+              <div
+                className={`auth-item ${signupFormMotion.itemClass}`}
+                style={itemStyle(2, 8, signupFormMotion.enterDelayBase)}
+                onAnimationEnd={(e) => clearWillChange(e.currentTarget)}
+                onTransitionEnd={(e) => clearWillChange(e.currentTarget)}
+              >
+                {renderOAuth("Sign up", !signupFormMotion.isActive)}
+              </div>
+
+              {/* Item 3: Full Name + Username Row */}
+              <div
+                className={`auth-item ${signupFormMotion.itemClass} grid grid-cols-1 sm:grid-cols-2 gap-3`}
+                style={itemStyle(3, 8, signupFormMotion.enterDelayBase)}
+                onAnimationEnd={(e) => clearWillChange(e.currentTarget)}
+                onTransitionEnd={(e) => clearWillChange(e.currentTarget)}
+              >
+                <UnderlineInput
+                  label="Full Name"
+                  autoComplete="name"
+                  required
+                  disabled={!signupFormMotion.isActive}
+                  icon={<UserIcon size={15} />}
+                  error={signupForm.formState.errors.displayName?.message}
+                  {...signupForm.register("displayName")}
+                />
+                <div>
+                  <UnderlineInput
+                    label="Username"
+                    autoComplete="username"
+                    required
+                    disabled={!signupFormMotion.isActive}
+                    icon={<AtSign size={15} />}
+                    error={signupForm.formState.errors.username?.message}
+                    {...signupForm.register("username")}
+                  />
+                  {usernameHint && !signupForm.formState.errors.username?.message && (
+                    <p
+                      className={`text-[10.5px] font-semibold mt-0.5 ${
+                        usernameStatus === "available" ? "text-[var(--accent)]" : "text-[var(--muted)]"
+                      }`}
+                    >
+                      {usernameHint}
+                    </p>
+                  )}
+                </div>
+              </div>
+
+              {/* Item 4: Email */}
+              <div
+                className={`auth-item ${signupFormMotion.itemClass}`}
+                style={itemStyle(4, 8, signupFormMotion.enterDelayBase)}
+                onAnimationEnd={(e) => clearWillChange(e.currentTarget)}
+                onTransitionEnd={(e) => clearWillChange(e.currentTarget)}
+              >
+                <UnderlineInput
+                  label="Email"
+                  type="email"
+                  autoComplete="email"
+                  required
+                  disabled={!signupFormMotion.isActive}
+                  icon={<Mail size={15} />}
+                  error={signupForm.formState.errors.email?.message}
+                  {...signupForm.register("email")}
+                />
+              </div>
+
+              {/* Item 5: Password + Confirm Password Row */}
+              <div
+                className={`auth-item ${signupFormMotion.itemClass}`}
+                style={itemStyle(5, 8, signupFormMotion.enterDelayBase)}
+                onAnimationEnd={(e) => clearWillChange(e.currentTarget)}
+                onTransitionEnd={(e) => clearWillChange(e.currentTarget)}
+              >
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <UnderlineInput
+                    label="Password"
+                    type={showSignupPw ? "text" : "password"}
+                    autoComplete="new-password"
+                    required
+                    disabled={!signupFormMotion.isActive}
+                    icon={<Lock size={15} />}
+                    error={signupForm.formState.errors.password?.message}
+                    extraRight={
+                      <button
+                        type="button"
+                        tabIndex={signupFormMotion.isActive ? 0 : -1}
+                        onClick={() => setShowSignupPw((v) => !v)}
+                        aria-label={showSignupPw ? "Hide password" : "Show password"}
+                        className="text-[var(--muted)] hover:text-[var(--accent)] p-1"
+                      >
+                        {showSignupPw ? <EyeOff size={14} /> : <Eye size={14} />}
+                      </button>
+                    }
+                    onFocus={() => setFocusKind("password")}
+                    onGroupBlur={() => setFocusKind("none")}
+                    {...signupForm.register("password")}
+                  />
+                  <UnderlineInput
+                    label="Confirm Password"
+                    type={showSignupPw ? "text" : "password"}
+                    autoComplete="new-password"
+                    required
+                    disabled={!signupFormMotion.isActive}
+                    icon={<Lock size={15} />}
+                    error={signupForm.formState.errors.confirmPassword?.message}
+                    onFocus={() => setFocusKind("password")}
+                    onGroupBlur={() => setFocusKind("none")}
+                    {...signupForm.register("confirmPassword")}
+                  />
+                </div>
+                <PasswordStrength password={signupForm.watch("password") || ""} />
+              </div>
+
+              {/* Item 6: Terms checkbox (native required) */}
+              <div
+                className={`auth-item ${signupFormMotion.itemClass}`}
+                style={itemStyle(6, 8, signupFormMotion.enterDelayBase)}
+                onAnimationEnd={(e) => clearWillChange(e.currentTarget)}
+                onTransitionEnd={(e) => clearWillChange(e.currentTarget)}
+              >
+                <label className="flex items-start gap-2 text-xs text-[var(--muted)] cursor-pointer pt-0.5">
+                  <input
+                    type="checkbox"
+                    required
+                    disabled={!signupFormMotion.isActive}
+                    className="mt-0.5 w-3.5 h-3.5 rounded accent-[var(--accent)]"
+                    {...signupForm.register("terms")}
+                  />
+                  <span>
+                    I agree to the{" "}
+                    <Link
+                      href="/terms"
+                      tabIndex={signupFormMotion.isActive ? 0 : -1}
+                      className="text-[var(--accent)] font-semibold hover:underline"
+                    >
+                      Terms of Service
+                    </Link>{" "}
+                    and{" "}
+                    <Link
+                      href="/privacy"
+                      tabIndex={signupFormMotion.isActive ? 0 : -1}
+                      className="text-[var(--accent)] font-semibold hover:underline"
+                    >
+                      Privacy Policy
+                    </Link>
+                    .
+                  </span>
+                </label>
+                {signupForm.formState.errors.terms?.message && (
+                  <p role="alert" aria-live="polite" className="text-[11px] font-medium text-[var(--accent)] mt-0.5">
+                    {signupForm.formState.errors.terms.message}
+                  </p>
+                )}
+              </div>
+
+              {/* Item 7: Submit CTA + Log in switch link */}
+              <div
+                className={`auth-item ${signupFormMotion.itemClass} space-y-2.5 pt-0.5`}
+                style={itemStyle(7, 8, signupFormMotion.enterDelayBase)}
+                onAnimationEnd={(e) => clearWillChange(e.currentTarget)}
+                onTransitionEnd={(e) => clearWillChange(e.currentTarget)}
+              >
+                <button type="submit" disabled={formBusy || !signupFormMotion.isActive} className="auth-pill-btn">
+                  {signupForm.formState.isSubmitting ? (
+                    <Loader2 size={16} className="animate-spin" />
+                  ) : (
+                    <>
+                      <span>Create {ROLE_CHOICES.find((r) => r.id === signupType)?.label ?? "Student"} Account</span>
+                      <ArrowRight size={15} />
+                    </>
+                  )}
+                </button>
+                <p className="text-center text-xs sm:text-sm text-[var(--muted)]">
+                  Already have an account?{" "}
+                  <button
+                    type="button"
+                    disabled={isSwitching || !signupFormMotion.isActive}
+                    onClick={() => flipTo("login")}
+                    className="font-bold text-[var(--accent)] hover:underline disabled:opacity-50"
+                  >
+                    Log in
+                  </button>
+                </p>
+              </div>
+            </form>
+          </section>
         </div>
       </div>
     </div>
