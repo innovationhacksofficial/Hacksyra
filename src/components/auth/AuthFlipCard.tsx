@@ -107,7 +107,7 @@ function requestedRoleForView(view: AuthViewType): "participant" | "organizer" |
 
 function GoogleIcon() {
   return (
-    <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+    <svg className="w-[18px] h-[18px] shrink-0" viewBox="0 0 24 24" aria-hidden="true">
       <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />
       <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" />
       <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z" />
@@ -118,7 +118,7 @@ function GoogleIcon() {
 
 function GithubIcon() {
   return (
-    <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+    <svg className="w-[18px] h-[18px] shrink-0" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
       <path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.57.1.78-.25.78-.55v-2.1c-3.2.7-3.87-1.36-3.87-1.36-.52-1.33-1.28-1.68-1.28-1.68-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.76 2.7 1.25 3.36.96.1-.75.4-1.26.73-1.55-2.55-.29-5.23-1.28-5.23-5.68 0-1.25.45-2.28 1.19-3.08-.12-.29-.52-1.46.11-3.04 0 0 .97-.31 3.18 1.18.92-.26 1.91-.39 2.89-.39.98 0 1.97.13 2.89.39 2.21-1.49 3.18-1.18 3.18-1.18.63 1.58.23 2.75.11 3.04.74.8 1.19 1.83 1.19 3.08 0 4.41-2.69 5.39-5.25 5.67.41.36.78 1.06.78 2.14v3.17c0 .31.21.66.79.55C20.21 21.39 23.5 17.08 23.5 12 23.5 5.65 18.35.5 12 .5Z" />
     </svg>
   );
@@ -618,7 +618,7 @@ export function AuthFlipCard({ initialMode }: { initialMode: "login" | "signup" 
             onClick={() => onSelect(opt.id)}
             className="auth-role-tab"
           >
-            <opt.icon size={14} />
+            <opt.icon size={16} />
             <span>{opt.label}</span>
           </button>
         );
@@ -721,7 +721,7 @@ export function AuthFlipCard({ initialMode }: { initialMode: "login" | "signup" 
             <form
               onSubmit={loginForm.handleSubmit(onLoginSubmit, triggerErrorReaction)}
               onInvalid={triggerErrorReaction}
-              className="w-full max-w-[440px] space-y-4"
+              className="w-full max-w-[490px] space-y-4"
             >
               {/* Item 0: Uppercase 700 Title + Auth Error */}
               <div
@@ -730,10 +730,10 @@ export function AuthFlipCard({ initialMode }: { initialMode: "login" | "signup" 
                 onAnimationEnd={(e) => clearWillChange(e.currentTarget)}
                 onTransitionEnd={(e) => clearWillChange(e.currentTarget)}
               >
-                <h1 className="font-bold text-2xl sm:text-[26px] uppercase tracking-tight text-[var(--text)]">
+                <h1 className="font-bold text-3xl lg:text-[34px] uppercase tracking-tight text-[var(--text)]">
                   WELCOME BACK!
                 </h1>
-                <p className="text-xs text-[var(--muted)] mt-0.5">
+                <p className="text-sm text-[var(--muted)] mt-1">
                   Log in as Student, Organizer, or Judge — admins enter the Admin Panel directly.
                 </p>
                 {isLogin && authError && (
@@ -783,7 +783,7 @@ export function AuthFlipCard({ initialMode }: { initialMode: "login" | "signup" 
                   autoComplete="username"
                   required
                   disabled={!loginFormMotion.isActive}
-                  icon={<UserIcon size={16} />}
+                  icon={<UserIcon size={18} />}
                   error={loginForm.formState.errors.email?.message}
                   {...loginForm.register("email")}
                 />
@@ -802,7 +802,7 @@ export function AuthFlipCard({ initialMode }: { initialMode: "login" | "signup" 
                   autoComplete="current-password"
                   required
                   disabled={!loginFormMotion.isActive}
-                  icon={<Lock size={16} />}
+                  icon={<Lock size={18} />}
                   error={loginForm.formState.errors.password?.message}
                   extraRight={
                     <button
@@ -812,7 +812,7 @@ export function AuthFlipCard({ initialMode }: { initialMode: "login" | "signup" 
                       aria-label={showLoginPw ? "Hide password" : "Show password"}
                       className="text-[var(--muted)] hover:text-[var(--accent)] p-1"
                     >
-                      {showLoginPw ? <EyeOff size={15} /> : <Eye size={15} />}
+                      {showLoginPw ? <EyeOff size={17} /> : <Eye size={17} />}
                     </button>
                   }
                   onFocus={() => setFocusKind("password")}
@@ -846,7 +846,7 @@ export function AuthFlipCard({ initialMode }: { initialMode: "login" | "signup" 
                   ) : (
                     <>
                       <span>Log in as {ROLE_CHOICES.find((r) => r.id === loginUserType)?.label ?? "Student"}</span>
-                      <ArrowRight size={15} />
+                      <ArrowRight size={17} />
                     </>
                   )}
                 </button>
@@ -854,7 +854,7 @@ export function AuthFlipCard({ initialMode }: { initialMode: "login" | "signup" 
 
               {/* Item 6: Switch to Signup */}
               <p
-                className={`auth-item ${loginFormMotion.itemClass} text-center text-xs sm:text-sm text-[var(--muted)] pt-1`}
+                className={`auth-item ${loginFormMotion.itemClass} text-center text-sm text-[var(--muted)] pt-1`}
                 style={itemStyle(6, 7, loginFormMotion.enterDelayBase)}
                 onAnimationEnd={(e) => clearWillChange(e.currentTarget)}
                 onTransitionEnd={(e) => clearWillChange(e.currentTarget)}
@@ -882,7 +882,7 @@ export function AuthFlipCard({ initialMode }: { initialMode: "login" | "signup" 
             <form
               onSubmit={signupForm.handleSubmit(onSignupSubmit, triggerErrorReaction)}
               onInvalid={triggerErrorReaction}
-              className="w-full max-w-[460px] space-y-3.5"
+              className="w-full max-w-[500px] space-y-4"
             >
               {/* Item 0: Uppercase 700 Title + Auth Error */}
               <div
@@ -891,10 +891,10 @@ export function AuthFlipCard({ initialMode }: { initialMode: "login" | "signup" 
                 onAnimationEnd={(e) => clearWillChange(e.currentTarget)}
                 onTransitionEnd={(e) => clearWillChange(e.currentTarget)}
               >
-                <h1 className="font-bold text-2xl sm:text-[26px] uppercase tracking-tight text-[var(--text)]">
+                <h1 className="font-bold text-3xl lg:text-[34px] uppercase tracking-tight text-[var(--text)]">
                   SIGN UP
                 </h1>
-                <p className="text-xs text-[var(--muted)] mt-0.5">
+                <p className="text-sm text-[var(--muted)] mt-1">
                   Create a Student, Organizer, or Judge account to get started.
                 </p>
                 {!isLogin && authError && (
@@ -926,7 +926,7 @@ export function AuthFlipCard({ initialMode }: { initialMode: "login" | "signup" 
 
               {/* Item 3: Full Name + Username Row */}
               <div
-                className={`auth-item ${signupFormMotion.itemClass} grid grid-cols-1 sm:grid-cols-2 gap-3`}
+                className={`auth-item ${signupFormMotion.itemClass} grid grid-cols-1 sm:grid-cols-2 gap-4`}
                 style={itemStyle(3, 8, signupFormMotion.enterDelayBase)}
                 onAnimationEnd={(e) => clearWillChange(e.currentTarget)}
                 onTransitionEnd={(e) => clearWillChange(e.currentTarget)}
@@ -936,7 +936,7 @@ export function AuthFlipCard({ initialMode }: { initialMode: "login" | "signup" 
                   autoComplete="name"
                   required
                   disabled={!signupFormMotion.isActive}
-                  icon={<UserIcon size={15} />}
+                  icon={<UserIcon size={18} />}
                   error={signupForm.formState.errors.displayName?.message}
                   {...signupForm.register("displayName")}
                 />
@@ -946,13 +946,13 @@ export function AuthFlipCard({ initialMode }: { initialMode: "login" | "signup" 
                     autoComplete="username"
                     required
                     disabled={!signupFormMotion.isActive}
-                    icon={<AtSign size={15} />}
+                    icon={<AtSign size={18} />}
                     error={signupForm.formState.errors.username?.message}
                     {...signupForm.register("username")}
                   />
                   {usernameHint && !signupForm.formState.errors.username?.message && (
                     <p
-                      className={`text-[10.5px] font-semibold mt-0.5 ${
+                      className={`text-xs font-semibold mt-1 ${
                         usernameStatus === "available" ? "text-[var(--accent)]" : "text-[var(--muted)]"
                       }`}
                     >
@@ -975,7 +975,7 @@ export function AuthFlipCard({ initialMode }: { initialMode: "login" | "signup" 
                   autoComplete="email"
                   required
                   disabled={!signupFormMotion.isActive}
-                  icon={<Mail size={15} />}
+                  icon={<Mail size={18} />}
                   error={signupForm.formState.errors.email?.message}
                   {...signupForm.register("email")}
                 />
@@ -988,14 +988,14 @@ export function AuthFlipCard({ initialMode }: { initialMode: "login" | "signup" 
                 onAnimationEnd={(e) => clearWillChange(e.currentTarget)}
                 onTransitionEnd={(e) => clearWillChange(e.currentTarget)}
               >
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <UnderlineInput
                     label="Password"
                     type={showSignupPw ? "text" : "password"}
                     autoComplete="new-password"
                     required
                     disabled={!signupFormMotion.isActive}
-                    icon={<Lock size={15} />}
+                    icon={<Lock size={18} />}
                     error={signupForm.formState.errors.password?.message}
                     extraRight={
                       <button
@@ -1005,7 +1005,7 @@ export function AuthFlipCard({ initialMode }: { initialMode: "login" | "signup" 
                         aria-label={showSignupPw ? "Hide password" : "Show password"}
                         className="text-[var(--muted)] hover:text-[var(--accent)] p-1"
                       >
-                        {showSignupPw ? <EyeOff size={14} /> : <Eye size={14} />}
+                        {showSignupPw ? <EyeOff size={17} /> : <Eye size={17} />}
                       </button>
                     }
                     onFocus={() => setFocusKind("password")}
@@ -1018,7 +1018,7 @@ export function AuthFlipCard({ initialMode }: { initialMode: "login" | "signup" 
                     autoComplete="new-password"
                     required
                     disabled={!signupFormMotion.isActive}
-                    icon={<Lock size={15} />}
+                    icon={<Lock size={18} />}
                     error={signupForm.formState.errors.confirmPassword?.message}
                     onFocus={() => setFocusKind("password")}
                     onGroupBlur={() => setFocusKind("none")}
@@ -1035,12 +1035,12 @@ export function AuthFlipCard({ initialMode }: { initialMode: "login" | "signup" 
                 onAnimationEnd={(e) => clearWillChange(e.currentTarget)}
                 onTransitionEnd={(e) => clearWillChange(e.currentTarget)}
               >
-                <label className="flex items-start gap-2 text-xs text-[var(--muted)] cursor-pointer pt-0.5">
+                <label className="flex items-start gap-2.5 text-[13px] text-[var(--muted)] cursor-pointer pt-1">
                   <input
                     type="checkbox"
                     required
                     disabled={!signupFormMotion.isActive}
-                    className="mt-0.5 w-3.5 h-3.5 rounded accent-[var(--accent)]"
+                    className="mt-0.5 w-4 h-4 rounded accent-[var(--accent)]"
                     {...signupForm.register("terms")}
                   />
                   <span>
@@ -1083,11 +1083,11 @@ export function AuthFlipCard({ initialMode }: { initialMode: "login" | "signup" 
                   ) : (
                     <>
                       <span>Create {ROLE_CHOICES.find((r) => r.id === signupType)?.label ?? "Student"} Account</span>
-                      <ArrowRight size={15} />
+                      <ArrowRight size={17} />
                     </>
                   )}
                 </button>
-                <p className="text-center text-xs sm:text-sm text-[var(--muted)]">
+                <p className="text-center text-sm text-[var(--muted)]">
                   Already have an account?{" "}
                   <button
                     type="button"

@@ -12,7 +12,7 @@ export function RobotMascot({
   privacy?: RobotPrivacy;
   compact?: boolean;
 }) {
-  const size = compact ? 64 : 110;
+  const size = compact ? 66 : 136;
   const showSquint = mood === "happy" && privacy === "open";
 
   return (
