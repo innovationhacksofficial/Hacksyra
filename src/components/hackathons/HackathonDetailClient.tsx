@@ -139,7 +139,29 @@ function parsePrizePerks(p: EmbeddedPrize, currency: string): { text: string; ba
   return rows.slice(0, 4);
 }
 
-function PodiumTrophyArt({ tone }: { tone: "gold" | "silver" | "bronze" | "blue" }) {
+function PodiumTrophyArt({ tone, elevated = false }: { tone: "gold" | "silver" | "bronze" | "blue"; elevated?: boolean }) {
+  const imageMap: Partial<Record<"gold" | "silver" | "bronze" | "blue", { src: string; alt: string; glow: string }>> = {
+    gold: { src: "/prizes/1st-prize.png", alt: "1st Prize Trophy", glow: "rgba(251,191,36,0.42)" },
+    silver: { src: "/prizes/2nd-prize.png", alt: "2nd Prize Trophy", glow: "rgba(59,130,246,0.36)" },
+    bronze: { src: "/prizes/3rd-prize.png", alt: "3rd Prize Trophy", glow: "rgba(234,88,12,0.34)" },
+  };
+  const trophyImg = imageMap[tone];
+  if (trophyImg) {
+    return (
+      <div
+        className={`relative flex items-center justify-center mx-auto ${
+          elevated ? "w-48 h-44 sm:w-52 sm:h-48" : "w-40 h-36 sm:w-44 sm:h-40"
+        }`}
+      >
+        <div className="absolute inset-4 rounded-full blur-2xl pointer-events-none" style={{ background: trophyImg.glow }} />
+        <img
+          src={trophyImg.src}
+          alt={trophyImg.alt}
+          className="relative w-full h-full object-contain mix-blend-multiply drop-shadow-[0_14px_22px_rgba(15,23,42,0.16)]"
+        />
+      </div>
+    );
+  }
   const palette = {
     gold: { gradA: "#FEF08A", gradB: "#F59E0B", gradC: "#92400E", leaf: "#FBBF24", glow: "rgba(251,191,36,0.45)" },
     silver: { gradA: "#F1F5F9", gradB: "#94A3B8", gradC: "#334155", leaf: "#93C5FD", glow: "rgba(59,130,246,0.45)" },
@@ -306,17 +328,19 @@ function PodiumPrizeCard({
           </>
         )}
 
-        {/* Top 3D Trophy & Rank Plaque */}
-        <div className="relative pt-1 pb-3 text-center space-y-1">
-          <PodiumTrophyArt tone={tone} />
-          <div className="leading-none pt-1">
-            <span className={`block font-display font-black text-3xl sm:text-4xl tracking-tight bg-gradient-to-b bg-clip-text text-transparent ${styles.rankText}`}>
-              {rankWord}
-            </span>
-            <span className={`block text-[11px] font-extrabold tracking-[0.28em] uppercase mt-0.5 ${styles.subRank}`}>
-              PRIZE
-            </span>
-          </div>
+        {/* Top 3D Trophy Artwork */}
+        <div className="relative pt-1 pb-2 text-center space-y-1">
+          <PodiumTrophyArt tone={tone} elevated={elevated} />
+          {tone === "blue" && (
+            <div className="leading-none pt-1">
+              <span className={`block font-display font-black text-3xl sm:text-4xl tracking-tight bg-gradient-to-b bg-clip-text text-transparent ${styles.rankText}`}>
+                {rankWord}
+              </span>
+              <span className={`block text-[11px] font-extrabold tracking-[0.28em] uppercase mt-0.5 ${styles.subRank}`}>
+                PRIZE
+              </span>
+            </div>
+          )}
         </div>
 
         {/* Crisp White Stacked Prize Details Box */}

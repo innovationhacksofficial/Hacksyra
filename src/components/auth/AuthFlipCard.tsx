@@ -730,9 +730,30 @@ export function AuthFlipCard({ initialMode }: { initialMode: "login" | "signup" 
     </div>
   );
 
+  const renderModeSwitcher = (current: "login" | "signup") => (
+    <div className="auth-mode-pill">
+      <button
+        type="button"
+        data-active={current === "login" ? "true" : "false"}
+        onClick={() => flipTo("login")}
+        className="auth-mode-btn"
+      >
+        Log in
+      </button>
+      <button
+        type="button"
+        data-active={current === "signup" ? "true" : "false"}
+        onClick={() => flipTo("signup")}
+        className="auth-mode-btn"
+      >
+        Register
+      </button>
+    </div>
+  );
+
   const renderRoleChooser = (selected: AuthViewType, onSelect: (v: AuthViewType) => void) => (
     <div
-      className="bg-[#F8FBFF] p-1 rounded-2xl grid grid-cols-3 gap-1 mb-4 border border-[#A4B7D5]/65 auth-stagger"
+      className="auth-role-dock auth-stagger"
       style={{ "--stagger": 0 } as React.CSSProperties}
     >
       {ROLE_CHOICES.map((opt) => {
@@ -741,15 +762,12 @@ export function AuthFlipCard({ initialMode }: { initialMode: "login" | "signup" 
           <button
             key={opt.id}
             type="button"
+            data-active={active ? "true" : "false"}
             onClick={() => {
               onSelect(opt.id);
               bumpActivity();
             }}
-            className={`flex items-center justify-center gap-1.5 py-2.5 px-2 rounded-xl text-xs sm:text-sm font-bold min-h-[42px] transition-colors ${
-              active
-                ? "bg-white text-[#1065D9] shadow-xs border border-[#1065D9]/55"
-                : "text-slate-600 hover:text-[#0B1B3A]"
-            }`}
+            className="auth-role-btn"
           >
             <opt.icon size={15} className={active ? "text-[#1065D9]" : "text-slate-500"} />
             <span>{opt.label}</span>
@@ -790,7 +808,7 @@ export function AuthFlipCard({ initialMode }: { initialMode: "login" | "signup" 
           </div>
 
           {/* Form panel: right on Sign Up, mirrored left on Login */}
-          <div className="auth-form-slot p-6 sm:p-9 lg:p-10 flex flex-col justify-center bg-white">
+          <div className="auth-form-slot p-6 sm:p-9 lg:p-10 flex flex-col justify-center">
             {mobileBrandHeader}
 
             <div className="auth-form-stage">
@@ -801,13 +819,16 @@ export function AuthFlipCard({ initialMode }: { initialMode: "login" | "signup" 
                 data-state={isLogin ? "inactive" : "active"}
                 className="auth-form-pane flex flex-col justify-center"
               >
-                <div className="mb-4">
-                  <h1 className="font-display font-bold text-2xl sm:text-3xl text-[#0B1B3A] tracking-tight">
-                    Create your account
-                  </h1>
-                  <p className="text-xs sm:text-sm text-slate-600 mt-1">
-                    Join as a Student, Organizer, or Judge — unlock your HACKSYRA workspace.
-                  </p>
+                <div className="mb-4 flex items-start justify-between gap-3">
+                  <div>
+                    <h1 className="font-display font-bold text-2xl sm:text-3xl text-[#0B1B3A] tracking-tight">
+                      Create your account
+                    </h1>
+                    <p className="text-xs sm:text-sm text-slate-600 mt-1">
+                      Join as a Student, Organizer, or Judge — unlock your HACKSYRA workspace.
+                    </p>
+                  </div>
+                  {renderModeSwitcher("signup")}
                 </div>
 
                 {renderRoleChooser(signupType, setSignupType)}
@@ -1032,13 +1053,16 @@ export function AuthFlipCard({ initialMode }: { initialMode: "login" | "signup" 
                 data-state={isLogin ? "active" : "inactive"}
                 className="auth-form-pane flex flex-col justify-center"
               >
-                <div className="mb-4">
-                  <h1 className="font-display font-bold text-2xl sm:text-3xl text-[#0B1B3A] tracking-tight">
-                    Log in to HACKSYRA
-                  </h1>
-                  <p className="text-xs sm:text-sm text-slate-600 mt-1">
-                    Select Student, Organizer, or Judge view — admin emails enter the Admin Panel directly.
-                  </p>
+                <div className="mb-4 flex items-start justify-between gap-3">
+                  <div>
+                    <h1 className="font-display font-bold text-2xl sm:text-3xl text-[#0B1B3A] tracking-tight">
+                      Log in to HACKSYRA
+                    </h1>
+                    <p className="text-xs sm:text-sm text-slate-600 mt-1">
+                      Select Student, Organizer, or Judge view — admin emails enter the Admin Panel directly.
+                    </p>
+                  </div>
+                  {renderModeSwitcher("login")}
                 </div>
 
                 {renderRoleChooser(loginUserType, setLoginUserType)}
