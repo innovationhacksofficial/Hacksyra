@@ -81,6 +81,7 @@ export function ChipInput({
 
 export function ImageUploader({
   label,
+  ratio,
   storagePath,
   value,
   onChange,
@@ -89,6 +90,7 @@ export function ImageUploader({
   hint,
 }: {
   label: string;
+  ratio?: string;
   storagePath: string;
   value?: string;
   onChange: (url: string | undefined) => void;
@@ -121,7 +123,14 @@ export function ImageUploader({
 
   return (
     <div className="form-field">
-      <span className="label">{label}</span>
+      <div className="flex items-center justify-between gap-2">
+        <span className="label !mb-0">{label}</span>
+        {ratio && (
+          <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-[#EEF4FF] border border-[#DCE9FF] text-[#1565D8] text-[10px] font-extrabold uppercase tracking-wider shrink-0">
+            {ratio}
+          </span>
+        )}
+      </div>
       {value ? (
         compact ? (
           <div className="flex items-center gap-3 p-2.5 rounded-2xl border border-slate-200 bg-white">
@@ -141,6 +150,34 @@ export function ImageUploader({
               >
                 <X size={12} /> Remove
               </button>
+            </div>
+          </div>
+        ) : aspect === "aspect-square" ? (
+          <div className="h-40 w-full rounded-2xl border border-[#DCE9FF] bg-[#F8FBFF] p-4 flex items-center gap-4">
+            <div className="relative w-28 h-28 sm:w-32 sm:h-32 aspect-square rounded-2xl overflow-hidden border border-slate-200 bg-white shrink-0 shadow-xs">
+              <Image src={value} alt={label} fill className="object-cover" />
+            </div>
+            <div className="min-w-0 flex-1 space-y-2.5">
+              <div>
+                <p className="text-xs font-bold text-slate-900">Active {label}</p>
+                <p className="text-[11px] text-slate-500">
+                  {ratio ? `Formatted at ${ratio}` : "1:1 square preview"}
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white hover:bg-[#EEF4FF] border border-[#DCE9FF] text-[#1565D8] text-xs font-bold shadow-xs cursor-pointer transition-colors">
+                  <RefreshCw size={12} /> {progress != null ? `${progress}%` : "Replace"}
+                  <input type="file" accept="image/*" className="sr-only" onChange={handleFile} disabled={progress != null} />
+                </label>
+                <button
+                  type="button"
+                  onClick={() => onChange(undefined)}
+                  aria-label={`Remove ${label}`}
+                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-red-50 hover:bg-red-100 text-red-600 text-xs font-bold cursor-pointer transition-colors"
+                >
+                  <X size={12} /> Remove
+                </button>
+              </div>
             </div>
           </div>
         ) : (
@@ -164,14 +201,19 @@ export function ImageUploader({
         )
       ) : (
         <label
-          className={`flex items-center justify-center gap-2.5 rounded-2xl border-2 border-dashed border-slate-200 hover:border-[#1565D8]/60 bg-slate-50/70 hover:bg-[#EEF4FF]/30 cursor-pointer transition-colors text-center ${
+          className={`flex items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-slate-200 hover:border-[#1565D8]/60 bg-slate-50/70 hover:bg-[#EEF4FF]/30 cursor-pointer transition-colors text-center ${
             compact ? "px-4 py-3.5 flex-row" : "p-6 flex-col h-40"
           }`}
         >
           <UploadCloud size={20} className="text-[#1565D8] shrink-0" />
           <span className="text-xs font-semibold text-slate-700">
-            {progress != null ? `Uploading... ${progress}%` : "Click to upload image (PNG, JPG, WebP ≤ 8 MB)"}
+            {progress != null
+              ? `Uploading... ${progress}%`
+              : `Click to upload ${label.toLowerCase()} (PNG, JPG, WebP ≤ 8 MB)`}
           </span>
+          {ratio && !compact && progress == null && (
+            <span className="text-[11px] font-semibold text-[#1565D8]">Recommended ratio: {ratio}</span>
+          )}
           {progress != null && (
             <div className="w-32 progress-bar">
               <div className="progress-fill" style={{ width: `${progress}%` }} />

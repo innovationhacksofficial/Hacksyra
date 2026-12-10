@@ -173,11 +173,12 @@ export function Step1Basics({ data, patch }: StepProps) {
           <div className="md:col-span-5">
             <ImageUploader
               label="Company / Host Logo"
+              ratio="1:1 Square"
               storagePath={`hackathons/${data.id}/host-logo`}
               value={data.organizerPhotoURL || ""}
               onChange={(url) => patch({ organizerPhotoURL: url ?? "" }, true)}
               compact
-              hint="Compact square logo shown next to host name."
+              hint="Recommended 1:1 square ratio (400×400 px) — shown next to host name."
             />
           </div>
         </div>
@@ -185,19 +186,21 @@ export function Step1Basics({ data, patch }: StepProps) {
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2 items-start">
         <ImageUploader
-          label="Cover Banner"
+          label="Cover Image"
+          ratio="16:9 Ratio"
           storagePath={`hackathons/${data.id}/cover`}
           value={data.coverImage}
           onChange={(url) => patch({ coverImage: url ?? "" }, true)}
-          hint="Recommended 16:9 banner shown on cards and hero."
+          hint="Recommended 16:9 ratio (1600×900 px) — shown as the hero banner on your hackathon page."
         />
         <ImageUploader
-          label="Event Emblem (optional)"
-          storagePath={`hackathons/${data.id}/logo`}
+          label="Thumbnail"
+          ratio="1:1 Square"
+          aspect="aspect-square"
+          storagePath={`hackathons/${data.id}/thumbnail`}
           value={data.logoImage}
           onChange={(url) => patch({ logoImage: url ?? "" }, true)}
-          compact
-          hint="Optional square/badge emblem shown in hackathon listings."
+          hint="Recommended 1:1 square ratio (512×512 px) — shown on home & directory cards (falls back to Cover Image if omitted)."
         />
       </div>
     </div>

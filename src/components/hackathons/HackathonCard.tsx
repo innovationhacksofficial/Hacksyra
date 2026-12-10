@@ -148,7 +148,7 @@ export function HackathonCard({
         <div className="flex items-center gap-2 mt-2">
           <Avatar
             name={h.organizerName || "Organizer"}
-            src={h.organizerPhotoURL || h.logoImage}
+            src={h.organizerPhotoURL}
             size="xs"
             className="!rounded-lg"
           />

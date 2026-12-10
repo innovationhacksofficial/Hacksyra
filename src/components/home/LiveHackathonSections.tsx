@@ -1,34 +1,272 @@
 "use client";
 
 import Link from "next/link";
+import Image from "next/image";
 import { useMemo, useState } from "react";
-import { ArrowRight, Flame, Clock, Sparkles, Compass, Plus } from "lucide-react";
+import {
+  ArrowRight,
+  Flame,
+  Clock,
+  Sparkles,
+  Compass,
+  Plus,
+  Wifi,
+  MapPin,
+  Trophy,
+  Users,
+  Calendar,
+  Building2,
+} from "lucide-react";
 import { useListedHackathons } from "@/lib/data/hooks";
 import { computeLiveStatus } from "@/lib/domain/status";
-import { toMillis } from "@/lib/domain/dates";
-import { HackathonCard } from "@/components/hackathons/HackathonCard";
-import { CardSkeleton, EmptyState, ErrorState, NotConfigured, Tabs } from "@/components/ui";
+import { toDate, toMillis } from "@/lib/domain/dates";
+import { formatMajor, formatMoney } from "@/lib/domain/money";
+import { CardSkeleton, EmptyState, ErrorState, NotConfigured } from "@/components/ui";
 import { useAuth } from "@/components/providers/AuthProvider";
+import type { Hackathon } from "@/types";
+import type { WithId } from "@/lib/data/live";
 
 const FEED_TABS = [
-  { id: "all", label: "All live", icon: <Compass size={14} /> },
-  { id: "featured", label: "Featured", icon: <Sparkles size={14} /> },
-  { id: "live_now", label: "Live now", icon: <Flame size={14} /> },
-  { id: "ending_soon", label: "Ending soon", icon: <Clock size={14} /> },
-  { id: "upcoming", label: "Upcoming" },
-];
+  { id: "all", label: "All live", icon: Compass },
+  { id: "featured", label: "Featured", icon: Sparkles },
+  { id: "live_now", label: "Live now", icon: Flame },
+  { id: "ending_soon", label: "Ending soon", icon: Clock },
+  { id: "upcoming", label: "Upcoming", icon: Calendar },
+] as const;
+
+function formatCleanDateOnly(h: WithId<Hackathon>): string {
+  const start = toDate(h.startDate);
+  const end = toDate(h.endDate);
+  if (!start) return "Dates TBA";
+  const tz = h.eventTimezone || "Asia/Kolkata";
+  const fullFmt = new Intl.DateTimeFormat("en-IN", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    timeZone: tz,
+  });
+  const shortFmt = new Intl.DateTimeFormat("en-IN", {
+    day: "numeric",
+    month: "short",
+    timeZone: tz,
+  });
+  const startFull = fullFmt.format(start);
+  if (!end) return startFull;
+  const endFull = fullFmt.format(end);
+  if (startFull === endFull) return startFull;
+  const startYear = new Intl.DateTimeFormat("en-US", { year: "numeric", timeZone: tz }).format(start);
+  const endYear = new Intl.DateTimeFormat("en-US", { year: "numeric", timeZone: tz }).format(end);
+  return startYear === endYear ? `${shortFmt.format(start)} – ${endFull}` : `${startFull} – ${endFull}`;
+}
+
+function getTimeRemainingBadge(h: WithId<Hackathon>, now: number): { label: string; tone: string } {
+  const status = computeLiveStatus(h, now);
+  if (status === "results_announced") {
+    return {
+      label: "Winners announced",
+      tone: "bg-gradient-to-r from-amber-500 to-orange-500 text-white shadow-[0_4px_12px_-2px_rgba(245,158,11,0.45)]",
+    };
+  }
+  if (status === "completed") {
+    return {
+      label: "Completed",
+      tone: "bg-slate-600 text-white",
+    };
+  }
+  if (status === "judging") {
+    return {
+      label: "Judging live",
+      tone: "bg-gradient-to-r from-violet-600 to-indigo-600 text-white shadow-[0_4px_12px_-2px_rgba(124,58,237,0.4)]",
+    };
+  }
+  const targetMs =
+    status === "ongoing" || status === "registration_closed"
+      ? toMillis(h.submissionCloseDate) ?? toMillis(h.endDate)
+      : toMillis(h.registrationCloseDate) ?? toMillis(h.endDate);
+
+  if (!targetMs || targetMs <= now) {
+    return {
+      label: status === "ongoing" ? "Live now" : "Open now",
+      tone: "bg-gradient-to-r from-emerald-500 to-teal-600 text-white shadow-[0_4px_12px_-2px_rgba(16,185,129,0.4)]",
+    };
+  }
+
+  const diffDays = Math.max(1, Math.ceil((targetMs - now) / 86_400_000));
+  if (diffDays >= 30) {
+    const months = Math.round(diffDays / 30);
+    return {
+      label: `about ${months} ${months === 1 ? "month" : "months"} left`,
+      tone: "bg-gradient-to-r from-emerald-500 to-teal-600 text-white shadow-[0_4px_12px_-2px_rgba(16,185,129,0.4)]",
+    };
+  }
+  return {
+    label: `${diffDays} ${diffDays === 1 ? "day" : "days"} left`,
+    tone:
+      diffDays <= 3
+        ? "bg-gradient-to-r from-rose-500 to-pink-600 text-white shadow-[0_4px_12px_-2px_rgba(244,63,94,0.4)]"
+        : "bg-gradient-to-r from-emerald-500 to-teal-600 text-white shadow-[0_4px_12px_-2px_rgba(16,185,129,0.4)]",
+  };
+}
+
+function HackathonRowCard({ hackathon: h }: { hackathon: WithId<Hackathon> }) {
+  const now = Date.now();
+  const status = computeLiveStatus(h, now);
+  const badge = getTimeRemainingBadge(h, now);
+
+  const computedPrizePaise = (h.prizes ?? []).reduce(
+    (sum, p) => sum + (p.type === "cash" && p.cashAmount ? p.cashAmount * 100 * (p.winnersCount || 1) : 0),
+    0
+  );
+  const prizePaise = (h.totalPrizeInPaise ?? 0) > 0 ? h.totalPrizeInPaise! : computedPrizePaise;
+  const prizeText = prizePaise > 0 ? formatMajor(prizePaise / 100, h.currency || "INR", true) : "Prizes";
+  const nonCashCount = (h.prizes ?? []).filter((p) => p.type !== "cash").length;
+
+  const ticketLabel = h.isFree
+    ? "Free Entry"
+    : h.lowestTicketPriceInPaise
+      ? formatMoney(h.lowestTicketPriceInPaise, h.currency || "INR")
+      : "Paid";
+
+  const dateText = formatCleanDateOnly(h);
+
+  const leftAccent =
+    status === "results_announced"
+      ? "from-amber-400 via-orange-500 to-amber-500"
+      : status === "judging"
+        ? "from-violet-500 via-indigo-600 to-blue-600"
+        : "from-[#1A5CFF] via-[#0284C7] to-emerald-500";
+
+  const domainTag = h.category.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+  const tags = Array.from(new Set([domainTag, ...(h.technologies ?? [])])).slice(0, 3);
+
+  return (
+    <Link
+      href={`/hackathons/${h.slug}`}
+      className="group relative block bg-white rounded-3xl border border-[#DCE9FF] p-5 sm:p-6 pl-6 sm:pl-7 shadow-[0_4px_20px_-4px_rgba(10,26,58,0.06)] hover:shadow-[0_18px_40px_-10px_rgba(26,92,255,0.18)] hover:border-[#1A5CFF]/60 hover:-translate-y-0.5 transition-all duration-200 overflow-hidden"
+    >
+      {/* Sleek vertical accent ribbon */}
+      <span
+        aria-hidden
+        className={`absolute left-0 top-0 bottom-0 w-1.5 bg-gradient-to-b ${leftAccent}`}
+      />
+
+      <div className="grid grid-cols-1 lg:grid-cols-12 items-center gap-5 lg:gap-6">
+        {/* Left: Square Thumbnail + Title & Live Metrics */}
+        <div className="lg:col-span-8 flex flex-col sm:flex-row sm:items-center gap-4 sm:gap-5 min-w-0">
+          <div className="relative w-24 h-24 sm:w-28 sm:h-28 aspect-square rounded-2xl overflow-hidden border border-[#DCE9FF] bg-gradient-to-br from-[#EEF4FF] to-[#DCE9FF] shrink-0 shadow-xs">
+            {h.logoImage || h.coverImage ? (
+              <Image
+                src={h.logoImage || h.coverImage || ""}
+                alt={h.name}
+                fill
+                sizes="(max-width: 640px) 96px, 112px"
+                className="object-cover group-hover:scale-105 transition-transform duration-300"
+              />
+            ) : (
+              <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-[#1A5CFF] to-[#0B3FD9] text-white font-display font-extrabold text-xl">
+                {h.name.slice(0, 2).toUpperCase()}
+              </div>
+            )}
+          </div>
+
+          <div className="min-w-0 flex-1 space-y-2.5">
+            <div>
+              <h3 className="font-display font-extrabold text-lg sm:text-xl text-[#0A1A3A] group-hover:text-[#1A5CFF] transition-colors truncate">
+                {h.name}
+              </h3>
+              {h.tagline && (
+                <p className="text-xs sm:text-sm text-[#4A5675] line-clamp-1 mt-0.5 font-medium">
+                  {h.tagline}
+                </p>
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2.5">
+              <span
+                className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold tracking-wide ${badge.tone}`}
+              >
+                <span className="w-1.5 h-1.5 rounded-full bg-white" />
+                {badge.label}
+              </span>
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#F4F8FF] border border-[#DCE9FF] text-xs font-semibold text-[#0A1A3A]">
+                {h.mode === "online" ? (
+                  <Wifi size={13} className="text-[#1A5CFF]" />
+                ) : (
+                  <MapPin size={13} className="text-[#1A5CFF]" />
+                )}
+                <span className="capitalize">{h.mode}</span>
+                {h.city ? ` · ${h.city}` : ""}
+              </span>
+              <span className="px-2.5 py-1 rounded-full bg-sky-50 border border-sky-200/80 text-[#1565D8] text-[11px] font-bold">
+                {ticketLabel}
+              </span>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 text-xs sm:text-sm font-semibold text-slate-700">
+              <span className="inline-flex items-center gap-1.5 font-extrabold text-[#0A1A3A]">
+                <Trophy size={15} className="text-amber-500" />
+                {prizePaise > 0 ? prizeText : `${nonCashCount || 1} prizes`}
+              </span>
+              <span className="inline-flex items-center gap-1.5 tabular-nums text-[#4A5675]">
+                <Users size={15} className="text-[#1A5CFF]" />
+                <strong className="text-[#0A1A3A]">{h.registrationCount ?? 0}</strong> participants
+              </span>
+            </div>
+          </div>
+        </div>
+
+        {/* Right: Host, Date (no time), Clean Tags & Prominent Stylish CTA */}
+        <div className="lg:col-span-4 lg:border-l lg:border-[#EEF4FF] lg:pl-6 pt-3 lg:pt-0 border-t border-slate-100 flex flex-col justify-between gap-3">
+          <div className="space-y-2">
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#F4F8FF] border border-[#C9DAFF] text-[#0A1A3A] text-xs font-semibold max-w-full">
+                <Building2 size={12} className="text-[#1A5CFF] shrink-0" />
+                <span className="truncate max-w-[200px]">{h.organizerName || "Verified Organizer"}</span>
+              </span>
+            </div>
+
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-[#4A5675]">
+              <Calendar size={13} className="text-[#1A5CFF] shrink-0" />
+              <span>{dateText}</span>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5">
+              {tags.map((t) => (
+                <span
+                  key={t}
+                  className="px-2.5 py-0.5 rounded-full bg-[#EEF4FF]/80 border border-[#DCE9FF] text-[#1565D8] text-[11px] font-semibold"
+                >
+                  {t}
+                </span>
+              ))}
+            </div>
+          </div>
+
+          <span
+            className={`inline-flex items-center justify-center gap-2 w-full sm:w-auto px-5 py-2.5 rounded-full text-white text-xs font-bold shadow-md group-hover:shadow-lg group-hover:scale-[1.02] transition-all ${
+              status === "results_announced"
+                ? "bg-gradient-to-r from-amber-500 via-orange-500 to-[#1A5CFF]"
+                : "bg-gradient-to-r from-[#0B3FD9] via-[#1A5CFF] to-[#0EA5E9]"
+            }`}
+          >
+            <span>{status === "results_announced" ? "View Winners" : "Explore & Join"}</span>
+            <ArrowRight size={14} className="group-hover:translate-x-0.5 transition-transform" />
+          </span>
+        </div>
+      </div>
+    </Link>
+  );
+}
 
 export function LiveHackathonSections() {
   const { firebaseUser } = useAuth();
   const { data: hackathons, isLoading, error, notConfigured } = useListedHackathons({ sort: "startDate", limit: 36 });
   const [tab, setTab] = useState("all");
-  const [category, setCategory] = useState("all");
 
   const filtered = useMemo(() => {
     const list = hackathons ?? [];
     const now = Date.now();
     let res = list.filter((h) => {
-      if (category !== "all" && h.category !== category) return false;
       const st = computeLiveStatus(h, now);
       if (tab === "featured") return h.isFeatured || h.isStaffPick;
       if (tab === "live_now") return st === "ongoing" || st === "registration_open";
@@ -43,54 +281,55 @@ export function LiveHackathonSections() {
     if (tab === "ending_soon") {
       res = [...res].sort((a, b) => (toMillis(a.registrationCloseDate) ?? 0) - (toMillis(b.registrationCloseDate) ?? 0));
     }
-    return res.slice(0, 9);
-  }, [hackathons, tab, category]);
-
-  const categories = [
-    { id: "all", label: "All domains" },
-    { id: "ai_ml", label: "AI / ML" },
-    { id: "fintech", label: "FinTech" },
-    { id: "web3", label: "Web3" },
-    { id: "sustainability", label: "Sustainability" },
-    { id: "cybersecurity", label: "Cybersecurity" },
-    { id: "open_innovation", label: "Open Innovation" },
-  ];
+    return res.slice(0, 8);
+  }, [hackathons, tab]);
 
   return (
-    <section className="py-12 sm:py-16">
+    <section className="py-10 sm:py-14 bg-gradient-to-b from-[#F8FAFC] to-white">
       <div className="container-app space-y-6">
+        {/* Section Header */}
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-          <div>
-            <span className="section-tag">Real-Time Directory</span>
-            <h2 className="section-title !mb-1">Explore live hackathons</h2>
-            <p className="text-sm sm:text-base text-slate-600">
+          <div className="space-y-1.5">
+            <span className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-white border border-[#1A5CFF]/35 text-[#1A5CFF] text-[11px] font-bold uppercase tracking-wider shadow-xs">
+              <Sparkles size={12} /> Real-Time Directory
+            </span>
+            <h2 className="font-display font-extrabold text-2xl sm:text-3xl lg:text-4xl text-[#0A1A3A] tracking-tight">
+              Explore live hackathons
+            </h2>
+            <p className="text-sm sm:text-base text-[#4A5675] font-medium">
               Every approved event updates in real time as deadlines and statuses change.
             </p>
           </div>
-          <Link href="/hackathons" className="btn-secondary btn-sm self-start sm:self-auto">
-            Browse all hackathons <ArrowRight size={14} />
+          <Link
+            href="/hackathons"
+            className="inline-flex items-center gap-2 px-6 py-3 rounded-full bg-gradient-to-r from-[#0B3FD9] via-[#1A5CFF] to-[#0EA5E9] text-white font-bold text-sm shadow-[0_12px_26px_-6px_rgba(26,92,255,0.52)] hover:shadow-[0_16px_32px_-6px_rgba(26,92,255,0.7)] hover:-translate-y-0.5 active:scale-[0.98] transition-all self-start sm:self-auto"
+          >
+            <span>Browse all hackathons</span>
+            <ArrowRight size={16} />
           </Link>
         </div>
 
-        {/* Feed Tabs + Domain Chips */}
-        <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3">
-          <Tabs items={FEED_TABS} value={tab} onChange={setTab} className="shrink-0" />
-          <div className="flex items-center flex-wrap gap-1.5 pb-1">
-            {categories.map((c) => (
+        {/* Single-Row Stylish Status Filter Buttons */}
+        <div className="flex flex-wrap items-center gap-2.5">
+          {FEED_TABS.map((item) => {
+            const Icon = item.icon;
+            const active = tab === item.id;
+            return (
               <button
-                key={c.id}
+                key={item.id}
                 type="button"
-                onClick={() => setCategory(c.id)}
-                className={`px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap border transition-colors ${
-                  category === c.id
-                    ? "bg-[#1565D8] text-white border-[#1565D8]"
-                    : "bg-white text-slate-600 border-slate-200 hover:border-[#1565D8]/40"
+                onClick={() => setTab(item.id)}
+                className={`inline-flex items-center gap-2 px-5 py-2.5 rounded-full text-xs sm:text-sm font-bold transition-all duration-200 cursor-pointer ${
+                  active
+                    ? "bg-gradient-to-r from-[#0B3FD9] via-[#1A5CFF] to-[#0284C7] text-white shadow-[0_10px_22px_-6px_rgba(26,92,255,0.58)] -translate-y-0.5"
+                    : "bg-white text-[#0A1A3A] border border-[#C9DAFF] shadow-[0_2px_10px_rgba(10,26,58,0.04)] hover:border-[#1A5CFF] hover:text-[#1A5CFF] hover:bg-[#F4F8FF] hover:-translate-y-0.5"
                 }`}
               >
-                {c.label}
+                <Icon size={15} className={active ? "text-white" : "text-[#1A5CFF]"} />
+                <span>{item.label}</span>
               </button>
-            ))}
-          </div>
+            );
+          })}
         </div>
 
         {notConfigured ? (
@@ -102,24 +341,21 @@ export function LiveHackathonSections() {
         ) : filtered.length === 0 ? (
           <EmptyState
             title="No hackathons match this filter yet"
-            description="Try switching tabs, clearing the category filter, or host your own hackathon right now."
+            description="Try switching tabs or host your own hackathon right now."
             action={
               <div className="flex flex-wrap gap-2.5 justify-center">
-                {tab !== "all" || category !== "all" ? (
+                {tab !== "all" && (
                   <button
                     type="button"
-                    onClick={() => {
-                      setTab("all");
-                      setCategory("all");
-                    }}
-                    className="btn-secondary btn-sm"
+                    onClick={() => setTab("all")}
+                    className="btn-secondary btn-sm !rounded-full"
                   >
-                    Reset filters
+                    Show all live
                   </button>
-                ) : null}
+                )}
                 <Link
                   href={firebaseUser ? "/organizer/create" : "/signup?role=organizer&next=/organizer/create"}
-                  className="btn-primary btn-sm"
+                  className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-gradient-to-r from-[#1A5CFF] to-[#0284C7] text-white text-xs font-bold shadow-sm hover:-translate-y-0.5 transition-all"
                 >
                   <Plus size={14} /> Host a Hackathon
                 </Link>
@@ -127,9 +363,9 @@ export function LiveHackathonSections() {
             }
           />
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 3xl:grid-cols-4 gap-5">
+          <div className="space-y-4">
             {filtered.map((h) => (
-              <HackathonCard key={h.id} hackathon={h} />
+              <HackathonRowCard key={h.id} hackathon={h} />
             ))}
           </div>
         )}
@@ -137,4 +373,3 @@ export function LiveHackathonSections() {
     </section>
   );
 }
-

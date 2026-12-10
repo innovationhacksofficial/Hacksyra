@@ -94,8 +94,8 @@ function HorizontalHackathonRow({
     : h.lowestTicketPriceInPaise
       ? `From ${formatMoney(h.lowestTicketPriceInPaise, h.currency || "INR")}`
       : "Paid entry";
-  const hostLogo = h.organizerPhotoURL || h.logoImage;
-  const thumb = hostLogo || h.coverImage;
+  const hostLogo = h.organizerPhotoURL;
+  const thumb = h.logoImage || h.coverImage;
   const pillStyles = {
     emerald: "bg-emerald-600 text-white",
     amber: "bg-amber-500 text-white",
@@ -118,17 +118,15 @@ function HorizontalHackathonRow({
         <div className="lg:col-span-7 flex flex-col sm:flex-row sm:items-start gap-4 min-w-0">
           <Link
             href={`/hackathons/${h.slug}`}
-            className={`relative w-20 h-20 sm:w-24 sm:h-24 rounded-2xl overflow-hidden border border-slate-200 shrink-0 flex items-center justify-center shadow-xs ${
-              hostLogo ? "bg-white" : "bg-gradient-to-br from-[#0B3E86] to-[#1565D8]"
-            }`}
+            className="relative w-20 h-20 sm:w-24 sm:h-24 rounded-2xl overflow-hidden border border-slate-200 shrink-0 flex items-center justify-center shadow-xs bg-gradient-to-br from-[#0B3E86] to-[#1565D8]"
           >
             {thumb ? (
               <Image
                 src={thumb}
-                alt={hostLogo ? h.organizerName || h.name : h.name}
+                alt={h.name}
                 fill
                 sizes="96px"
-                className={`${hostLogo ? "object-contain p-1.5" : "object-cover"} group-hover:scale-105 transition-transform duration-300`}
+                className="object-cover group-hover:scale-105 transition-transform duration-300"
               />
             ) : (
               <span className="font-display font-extrabold text-xl text-white tracking-wider">

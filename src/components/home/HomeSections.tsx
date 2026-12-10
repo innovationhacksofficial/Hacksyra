@@ -43,8 +43,8 @@ export function OrganizersMarquee() {
   }, [collabs]);
 
   return (
-    <section className="py-10 border-b border-slate-200/80 bg-white overflow-hidden">
-      <div className="container-app mb-5 text-center">
+    <section className="py-6 sm:py-7 border-b border-slate-200/80 bg-white overflow-hidden">
+      <div className="container-app mb-3.5 text-center">
         <p className="text-xs font-bold uppercase tracking-widest text-slate-400">
           Ecosystem &amp; Technology Stacks Built For
         </p>

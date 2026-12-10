@@ -6,7 +6,6 @@ import { LiveHackathonSections } from "@/components/home/LiveHackathonSections";
 import { HowHostingWorks } from "@/components/home/HowHostingWorks";
 import {
   OrganizersMarquee,
-  LiveCommunityShowcase,
   LiveTestimonials,
   FaqAndFinalCta,
 } from "@/components/home/HomeSections";
@@ -90,7 +89,6 @@ export default async function HomePage() {
       <OrganizersMarquee />
       <LiveHackathonSections />
       <HowHostingWorks />
-      <LiveCommunityShowcase />
       <LiveTestimonials />
       <FaqAndFinalCta />
     </div>

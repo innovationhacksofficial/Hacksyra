@@ -1048,9 +1048,9 @@ export function HackathonDetailClient({ slug }: { slug: string }) {
               <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-2.5">
                 <div className="flex items-center gap-2.5 min-w-0">
                   <div className="relative w-10 h-10 rounded-xl border border-slate-200 bg-white overflow-hidden flex items-center justify-center shrink-0">
-                    {(h.organizerPhotoURL || h.logoImage) && !hostLogoError ? (
+                    {h.organizerPhotoURL && !hostLogoError ? (
                       <Image
-                        src={(h.organizerPhotoURL || h.logoImage)!}
+                        src={h.organizerPhotoURL}
                         alt={h.organizerName || "Host Company"}
                         fill
                         sizes="40px"
