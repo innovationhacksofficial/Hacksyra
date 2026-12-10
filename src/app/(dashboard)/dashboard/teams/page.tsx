@@ -148,10 +148,21 @@ function TeamsInner() {
   async function handleSendInvite(e: React.FormEvent) {
     e.preventDefault();
     if (!inviteTeam || !inviteEmail.trim()) return;
+    const cleanEmail = inviteEmail.trim();
     setInviting(true);
     try {
-      await api(`/api/teams/${inviteTeam.id}/invite`, { method: "POST", body: { email: inviteEmail.trim() } });
-      toast.success("Invitation emailed", `Sent to ${inviteEmail.trim()}`);
+      const res = await api<{ ok: boolean; emailSent?: boolean; emailError?: string }>(
+        `/api/teams/${inviteTeam.id}/invite`,
+        { method: "POST", body: { email: cleanEmail } }
+      );
+      if (res.emailSent) {
+        toast.success("Invitation sent via Brevo!", `Sent to ${cleanEmail}`);
+      } else {
+        toast.error(
+          "Invite saved, but email delivery failed",
+          res.emailError || `Share your invite code with ${cleanEmail} directly.`
+        );
+      }
       setInviteEmail("");
       setInviteTeam(null);
     } catch (e) {
@@ -237,10 +248,7 @@ function TeamsInner() {
 
       {tab === "my" ? (
         teamsLoading ? (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <CardSkeleton />
-            <CardSkeleton />
-          </div>
+          <CardSkeleton label="Loading Teams..." />
         ) : !myTeams || myTeams.length === 0 ? (
           <EmptyState
             icon={<Users size={22} />}

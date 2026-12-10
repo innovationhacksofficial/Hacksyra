@@ -221,11 +221,7 @@ export default function MyProjectsPage() {
       />
 
       {isLoading ? (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-          <CardSkeleton />
-          <CardSkeleton />
-          <CardSkeleton />
-        </div>
+        <CardSkeleton label="Loading Projects..." />
       ) : !projects || projects.length === 0 ? (
         <EmptyState
           icon={<Code2 size={22} />}

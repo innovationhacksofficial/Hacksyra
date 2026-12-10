@@ -1,21 +1,23 @@
 "use client";
 
 import Link from "next/link";
-import { Suspense, useCallback, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { collection, query, where } from "firebase/firestore";
-import { AtSign, BellRing, Building2, CalendarClock, Check, Crown, ExternalLink, Gavel, Mail, Pencil, Plus, Sparkles, Trash2, Trophy, UserCheck, X } from "lucide-react";
+import { AtSign, BellRing, Building2, CalendarClock, Check, Crown, ExternalLink, Gavel, Mail, MessageSquare, Pencil, Plus, Share2, Sparkles, Trash2, Trophy, UserCheck, X } from "lucide-react";
 import { clientDb, firebaseReady } from "@/lib/firebase/client";
 import { COLLECTIONS } from "@/lib/firebase/collections";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { useLiveQuery } from "@/lib/data/live";
 import { useMyHackathons } from "@/lib/data/hooks";
 import { api } from "@/lib/api-client";
-import { formatInZone, toDate } from "@/lib/domain/dates";
+import { formatInZone, toDate, toMillis } from "@/lib/domain/dates";
+import { buildWinnersWhatsAppText, triggerWhatsAppWinnerShare, type WhatsAppWinnerItem } from "@/lib/domain/whatsapp";
 import {
   Avatar,
   Button,
   CardSkeleton,
+  CopyButton,
   EmptyState,
   Input,
   NotConfigured,
@@ -25,6 +27,8 @@ import {
   useToast,
 } from "@/components/ui";
 import type { JudgeInvite, SubmissionWithMeta } from "@/types";
+
+type WinnerDoc = WhatsAppWinnerItem & { id: string; hackathonId: string };
 
 type WinnerSelection = { submissionId: string; prizeName: string; prizeId?: string; rank: number };
 
@@ -77,6 +81,21 @@ function JudgingInner() {
 
   const [picks, setPicks] = useState<WinnerSelection[]>([]);
   const [publishing, setPublishing] = useState(false);
+  const autoCheckedIdsRef = useRef<Set<string>>(new Set());
+
+  const { data: rawPublishedWinners } = useLiveQuery<WinnerDoc>(
+    ["org-winners", hackathonId || null],
+    hackathonId && firebaseReady()
+      ? () => query(collection(clientDb(), COLLECTIONS.WINNERS), where("hackathonId", "==", hackathonId))
+      : null
+  );
+  const publishedWinners = useMemo(
+    () =>
+      [...(rawPublishedWinners ?? [])].sort(
+        (a, b) => (a.rank ?? Number.MAX_SAFE_INTEGER) - (b.rank ?? Number.MAX_SAFE_INTEGER)
+      ),
+    [rawPublishedWinners]
+  );
 
   useEffect(() => {
     const qId = params.get("hackathonId");
@@ -90,6 +109,36 @@ function JudgingInner() {
 
   const activeHackathon = (events ?? []).find((e) => e.id === hackathonId);
   const displayedJudges = enrichedJudges ?? activeHackathon?.judgeInvites ?? [];
+
+  // Trigger auto-winner publication when organizer inspects an event whose judging period ended
+  useEffect(() => {
+    if (!activeHackathon?.id || activeHackathon.resultsPublished) return;
+    if (autoCheckedIdsRef.current.has(activeHackathon.id)) return;
+    const endMs =
+      toMillis(activeHackathon.judgingEndDate) ??
+      toMillis(activeHackathon.resultsAnnouncementDate) ??
+      toMillis(activeHackathon.endDate) ??
+      toMillis(activeHackathon.submissionCloseDate);
+    if (!endMs || Date.now() < endMs) return;
+    autoCheckedIdsRef.current.add(activeHackathon.id);
+    void api(`/api/hackathons/${activeHackathon.id}/winners/check-auto`, { method: "POST" }).catch(() => {});
+  }, [
+    activeHackathon?.id,
+    activeHackathon?.resultsPublished,
+    activeHackathon?.judgingEndDate,
+    activeHackathon?.resultsAnnouncementDate,
+    activeHackathon?.endDate,
+    activeHackathon?.submissionCloseDate,
+  ]);
+
+  const whatsappWinnerText = useMemo(() => {
+    if (!activeHackathon || publishedWinners.length === 0) return "";
+    return buildWinnersWhatsAppText({
+      hackathonName: activeHackathon.name,
+      hackathonSlug: activeHackathon.slug,
+      winners: publishedWinners,
+    });
+  }, [activeHackathon, publishedWinners]);
 
   const loadJudgeData = useCallback(async () => {
     if (!hackathonId) return;
@@ -636,6 +685,75 @@ function JudgingInner() {
         <EmptyState icon={<Gavel size={22} />} title="No submissions to rank yet" description="Once participants submit projects, scores and rankings appear here live." />
       ) : (
         <div className="space-y-4">
+          {/* WhatsApp Group Winner Announcement Card (when winners are published) */}
+          {activeHackathon && publishedWinners.length > 0 && (
+            <div className="rounded-3xl border-2 border-emerald-300 bg-gradient-to-br from-emerald-50 via-white to-[#EEF4FF] p-5 sm:p-6 space-y-4 shadow-sm">
+              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                <div className="space-y-1">
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-100 border border-emerald-300 text-emerald-900 text-[11px] font-extrabold uppercase tracking-wider">
+                    <MessageSquare size={12} /> Announce Winners on WhatsApp Group
+                  </span>
+                  <h3 className="font-display font-extrabold text-lg text-slate-900">
+                    Share {publishedWinners.length} Winner{publishedWinners.length === 1 ? "" : "s"} with Participants on WhatsApp
+                  </h3>
+                  <p className="text-xs sm:text-sm text-slate-600">
+                    {activeHackathon.whatsappUrl
+                      ? "Copies the formatted winners announcement automatically and opens your hackathon's WhatsApp group so you can paste & send immediately."
+                      : "Copy the pre-formatted winners message or share directly on WhatsApp."}
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+                  {activeHackathon.whatsappUrl && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      onClick={() => {
+                        void triggerWhatsAppWinnerShare({
+                          hackathonName: activeHackathon.name,
+                          hackathonSlug: activeHackathon.slug,
+                          whatsappUrl: activeHackathon.whatsappUrl,
+                          winners: publishedWinners,
+                        }).then(({ copied }) => {
+                          toast.success(
+                            "Opened Hackathon WhatsApp Group!",
+                            copied ? "Winner message copied — paste & send in your WhatsApp group!" : undefined
+                          );
+                        });
+                      }}
+                      leftIcon={<MessageSquare size={15} />}
+                      className="!rounded-full !bg-gradient-to-r !from-emerald-600 !to-green-600 !text-white !font-bold !border-0 !shadow-[0_10px_22px_-6px_rgba(16,185,129,0.5)] hover:!shadow-[0_14px_26px_-6px_rgba(16,185,129,0.65)] hover:!-translate-y-0.5 !transition-all"
+                    >
+                      Open WhatsApp Group &amp; Copy Message
+                    </Button>
+                  )}
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => {
+                      void triggerWhatsAppWinnerShare({
+                        hackathonName: activeHackathon.name,
+                        hackathonSlug: activeHackathon.slug,
+                        winners: publishedWinners,
+                        directCompose: true,
+                      });
+                    }}
+                    leftIcon={<Share2 size={14} />}
+                    className="!rounded-full !border-emerald-300 !bg-white !text-emerald-800 !font-bold hover:!bg-emerald-50"
+                  >
+                    Share via WhatsApp Web
+                  </Button>
+                  {whatsappWinnerText && <CopyButton value={whatsappWinnerText} label="Copy Message" />}
+                </div>
+              </div>
+              {whatsappWinnerText && (
+                <pre className="whitespace-pre-wrap font-sans text-xs text-slate-700 bg-white/90 border border-emerald-200/80 rounded-2xl p-3.5 max-h-44 overflow-y-auto leading-relaxed">
+                  {whatsappWinnerText}
+                </pre>
+              )}
+            </div>
+          )}
+
           {/* Early / Auto Announcement Control Banner */}
           <div className="rounded-2xl border border-[#B3D1FF] bg-gradient-to-r from-[#F8FBFF] via-white to-amber-50/60 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="space-y-1 text-xs sm:text-sm text-slate-700">

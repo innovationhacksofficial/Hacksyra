@@ -2,13 +2,14 @@
 
 import Image from "next/image";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Check, Copy, Loader2 } from "lucide-react";
+import { Check, Copy } from "lucide-react";
 import { useReducedMotion } from "framer-motion";
 import { STATUS_LABELS } from "@/lib/domain/status";
 import { timeLeft, type DateLike } from "@/lib/domain/dates";
 import type { HackathonStatus } from "@/types";
 import { Button } from "./Button";
 import { Modal } from "./Modal";
+import { OrbLoader } from "./OrbLoader";
 
 const TONE: Record<string, string> = {
   // Hackathon statuses
@@ -294,7 +295,8 @@ export function CopyButton({ value, label = "Copy", className = "" }: { value: s
 }
 
 export function Spinner({ size = 20, className = "" }: { size?: number; className?: string }) {
-  return <Loader2 size={size} className={`animate-spin text-[#1565D8] ${className}`} />;
+  const mappedSize = size <= 28 ? "xs" : size <= 64 ? "sm" : "md";
+  return <OrbLoader size={mappedSize} className={className} />;
 }
 
 export function ConfirmDialog({

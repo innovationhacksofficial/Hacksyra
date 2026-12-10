@@ -49,6 +49,7 @@ import { formatInZone, toDate, toMillis, viewerTimeZone, zoneAbbr } from "@/lib/
 import { buildIcsContent, googleCalendarUrl } from "@/lib/domain/calendar";
 import { formatMajor, formatMoney } from "@/lib/domain/money";
 import { computeRegistrationFeeBreakdown } from "@/lib/payments/pricing";
+import { triggerWhatsAppWinnerShare } from "@/lib/domain/whatsapp";
 import {
   Avatar,
   Button,
@@ -583,6 +584,8 @@ export function HackathonDetailClient({ slug }: { slug: string }) {
   const rawTab = sp.get("tab");
   const [tab, setTab] = useState(rawTab && rawTab !== "tracks" ? rawTab : "overview");
   const [hostLogoError, setHostLogoError] = useState(false);
+  const [checkingAutoWinners, setCheckingAutoWinners] = useState(false);
+  const [autoWinnerReason, setAutoWinnerReason] = useState<string | null>(null);
   const autoWinnerCheckedRef = useRef<string | null>(null);
 
   const { data: rows, isLoading } = useHackathonBySlug(slug);
@@ -619,18 +622,39 @@ export function HackathonDetailClient({ slug }: { slug: string }) {
     [winners.length]
   );
 
-  // Automatically trigger winner finalization once the judging period ends
+  // Automatically trigger winner finalization once the judging period ends (and schedule live trigger if imminent)
   useEffect(() => {
     if (!h?.id || h.resultsPublished) return;
-    if (autoWinnerCheckedRef.current === h.id) return;
     const judgingEndMs =
       toMillis(h.judgingEndDate) ??
       toMillis(h.resultsAnnouncementDate) ??
       toMillis(h.endDate) ??
       toMillis(h.submissionCloseDate);
-    if (!judgingEndMs || Date.now() < judgingEndMs) return;
-    autoWinnerCheckedRef.current = h.id;
-    void api(`/api/hackathons/${h.id}/winners/check-auto`, { method: "POST" }).catch(() => {});
+    if (!judgingEndMs) return;
+
+    const runCheck = () => {
+      if (autoWinnerCheckedRef.current === h.id) return;
+      autoWinnerCheckedRef.current = h.id;
+      setCheckingAutoWinners(true);
+      void api<{ announced?: boolean; reason?: string }>(`/api/hackathons/${h.id}/winners/check-auto`, {
+        method: "POST",
+      })
+        .then((res) => {
+          if (res?.reason) setAutoWinnerReason(res.reason);
+        })
+        .catch(() => {})
+        .finally(() => setCheckingAutoWinners(false));
+    };
+
+    const delayMs = judgingEndMs - Date.now();
+    if (delayMs <= 0) {
+      runCheck();
+      return;
+    }
+    if (delayMs <= 86_400_000) {
+      const timer = window.setTimeout(runCheck, delayMs + 800);
+      return () => window.clearTimeout(timer);
+    }
   }, [h?.id, h?.resultsPublished, h?.judgingEndDate, h?.resultsAnnouncementDate, h?.endDate, h?.submissionCloseDate]);
 
   const { data: myBookmarks } = useLiveQuery<BookmarkDoc>(
@@ -1072,6 +1096,57 @@ export function HackathonDetailClient({ slug }: { slug: string }) {
       <section className="container-app py-6 sm:py-8">
         {tab === "overview" && (
           <div className="space-y-10">
+            {winners.length > 0 && (
+              <div className="rounded-3xl border-2 border-amber-300/80 bg-gradient-to-r from-amber-50 via-white to-[#EEF4FF] p-5 sm:p-6 flex flex-col md:flex-row md:items-center justify-between gap-4 shadow-sm">
+                <div className="space-y-1.5">
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-100 border border-amber-300 text-amber-900 text-[11px] font-extrabold uppercase tracking-wider">
+                    <Crown size={12} /> Official Winners Announced
+                  </span>
+                  <h2 className="font-display font-extrabold text-lg sm:text-xl text-slate-900">
+                    Top honors awarded for {h.name}!
+                  </h2>
+                  <p className="text-xs sm:text-sm text-slate-600">
+                    {winners
+                      .slice(0, 3)
+                      .map((w, i) => `${i === 0 ? "🥇" : i === 1 ? "🥈" : "🥉"} ${w.projectTitle}`)
+                      .join("  ·  ")}
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+                  <Button
+                    size="sm"
+                    onClick={() => setTab("winners")}
+                    rightIcon={<ArrowRight size={14} />}
+                    className="!rounded-full !bg-gradient-to-r !from-amber-500 !to-orange-500 !text-white !font-bold !border-0 !shadow-sm hover:!shadow-md"
+                  >
+                    View Winners Podium
+                  </Button>
+                  {(h.organizerId === firebaseUser?.uid || (h.coOrganizerIds ?? []).includes(firebaseUser?.uid ?? "")) && (
+                    <Button
+                      size="sm"
+                      onClick={() => {
+                        void triggerWhatsAppWinnerShare({
+                          hackathonName: h.name,
+                          hackathonSlug: h.slug,
+                          whatsappUrl: h.whatsappUrl,
+                          winners,
+                        }).then(({ copied, openedGroup }) => {
+                          toast.success(
+                            openedGroup ? "Opened WhatsApp Group!" : "Opened WhatsApp Share!",
+                            copied ? "Winner message copied — paste & send it in your WhatsApp group." : undefined
+                          );
+                        });
+                      }}
+                      leftIcon={<MessageSquare size={14} />}
+                      className="!rounded-full !bg-gradient-to-r !from-emerald-600 !to-green-600 !text-white !font-bold !border-0 !shadow-sm hover:!shadow-md"
+                    >
+                      Announce on WhatsApp Group
+                    </Button>
+                  )}
+                </div>
+              </div>
+            )}
+
             <div className="space-y-6">
               <div className="space-y-5">
                 {h.summary && <p className="text-base sm:text-lg font-medium text-slate-800 leading-relaxed">{h.summary}</p>}
@@ -1140,6 +1215,48 @@ export function HackathonDetailClient({ slug }: { slug: string }) {
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+                {winners.length > 0 &&
+                  (h.organizerId === firebaseUser?.uid || (h.coOrganizerIds ?? []).includes(firebaseUser?.uid ?? "")) && (
+                    <Button
+                      size="sm"
+                      onClick={() => {
+                        void triggerWhatsAppWinnerShare({
+                          hackathonName: h.name,
+                          hackathonSlug: h.slug,
+                          whatsappUrl: h.whatsappUrl,
+                          winners,
+                        }).then(({ copied, openedGroup }) => {
+                          toast.success(
+                            openedGroup ? "Opened WhatsApp Group!" : "Opened WhatsApp Share!",
+                            copied ? "Winner message copied — paste & send it in your WhatsApp group." : undefined
+                          );
+                        });
+                      }}
+                      leftIcon={<MessageSquare size={15} />}
+                      className="!rounded-full !bg-gradient-to-r !from-emerald-600 !to-green-600 !text-white !font-bold !border-0 !shadow-[0_10px_22px_-6px_rgba(16,185,129,0.5)] hover:!shadow-[0_14px_26px_-6px_rgba(16,185,129,0.65)] hover:!-translate-y-0.5 !transition-all"
+                    >
+                      Announce on WhatsApp Group
+                    </Button>
+                  )}
+                {winners.length > 0 && (
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => {
+                      void triggerWhatsAppWinnerShare({
+                        hackathonName: h.name,
+                        hackathonSlug: h.slug,
+                        whatsappUrl: undefined,
+                        winners,
+                        directCompose: true,
+                      });
+                    }}
+                    leftIcon={<Share2 size={14} />}
+                    className="!rounded-full !border-[#DCE9FF] !bg-white !text-emerald-700 !font-bold hover:!bg-emerald-50"
+                  >
+                    Share to WhatsApp
+                  </Button>
+                )}
                 {(h.organizerId === firebaseUser?.uid || (h.coOrganizerIds ?? []).includes(firebaseUser?.uid ?? "")) && (
                   <Button
                     href={`/organizer/judging?hackathonId=${h.id}&tab=scores`}
@@ -1205,15 +1322,25 @@ export function HackathonDetailClient({ slug }: { slug: string }) {
                   );
                 })}
               </div>
+            ) : checkingAutoWinners ? (
+              <div className="card p-8 flex justify-center border-[#DCE9FF]">
+                <OrbLoader size="md" label="Finalizing & publishing official winners..." />
+              </div>
             ) : (
               <div className="card p-6 sm:p-8 text-center space-y-4 border-[#DCE9FF]">
                 <div className="w-14 h-14 mx-auto rounded-2xl bg-gradient-to-br from-amber-50 to-[#EEF4FF] border border-amber-200 flex items-center justify-center text-amber-500">
                   <Crown size={26} />
                 </div>
                 <div className="space-y-1 max-w-lg mx-auto">
-                  <h3 className="font-display font-bold text-lg text-slate-900">Winners will be announced soon</h3>
+                  <h3 className="font-display font-bold text-lg text-slate-900">
+                    {autoWinnerReason === "no_submissions"
+                      ? "Judging ended — no submissions received"
+                      : "Winners will be announced soon"}
+                  </h3>
                   <p className="text-xs sm:text-sm text-slate-600">
-                    Once the judging period finishes, top-scored projects are published here automatically.
+                    {autoWinnerReason === "no_submissions"
+                      ? "The judging window has closed and no project submissions were recorded for this hackathon."
+                      : "Once the judging period finishes, top-scored projects are published here automatically."}
                   </p>
                 </div>
                 <div className="inline-flex flex-wrap items-center justify-center gap-3 pt-2">

@@ -3,6 +3,7 @@
 import { useId } from "react";
 
 const SIZE_MAP = {
+  xs: { stage: 26, orb: 18, ringWidth: 2 },
   sm: { stage: 56, orb: 38, ringWidth: 3 },
   md: { stage: 88, orb: 60, ringWidth: 4 },
   lg: { stage: 120, orb: 82, ringWidth: 4.5 },

@@ -351,3 +351,43 @@ ${noteBlock}
     }),
   };
 }
+
+export function teamInvitationEmail(opts: {
+  inviterName: string;
+  teamName: string;
+  hackathonName?: string;
+  hackathonSlug?: string;
+  inviteCode: string;
+  origin?: string;
+}) {
+  const cleanOrigin = opts.origin?.replace(/\/$/, "");
+  const joinPath = opts.hackathonSlug
+    ? `/hackathons/${encodeURIComponent(opts.hackathonSlug)}/register?code=${encodeURIComponent(opts.inviteCode)}`
+    : `/dashboard/teams?code=${encodeURIComponent(opts.inviteCode)}`;
+  const ctaUrl = cleanOrigin ? `${cleanOrigin}${joinPath}` : joinPath;
+  const eventLabel = opts.hackathonName?.trim() || "a HACKSYRA Hackathon";
+
+  return {
+    subject: `Team Invite: Join "${opts.teamName}" for ${eventLabel}`,
+    html: renderEmail({
+      preheader: `${opts.inviterName} invited you to join team "${opts.teamName}" for ${eventLabel}.`,
+      title: `You're invited to join "${opts.teamName}"`,
+      bodyHtml: `<p><strong>${escapeHtml(opts.inviterName)}</strong> invited you to team up in <strong>${escapeHtml(
+        opts.teamName
+      )}</strong> for <strong>${escapeHtml(eventLabel)}</strong> on HACKSYRA.</p>
+<div style="margin:18px 0;padding:16px;background:#EEF4FF;border:1px solid #B3D1FF;border-radius:12px;text-align:center;">
+  <div style="font-size:11px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:#475569;margin-bottom:6px;">Team Invite Code</div>
+  <div style="font-family:monospace;font-size:24px;font-weight:800;letter-spacing:4px;color:#1565D8;">${escapeHtml(
+    opts.inviteCode
+  )}</div>
+</div>
+<p style="font-size:14px;color:#334155;">Click below to accept your invitation, confirm your registration for <strong>${escapeHtml(
+        eventLabel
+      )}</strong> (if you haven&apos;t yet), and enter the code above to join your team automatically.</p>`,
+      cta: {
+        label: "Accept Invite & Join Team",
+        url: ctaUrl,
+      },
+    }),
+  };
+}

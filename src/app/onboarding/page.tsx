@@ -3,34 +3,25 @@
 import { Suspense, useEffect, useState } from "react";
 import Image from "next/image";
 import { useRouter, useSearchParams } from "next/navigation";
-import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import { doc, updateDoc, serverTimestamp } from "firebase/firestore";
 import {
-  User,
   BookOpen,
-  Code2,
-  Target,
-  Rocket,
-  ChevronRight,
-  ChevronLeft,
   Check,
-  SkipForward,
+  Code2,
+  Globe2,
+  Rocket,
   Search,
+  SkipForward,
+  Sparkles,
+  Target,
+  Users,
 } from "lucide-react";
 import { clientDb, firebaseReady } from "@/lib/firebase/client";
 import { COLLECTIONS } from "@/lib/firebase/collections";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { homeForRole, safeNext } from "@/lib/auth/roles";
-import { Button, Input, OrbLoader, Select, Textarea, useToast } from "@/components/ui";
+import { Button, Input, OrbLoader, Select, useToast } from "@/components/ui";
 import type { SocialLink } from "@/types";
-
-const STEPS = [
-  { id: 1, title: "About you", icon: User, description: "Your bio, location and coding level" },
-  { id: 2, title: "Background", icon: BookOpen, description: "College, company and social links" },
-  { id: 3, title: "Skills", icon: Code2, description: "Tools and languages you build with" },
-  { id: 4, title: "Interests", icon: Target, description: "Domains that excite you" },
-  { id: 5, title: "All set!", icon: Rocket, description: "Ready to compete or host" },
-];
 
 const SKILL_OPTIONS = [
   "JavaScript", "TypeScript", "Python", "React", "Next.js", "Node.js",
@@ -46,33 +37,20 @@ const INTEREST_OPTIONS = [
   "Developer Tools", "Gaming", "Social Impact", "IoT / Embedded", "AR / VR",
 ];
 
-const EXPERIENCE_OPTIONS = [
-  { value: "beginner", label: "Beginner", description: "0–1 years coding" },
-  { value: "intermediate", label: "Intermediate", description: "1–3 years" },
-  { value: "advanced", label: "Advanced", description: "3–5 years" },
-  { value: "expert", label: "Expert", description: "5+ years" },
-] as const;
-
 function OnboardingInner() {
   const router = useRouter();
   const params = useSearchParams();
-  const reduced = useReducedMotion();
   const toast = useToast();
   const { firebaseUser, user, role, isAdmin, loading } = useAuth();
 
   const nextUrl = safeNext(params.get("next")) ?? homeForRole(role);
 
-  const [step, setStep] = useState(1);
   const [saving, setSaving] = useState(false);
   const [skillSearch, setSkillSearch] = useState("");
   const [formData, setFormData] = useState({
-    bio: "",
     country: "IN",
-    college: "",
-    degree: "",
+    collegeOrOrg: "",
     graduationYear: "",
-    organization: "",
-    experienceLevel: "",
     skills: [] as string[],
     interests: [] as string[],
     lookingForTeam: true,
@@ -113,17 +91,14 @@ function OnboardingInner() {
         const socialLinks: SocialLink[] = [];
         if (formData.githubUrl.trim()) socialLinks.push({ platform: "github", url: formData.githubUrl.trim() });
         if (formData.linkedinUrl.trim()) socialLinks.push({ platform: "linkedin", url: formData.linkedinUrl.trim() });
+        const cleanOrg = formData.collegeOrOrg.trim();
 
-        const cleanExp = formData.experienceLevel || undefined;
         await Promise.all([
           updateDoc(doc(db, COLLECTIONS.USERS, uid), {
-            bio: formData.bio.trim(),
             country: formData.country,
-            college: formData.college.trim(),
-            degree: formData.degree.trim(),
+            college: cleanOrg,
+            organization: cleanOrg,
             graduationYear: formData.graduationYear.trim(),
-            organization: formData.organization.trim(),
-            ...(cleanExp ? { experienceLevel: cleanExp } : {}),
             skills: formData.skills,
             interests: formData.interests,
             lookingForTeam: formData.lookingForTeam,
@@ -133,12 +108,10 @@ function OnboardingInner() {
             updatedAt: now,
           }),
           updateDoc(doc(db, COLLECTIONS.USER_PROFILES, uid), {
-            bio: formData.bio.trim(),
             country: formData.country,
-            college: formData.college.trim(),
-            degree: formData.degree.trim(),
+            college: cleanOrg,
+            organization: cleanOrg,
             graduationYear: formData.graduationYear.trim(),
-            organization: formData.organization.trim(),
             skills: formData.skills,
             interests: formData.interests,
             lookingForTeam: formData.lookingForTeam,
@@ -157,17 +130,16 @@ function OnboardingInner() {
     }
   }
 
-  const progress = ((step - 1) / (STEPS.length - 1)) * 100;
-  const currentStep = STEPS[step - 1];
   const filteredSkills = SKILL_OPTIONS.filter((s) => s.toLowerCase().includes(skillSearch.trim().toLowerCase()));
+  const firstName = (user?.displayName || firebaseUser?.displayName || "Builder").split(" ")[0];
 
   return (
-    <div className="min-h-screen w-full bg-[#F0F5FF] flex flex-col">
-      {/* Full-Width Horizontal Top Bar + Stepper */}
-      <header className="w-full bg-white border-b-2 border-[#1565D8] sticky top-0 z-20">
-        <div className="w-full max-w-7xl 3xl:max-w-[1520px] mx-auto px-4 sm:px-6 lg:px-10 py-3.5 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-2.5 shrink-0">
-            <div className="w-9 h-9 rounded-xl bg-white border-2 border-[#1565D8] p-1 shadow-xs">
+    <div className="min-h-screen w-full bg-gradient-to-b from-[#EEF4FF] via-[#F7FAFF] to-white flex flex-col">
+      {/* Clean Single-Page Header */}
+      <header className="w-full bg-white/95 backdrop-blur-md border-b border-[#DCE9FF] sticky top-0 z-20 shadow-[0_6px_24px_-14px_rgba(21,101,216,0.22)]">
+        <div className="w-full max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-3.5 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3 shrink-0">
+            <div className="w-9 h-9 rounded-xl bg-white border border-[#B3D1FF] p-1 shadow-xs">
               <Image src="/logos/ih_logo.png" alt="HACKSYRA" width={32} height={32} className="w-full h-full object-contain" />
             </div>
             <div>
@@ -175,393 +147,289 @@ function OnboardingInner() {
                 HACK<span className="text-[#1565D8]">SYRA</span>
               </span>
               <span className="text-[10px] font-bold text-[#1565D8] uppercase tracking-wider mt-0.5 block">
-                Onboarding
+                Quick Profile Setup
               </span>
             </div>
           </div>
-
-          {/* Horizontal 5-Step Stepper (Desktop/Tablet) */}
-          <nav aria-label="Onboarding steps" className="hidden lg:grid grid-cols-5 gap-2 flex-1 max-w-3xl mx-4">
-            {STEPS.map((s) => {
-              const active = s.id === step;
-              const completed = s.id < step;
-              return (
-                <button
-                  key={s.id}
-                  type="button"
-                  onClick={() => setStep(s.id)}
-                  className={`flex items-center justify-center gap-2 px-3 py-2 rounded-xl border-2 text-xs font-bold transition-all ${
-                    active
-                      ? "border-[#1565D8] bg-[#1565D8] text-white shadow-sm"
-                      : completed
-                        ? "border-[#1565D8] bg-[#EEF4FF] text-[#1565D8]"
-                        : "border-[#1565D8]/30 bg-white text-slate-800 hover:border-[#1565D8]"
-                  }`}
-                >
-                  <span
-                    className={`w-5 h-5 rounded-full flex items-center justify-center text-[11px] font-extrabold shrink-0 ${
-                      active
-                        ? "bg-white text-[#1565D8]"
-                        : completed
-                          ? "bg-[#1565D8] text-white"
-                          : "bg-[#EEF4FF] text-[#1565D8]"
-                    }`}
-                  >
-                    {completed ? <Check size={11} /> : s.id}
-                  </span>
-                  <span className="truncate">{s.title}</span>
-                </button>
-              );
-            })}
-          </nav>
 
           <button
             type="button"
             disabled={saving}
             onClick={() => saveAndContinue(true)}
-            className="inline-flex items-center gap-1.5 text-xs font-bold text-[#1565D8] border-2 border-[#1565D8] hover:bg-[#EEF4FF] transition-colors py-2 px-3.5 rounded-xl shrink-0"
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-bold border border-[#B3D1FF] bg-[#F8FBFF] text-[#1565D8] hover:bg-gradient-to-r hover:from-[#1565D8] hover:to-[#0284C7] hover:text-white hover:border-transparent hover:-translate-y-0.5 hover:shadow-md active:scale-[0.97] transition-all duration-200 cursor-pointer shrink-0"
           >
             <SkipForward size={14} /> Skip for now
           </button>
         </div>
-
-        {/* Thin Blue Progress Line */}
-        <div className="w-full h-1.5 bg-[#DCE9FF]">
-          <motion.div
-            className="h-full bg-[#1565D8]"
-            animate={{ width: `${Math.max(10, progress)}%` }}
-            transition={{ duration: reduced ? 0.01 : 0.35 }}
-          />
-        </div>
       </header>
 
-      {/* Full-Screen Horizontal Main Content */}
-      <main className="flex-1 w-full max-w-7xl 3xl:max-w-[1520px] mx-auto px-4 sm:px-6 lg:px-10 py-6 sm:py-8 pb-24 sm:pb-10 flex flex-col justify-center">
-        {/* Mobile Step Pills */}
-        <div className="lg:hidden flex items-center gap-2 overflow-x-auto scrollbar-none pb-4">
-          {STEPS.map((s) => {
-            const active = s.id === step;
-            return (
-              <button
-                key={s.id}
-                type="button"
-                onClick={() => setStep(s.id)}
-                className={`shrink-0 inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border-2 text-xs font-bold ${
-                  active
-                    ? "border-[#1565D8] bg-[#1565D8] text-white"
-                    : "border-[#1565D8]/40 bg-white text-slate-900"
+      {/* Single-Page Unified Setup */}
+      <main className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-9 pb-28 sm:pb-12 space-y-6">
+        {/* Welcome Header Banner */}
+        <div className="rounded-3xl border border-[#DCE9FF] bg-white p-6 sm:p-7 shadow-[0_12px_36px_-18px_rgba(21,101,216,0.22)] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="flex items-center gap-4">
+            <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-[#1565D8] to-[#0284C7] text-white flex items-center justify-center shadow-[0_10px_22px_-6px_rgba(21,101,216,0.5)] shrink-0">
+              <Sparkles size={22} />
+            </div>
+            <div>
+              <h1 className="font-display font-extrabold text-xl sm:text-2xl text-slate-900">
+                Complete your builder profile, {firstName}!
+              </h1>
+              <p className="text-xs sm:text-sm text-slate-600 mt-0.5">
+                Everything on one page — set your college/organization, skills, and hackathon interests in seconds.
+              </p>
+            </div>
+          </div>
+          <Button
+            onClick={() => saveAndContinue(false)}
+            loading={saving}
+            leftIcon={<Rocket size={15} />}
+            className="hidden sm:inline-flex shrink-0 !rounded-full !bg-gradient-to-r !from-[#1565D8] !via-[#0EA5E9] !to-[#0284C7] !text-white !font-extrabold !border-0 !shadow-[0_12px_26px_-6px_rgba(21,101,216,0.52)] hover:!shadow-[0_16px_32px_-6px_rgba(21,101,216,0.68)] hover:!-translate-y-0.5 active:!scale-[0.97] !transition-all ring-1 ring-inset ring-white/25"
+          >
+            Finish &amp; Continue
+          </Button>
+        </div>
+
+        {/* Section 1 & 2: Country, College/Organization & Links */}
+        <section className="rounded-3xl border border-[#DCE9FF] bg-white p-6 sm:p-7 shadow-xs space-y-5">
+          <div className="flex items-center gap-2.5 pb-3 border-b border-slate-100">
+            <div className="w-9 h-9 rounded-xl bg-[#EEF4FF] text-[#1565D8] flex items-center justify-center shrink-0">
+              <BookOpen size={17} />
+            </div>
+            <div>
+              <h2 className="font-display font-extrabold text-base sm:text-lg text-slate-900">
+                Location, College / Organization &amp; Links
+              </h2>
+              <p className="text-xs text-slate-500">Helps teammates and organizers connect with you worldwide.</p>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <Select
+              label="Country"
+              value={formData.country}
+              onChange={(e) => setFormData((f) => ({ ...f, country: e.target.value }))}
+            >
+              <option value="IN">India</option>
+              <option value="US">United States</option>
+              <option value="GB">United Kingdom</option>
+              <option value="SG">Singapore</option>
+              <option value="CA">Canada</option>
+              <option value="AU">Australia</option>
+              <option value="DE">Germany</option>
+              <option value="Other">Other</option>
+            </Select>
+
+            <Input
+              label="College / Organization"
+              placeholder="e.g. IIT Madras, Innovation Hacks, Acme Corp"
+              value={formData.collegeOrOrg}
+              onChange={(e) => setFormData((f) => ({ ...f, collegeOrOrg: e.target.value }))}
+            />
+
+            <Input
+              label="Graduation Year (optional)"
+              placeholder="e.g. 2027"
+              value={formData.graduationYear}
+              onChange={(e) => setFormData((f) => ({ ...f, graduationYear: e.target.value }))}
+            />
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-center">
+            <Input
+              label="GitHub URL (optional)"
+              type="url"
+              placeholder="https://github.com/username"
+              value={formData.githubUrl}
+              onChange={(e) => setFormData((f) => ({ ...f, githubUrl: e.target.value }))}
+            />
+            <Input
+              label="LinkedIn URL (optional)"
+              type="url"
+              placeholder="https://linkedin.com/in/username"
+              value={formData.linkedinUrl}
+              onChange={(e) => setFormData((f) => ({ ...f, linkedinUrl: e.target.value }))}
+            />
+            <button
+              type="button"
+              role="switch"
+              aria-checked={formData.lookingForTeam}
+              onClick={() => setFormData((f) => ({ ...f, lookingForTeam: !f.lookingForTeam }))}
+              className={`mt-2 md:mt-5 flex items-center justify-between gap-3 px-4 py-3 rounded-2xl border text-left transition-all duration-200 hover:-translate-y-0.5 cursor-pointer ${
+                formData.lookingForTeam
+                  ? "bg-gradient-to-r from-[#EEF4FF] to-[#E0F2FE] border-[#1565D8] text-slate-900 shadow-xs"
+                  : "bg-slate-50 border-slate-200 text-slate-700 hover:border-[#1565D8]/40"
+              }`}
+            >
+              <span className="flex items-center gap-2.5 min-w-0">
+                <Users size={16} className={formData.lookingForTeam ? "text-[#1565D8] shrink-0" : "text-slate-400 shrink-0"} />
+                <span className="text-xs font-bold truncate">Open to joining teams</span>
+              </span>
+              <span
+                className={`px-2.5 py-0.5 rounded-full text-[11px] font-extrabold shrink-0 ${
+                  formData.lookingForTeam
+                    ? "bg-gradient-to-r from-[#1565D8] to-[#0284C7] text-white"
+                    : "bg-slate-200 text-slate-600"
                 }`}
               >
-                <span>{s.id}.</span>
-                <span>{s.title}</span>
-              </button>
-            );
-          })}
-        </div>
+                {formData.lookingForTeam ? "Active ✓" : "Off"}
+              </span>
+            </button>
+          </div>
+        </section>
 
-        {/* Main Card */}
-        <div className="w-full bg-white rounded-3xl border-2 border-[#1565D8] p-6 sm:p-8 lg:p-10 shadow-xl">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6 pb-5 border-b-2 border-[#1565D8]/20">
-            <div className="flex items-center gap-3.5">
-              <div className="w-12 h-12 rounded-2xl bg-[#EEF4FF] border-2 border-[#1565D8] text-[#1565D8] flex items-center justify-center shrink-0">
-                <currentStep.icon size={22} />
+        {/* Section 3: Skills */}
+        <section className="rounded-3xl border border-[#DCE9FF] bg-white p-6 sm:p-7 shadow-xs space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100">
+            <div className="flex items-center gap-2.5">
+              <div className="w-9 h-9 rounded-xl bg-[#EEF4FF] text-[#1565D8] flex items-center justify-center shrink-0">
+                <Code2 size={17} />
               </div>
               <div>
-                <h1 className="font-display font-extrabold text-xl sm:text-2xl text-slate-900">{currentStep.title}</h1>
-                <p className="text-xs sm:text-sm font-bold text-slate-700">{currentStep.description}</p>
+                <h2 className="font-display font-extrabold text-base sm:text-lg text-slate-900">Your Skills</h2>
+                <p className="text-xs text-slate-500">Pick up to 10 tools and stacks you build with.</p>
               </div>
             </div>
-            <div className="inline-flex items-center gap-2 px-4 py-2 rounded-xl border-2 border-[#1565D8] bg-[#EEF4FF] text-xs font-extrabold text-[#1565D8] self-start sm:self-auto">
-              <span>Step {step} of {STEPS.length}</span>
-              <span>·</span>
-              <span>{Math.round(progress)}%</span>
+            <div className="flex items-center gap-2.5">
+              <div className="w-full sm:w-56">
+                <Input
+                  placeholder="Filter skills..."
+                  leftAdornment={<Search size={14} />}
+                  value={skillSearch}
+                  onChange={(e) => setSkillSearch(e.target.value)}
+                />
+              </div>
+              <span className="inline-flex items-center px-3.5 py-2 rounded-full bg-gradient-to-r from-[#EEF4FF] to-[#E0F2FE] border border-[#B3D1FF] text-xs font-extrabold text-[#1565D8] whitespace-nowrap shrink-0">
+                {formData.skills.length}/10 selected
+              </span>
             </div>
           </div>
 
-          <AnimatePresence mode="wait">
-            <motion.div
-              key={step}
-              initial={reduced ? { opacity: 0 } : { opacity: 0, x: 16 }}
-              animate={{ opacity: 1, x: 0 }}
-              exit={reduced ? { opacity: 0 } : { opacity: 0, x: -16 }}
-              transition={{ duration: reduced ? 0.01 : 0.2 }}
-            >
-              {step === 1 && (
-                <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-                  <div className="lg:col-span-6 space-y-5">
-                    <Textarea
-                      label="Short bio"
-                      rows={5}
-                      maxLength={220}
-                      placeholder="Full-stack builder exploring AI agents and developer tools..."
-                      value={formData.bio}
-                      onChange={(e) => setFormData((f) => ({ ...f, bio: e.target.value }))}
-                      hint={`${formData.bio.length}/220 characters`}
-                      className="border-2 border-[#1565D8]/50 focus:border-[#1565D8] font-bold text-slate-900"
-                    />
-                  </div>
-
-                  <div className="lg:col-span-6 space-y-5">
-                    <Select
-                      label="Country"
-                      value={formData.country}
-                      onChange={(e) => setFormData((f) => ({ ...f, country: e.target.value }))}
-                      className="border-2 border-[#1565D8]/50 focus:border-[#1565D8] font-bold text-slate-900"
-                    >
-                      <option value="IN">India</option>
-                      <option value="US">United States</option>
-                      <option value="GB">United Kingdom</option>
-                      <option value="SG">Singapore</option>
-                      <option value="CA">Canada</option>
-                      <option value="AU">Australia</option>
-                      <option value="DE">Germany</option>
-                      <option value="Other">Other</option>
-                    </Select>
-
-                    <div className="form-field">
-                      <span className="label !font-extrabold !text-[#1565D8]">Experience Level</span>
-                      <div className="grid grid-cols-2 gap-3">
-                        {EXPERIENCE_OPTIONS.map((opt) => {
-                          const active = formData.experienceLevel === opt.value;
-                          return (
-                            <button
-                              key={opt.value}
-                              type="button"
-                              onClick={() => setFormData((f) => ({ ...f, experienceLevel: opt.value }))}
-                              className={`p-3.5 rounded-xl border-2 text-left transition-all ${
-                                active
-                                  ? "border-[#1565D8] bg-[#EEF4FF] text-[#1565D8] shadow-xs"
-                                  : "border-[#1565D8]/40 bg-white text-slate-900 hover:border-[#1565D8]"
-                              }`}
-                            >
-                              <p className="text-sm font-extrabold">{opt.label}</p>
-                              <p className="text-xs font-bold text-slate-600 mt-0.5">{opt.description}</p>
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {step === 2 && (
-                <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-                  <div className="lg:col-span-6 space-y-4">
-                    <Input
-                      label="College / University"
-                      placeholder="e.g. Anna University, IIT Madras, VIT"
-                      value={formData.college}
-                      onChange={(e) => setFormData((f) => ({ ...f, college: e.target.value }))}
-                      className="border-2 border-[#1565D8]/50 focus:border-[#1565D8] font-bold text-slate-900"
-                    />
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      <Input
-                        label="Degree / Course"
-                        placeholder="e.g. B.Tech Computer Science"
-                        value={formData.degree}
-                        onChange={(e) => setFormData((f) => ({ ...f, degree: e.target.value }))}
-                        className="border-2 border-[#1565D8]/50 focus:border-[#1565D8] font-bold text-slate-900"
-                      />
-                      <Input
-                        label="Graduation Year"
-                        placeholder="e.g. 2027"
-                        value={formData.graduationYear}
-                        onChange={(e) => setFormData((f) => ({ ...f, graduationYear: e.target.value }))}
-                        className="border-2 border-[#1565D8]/50 focus:border-[#1565D8] font-bold text-slate-900"
-                      />
-                    </div>
-                    <Input
-                      label="Organization / Company (optional)"
-                      placeholder="e.g. Innovation Hacks, Acme Corp"
-                      value={formData.organization}
-                      onChange={(e) => setFormData((f) => ({ ...f, organization: e.target.value }))}
-                      className="border-2 border-[#1565D8]/50 focus:border-[#1565D8] font-bold text-slate-900"
-                    />
-                  </div>
-
-                  <div className="lg:col-span-6 space-y-4">
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      <Input
-                        label="GitHub URL"
-                        type="url"
-                        placeholder="https://github.com/username"
-                        value={formData.githubUrl}
-                        onChange={(e) => setFormData((f) => ({ ...f, githubUrl: e.target.value }))}
-                        className="border-2 border-[#1565D8]/50 focus:border-[#1565D8] font-bold text-slate-900"
-                      />
-                      <Input
-                        label="LinkedIn URL"
-                        type="url"
-                        placeholder="https://linkedin.com/in/username"
-                        value={formData.linkedinUrl}
-                        onChange={(e) => setFormData((f) => ({ ...f, linkedinUrl: e.target.value }))}
-                        className="border-2 border-[#1565D8]/50 focus:border-[#1565D8] font-bold text-slate-900"
-                      />
-                    </div>
-                    <label className="flex items-start gap-3 p-4 rounded-2xl bg-[#EEF4FF]/70 border-2 border-[#1565D8] cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={formData.lookingForTeam}
-                        onChange={(e) => setFormData((f) => ({ ...f, lookingForTeam: e.target.checked }))}
-                        className="mt-1 w-4 h-4 rounded accent-[#1565D8]"
-                      />
-                      <span>
-                        <span className="text-sm font-extrabold text-slate-900 block">Open to joining teams</span>
-                        <span className="text-xs font-bold text-slate-700">Appear in the Looking-for-Team board so builders can invite you.</span>
-                      </span>
-                    </label>
-                  </div>
-                </div>
-              )}
-
-              {step === 3 && (
-                <div className="space-y-4">
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                    <div className="flex-1 max-w-md">
-                      <Input
-                        placeholder="Filter skills..."
-                        leftAdornment={<Search size={15} />}
-                        value={skillSearch}
-                        onChange={(e) => setSkillSearch(e.target.value)}
-                        className="border-2 border-[#1565D8]/50 focus:border-[#1565D8] font-bold text-slate-900"
-                      />
-                    </div>
-                    <p className="text-xs font-extrabold text-[#1565D8] px-3.5 py-2 rounded-xl border-2 border-[#1565D8] bg-[#EEF4FF]">
-                      {formData.skills.length}/10 skills selected
-                    </p>
-                  </div>
-                  <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 gap-2.5">
-                    {filteredSkills.map((skill) => {
-                      const active = formData.skills.includes(skill);
-                      return (
-                        <button
-                          key={skill}
-                          type="button"
-                          onClick={() => setFormData((f) => ({ ...f, skills: toggleItem(f.skills, skill, 10) }))}
-                          className={`inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl text-xs font-extrabold border-2 transition-all min-h-[42px] ${
-                            active
-                              ? "bg-[#1565D8] text-white border-[#1565D8] shadow-xs"
-                              : "bg-white text-slate-900 border-[#1565D8]/40 hover:border-[#1565D8]"
-                          }`}
-                        >
-                          {active && <Check size={13} />}
-                          <span className="truncate">{skill}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
-
-              {step === 4 && (
-                <div className="space-y-4">
-                  <p className="text-sm font-bold text-slate-800">Pick themes and tracks you care about:</p>
-                  <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3">
-                    {INTEREST_OPTIONS.map((interest) => {
-                      const active = formData.interests.includes(interest);
-                      return (
-                        <button
-                          key={interest}
-                          type="button"
-                          onClick={() => setFormData((f) => ({ ...f, interests: toggleItem(f.interests, interest) }))}
-                          className={`inline-flex items-center justify-center gap-1.5 px-3 py-3 rounded-xl text-xs font-extrabold border-2 transition-all min-h-[46px] text-center ${
-                            active
-                              ? "bg-[#1565D8] text-white border-[#1565D8] shadow-xs"
-                              : "bg-white text-slate-900 border-[#1565D8]/40 hover:border-[#1565D8]"
-                          }`}
-                        >
-                          {active && <Check size={13} />}
-                          <span>{interest}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
-
-              {step === 5 && (
-                <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center py-4">
-                  <div className="lg:col-span-6 flex flex-col sm:flex-row lg:flex-col items-center lg:items-start text-center sm:text-left gap-4">
-                    <div className="w-20 h-20 rounded-3xl bg-gradient-to-br from-[#1565D8] to-[#0284C7] border-2 border-[#1565D8] text-white flex items-center justify-center shadow-brand shrink-0">
-                      <Rocket size={34} />
-                    </div>
-                    <div>
-                      <h2 className="font-display font-extrabold text-2xl sm:text-3xl text-slate-900">
-                        You&apos;re ready, {(user?.displayName || firebaseUser?.displayName || "Builder").split(" ")[0]}!
-                      </h2>
-                      <p className="text-sm font-bold text-slate-700 mt-1.5">
-                        Your builder profile is ready. Explore live hackathons or host your own.
-                      </p>
-                    </div>
-                  </div>
-                  <div className="lg:col-span-6 grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-2 gap-3.5">
-                    {[
-                      {
-                        label: "Experience",
-                        value:
-                          EXPERIENCE_OPTIONS.find((e) => e.value === formData.experienceLevel)?.label ?? "Builder",
-                      },
-                      { label: "Skills", value: formData.skills.length },
-                      { label: "Interests", value: formData.interests.length },
-                      { label: "Team Ready", value: formData.lookingForTeam ? "Yes" : "Solo" },
-                    ].map((s) => (
-                      <div key={s.label} className="p-4 rounded-2xl bg-[#EEF4FF]/60 border-2 border-[#1565D8]">
-                        <p className="font-display font-extrabold text-xl text-[#1565D8]">{s.value}</p>
-                        <p className="text-xs font-bold text-slate-700 mt-0.5">{s.label}</p>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </motion.div>
-          </AnimatePresence>
-
-          {/* Desktop / Tablet footer actions */}
-          <div className="hidden sm:flex items-center justify-between mt-8 pt-6 border-t-2 border-[#1565D8]/20">
-            <Button
-              variant="outline"
-              disabled={step === 1 || saving}
-              onClick={() => setStep((s) => Math.max(1, s - 1))}
-              leftIcon={<ChevronLeft size={16} />}
-              className="font-bold"
-            >
-              Back
-            </Button>
-
-            {step < STEPS.length ? (
-              <Button onClick={() => setStep((s) => s + 1)} rightIcon={<ChevronRight size={16} />} className="font-bold border-2 border-[#1565D8]">
-                Continue
-              </Button>
-            ) : (
-              <Button onClick={() => saveAndContinue(false)} loading={saving} rightIcon={<Check size={16} />} className="font-bold border-2 border-[#1565D8]">
-                Finish setup
-              </Button>
-            )}
+          <div className="flex flex-wrap gap-2.5">
+            {filteredSkills.map((skill) => {
+              const active = formData.skills.includes(skill);
+              return (
+                <button
+                  key={skill}
+                  type="button"
+                  onClick={() => setFormData((f) => ({ ...f, skills: toggleItem(f.skills, skill, 10) }))}
+                  className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-bold border transition-all duration-200 hover:-translate-y-0.5 active:scale-[0.96] cursor-pointer ${
+                    active
+                      ? "bg-gradient-to-r from-[#1565D8] to-[#0284C7] text-white border-transparent shadow-[0_8px_18px_-5px_rgba(21,101,216,0.48)] ring-1 ring-inset ring-white/25"
+                      : "bg-[#F8FBFF] text-slate-800 border-[#DCE9FF] hover:border-[#1565D8] hover:bg-[#EEF4FF] hover:text-[#1565D8]"
+                  }`}
+                >
+                  {active && <Check size={13} />}
+                  <span>{skill}</span>
+                </button>
+              );
+            })}
           </div>
-        </div>
+        </section>
+
+        {/* Section 4: Hackathon Interests */}
+        <section className="rounded-3xl border border-[#DCE9FF] bg-white p-6 sm:p-7 shadow-xs space-y-4">
+          <div className="flex items-center justify-between gap-3 pb-3 border-b border-slate-100">
+            <div className="flex items-center gap-2.5">
+              <div className="w-9 h-9 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center shrink-0">
+                <Target size={17} />
+              </div>
+              <div>
+                <h2 className="font-display font-extrabold text-base sm:text-lg text-slate-900">
+                  Hackathon Interests &amp; Recommendations
+                </h2>
+                <p className="text-xs text-slate-500">We email you about new global hackathons matching your interests.</p>
+              </div>
+            </div>
+            <span className="inline-flex items-center px-3.5 py-1.5 rounded-full bg-amber-50 border border-amber-200 text-xs font-extrabold text-amber-800 shrink-0">
+              {formData.interests.length} selected
+            </span>
+          </div>
+
+          <div className="flex flex-wrap gap-2.5">
+            {INTEREST_OPTIONS.map((interest) => {
+              const active = formData.interests.includes(interest);
+              return (
+                <button
+                  key={interest}
+                  type="button"
+                  onClick={() => setFormData((f) => ({ ...f, interests: toggleItem(f.interests, interest) }))}
+                  className={`inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full text-xs font-bold border transition-all duration-200 hover:-translate-y-0.5 active:scale-[0.96] cursor-pointer ${
+                    active
+                      ? "bg-gradient-to-r from-[#1565D8] via-[#0EA5E9] to-[#0284C7] text-white border-transparent shadow-[0_8px_18px_-5px_rgba(14,165,233,0.48)] ring-1 ring-inset ring-white/25"
+                      : "bg-white text-slate-800 border-[#DCE9FF] hover:border-[#1565D8] hover:bg-[#EEF4FF] hover:text-[#1565D8]"
+                  }`}
+                >
+                  {active && <Check size={13} />}
+                  <span>{interest}</span>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+
+        {/* Section 5: Summary & Primary CTA */}
+        <section className="rounded-3xl border border-[#B3D1FF] bg-gradient-to-r from-[#F8FBFF] via-white to-[#E0F2FE]/60 p-6 sm:p-7 flex flex-col lg:flex-row lg:items-center justify-between gap-5 shadow-[0_12px_32px_-16px_rgba(21,101,216,0.28)]">
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="flex items-center gap-2 px-3.5 py-2 rounded-full bg-white border border-[#DCE9FF] text-xs font-bold text-slate-700">
+              <Globe2 size={14} className="text-[#1565D8]" /> {formData.country}
+            </div>
+            {formData.collegeOrOrg.trim() && (
+              <div className="px-3.5 py-2 rounded-full bg-white border border-[#DCE9FF] text-xs font-bold text-slate-800 max-w-[220px] truncate">
+                {formData.collegeOrOrg.trim()}
+              </div>
+            )}
+            <div className="px-3.5 py-2 rounded-full bg-[#EEF4FF] border border-[#B3D1FF] text-xs font-extrabold text-[#1565D8]">
+              {formData.skills.length} Skills
+            </div>
+            <div className="px-3.5 py-2 rounded-full bg-[#EEF4FF] border border-[#B3D1FF] text-xs font-extrabold text-[#1565D8]">
+              {formData.interests.length} Interests
+            </div>
+            <div className="px-3.5 py-2 rounded-full bg-emerald-50 border border-emerald-200 text-xs font-extrabold text-emerald-700">
+              {formData.lookingForTeam ? "Looking for Team" : "Solo Mode"}
+            </div>
+          </div>
+
+          <div className="hidden sm:flex items-center gap-3 shrink-0">
+            <Button
+              variant="secondary"
+              disabled={saving}
+              onClick={() => saveAndContinue(true)}
+              className="!rounded-full !border-[#DCE9FF] !bg-white !text-slate-700 !font-bold hover:!border-[#1565D8] hover:!text-[#1565D8] hover:!-translate-y-0.5 !transition-all"
+            >
+              Skip for now
+            </Button>
+            <Button
+              size="lg"
+              onClick={() => saveAndContinue(false)}
+              loading={saving}
+              leftIcon={<Rocket size={17} />}
+              className="!rounded-full !bg-gradient-to-r !from-[#1565D8] !via-[#0EA5E9] !to-[#0284C7] !text-white !font-extrabold !border-0 !shadow-[0_14px_30px_-6px_rgba(21,101,216,0.55)] hover:!shadow-[0_18px_36px_-6px_rgba(21,101,216,0.7)] hover:!-translate-y-0.5 active:!scale-[0.97] !transition-all ring-1 ring-inset ring-white/25"
+            >
+              Finish Setup &amp; Launch
+            </Button>
+          </div>
+        </section>
       </main>
 
       {/* Sticky mobile bottom action bar */}
-      <div className="sm:hidden fixed bottom-0 inset-x-0 bg-white/95 backdrop-blur-xl border-t-2 border-[#1565D8] p-3 flex items-center gap-3 z-nav safe-bottom">
+      <div className="sm:hidden fixed bottom-0 inset-x-0 bg-white/95 backdrop-blur-xl border-t border-[#DCE9FF] p-3 flex items-center gap-3 z-nav safe-bottom">
         <Button
-          variant="outline"
-          disabled={step === 1 || saving}
-          onClick={() => setStep((s) => Math.max(1, s - 1))}
-          leftIcon={<ChevronLeft size={16} />}
-          className="flex-1 font-bold"
+          variant="secondary"
+          disabled={saving}
+          onClick={() => saveAndContinue(true)}
+          className="flex-1 !rounded-full !border-[#DCE9FF] !font-bold"
         >
-          Back
+          Skip
         </Button>
-        {step < STEPS.length ? (
-          <Button onClick={() => setStep((s) => s + 1)} rightIcon={<ChevronRight size={16} />} className="flex-1 font-bold">
-            Next
-          </Button>
-        ) : (
-          <Button onClick={() => saveAndContinue(false)} loading={saving} className="flex-1 font-bold">
-            Finish
-          </Button>
-        )}
+        <Button
+          onClick={() => saveAndContinue(false)}
+          loading={saving}
+          leftIcon={<Rocket size={15} />}
+          className="flex-[2] !rounded-full !bg-gradient-to-r !from-[#1565D8] !to-[#0284C7] !text-white !font-extrabold !border-0 !shadow-[0_10px_22px_-6px_rgba(21,101,216,0.5)]"
+        >
+          Finish Setup
+        </Button>
       </div>
     </div>
   );

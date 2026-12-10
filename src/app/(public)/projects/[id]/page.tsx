@@ -9,7 +9,7 @@ import {
   type PreviewMember,
   type ShowcaseHackathonItem,
 } from "@/components/hackathons/ProjectSubmissionPreview";
-import { Button, EmptyState, Skeleton } from "@/components/ui";
+import { Button, EmptyState, OrbLoader } from "@/components/ui";
 import type { Project } from "@/types";
 
 type ShowcaseApiResponse = {
@@ -57,14 +57,7 @@ export default function ProjectShowcasePage() {
   }, [id]);
 
   if (loading) {
-    return (
-      <div className="w-full space-y-6">
-        <Skeleton className="h-52 w-full" />
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 space-y-4">
-          <Skeleton className="h-96 rounded-2xl" />
-        </div>
-      </div>
-    );
+    return <OrbLoader fullScreen size="md" label="Loading Project Showcase..." />;
   }
 
   if (error || !data?.project) {

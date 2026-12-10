@@ -39,10 +39,7 @@ export default function MyCertificatesPage() {
       />
 
       {isLoading ? (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-          <CardSkeleton />
-          <CardSkeleton />
-        </div>
+        <CardSkeleton label="Loading Certificates..." />
       ) : !certs || certs.length === 0 ? (
         <EmptyState
           icon={<Award size={22} />}

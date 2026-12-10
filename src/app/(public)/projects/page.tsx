@@ -69,10 +69,8 @@ function ProjectsGalleryInner() {
 
   if (highlightId) {
     return (
-      <div className="container-app py-10 grid grid-cols-1 md:grid-cols-3 gap-5">
-        <CardSkeleton />
-        <CardSkeleton />
-        <CardSkeleton />
+      <div className="container-app py-10">
+        <CardSkeleton label="Loading Project..." />
       </div>
     );
   }
@@ -128,11 +126,7 @@ function ProjectsGalleryInner() {
       {notConfigured ? (
         <NotConfigured service="Firestore" />
       ) : authLoading || (firebaseUser && isLoading) ? (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-          <CardSkeleton />
-          <CardSkeleton />
-          <CardSkeleton />
-        </div>
+        <CardSkeleton label="Loading Projects..." />
       ) : !firebaseUser ? (
         <EmptyState
           icon={<Code2 size={22} />}

@@ -18,7 +18,7 @@ import {
 import { clientDb } from "@/lib/firebase/client";
 import { COLLECTIONS } from "@/lib/firebase/collections";
 import { useLiveQuery } from "@/lib/data/live";
-import { Avatar, EmptyState, Skeleton } from "@/components/ui";
+import { Avatar, CardSkeleton, EmptyState } from "@/components/ui";
 import { useAuth } from "@/components/providers/AuthProvider";
 import type { Project, UserProfile } from "@/types";
 
@@ -105,11 +105,7 @@ export function LiveCommunityShowcase() {
           </div>
 
           {firebaseUser && projLoading ? (
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-              {Array.from({ length: 3 }).map((_, i) => (
-                <Skeleton key={i} className="h-44 rounded-2xl" />
-              ))}
-            </div>
+            <CardSkeleton label="Loading Projects..." />
           ) : !projects || projects.length === 0 ? (
             <EmptyState
               icon={<Code2 size={22} />}
@@ -167,11 +163,7 @@ export function LiveCommunityShowcase() {
           </div>
 
           {buildersLoading ? (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-              {Array.from({ length: 3 }).map((_, i) => (
-                <Skeleton key={i} className="h-36 rounded-2xl" />
-              ))}
-            </div>
+            <CardSkeleton label="Loading Builders..." />
           ) : !builders || builders.length === 0 ? (
             <EmptyState
               icon={<Users size={22} />}

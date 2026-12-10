@@ -3,7 +3,7 @@
 import { Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { collection, orderBy, query } from "firebase/firestore";
-import { Mail, Megaphone, Pin, Send } from "lucide-react";
+import { Mail, Megaphone, MessageSquare, Pin, Send } from "lucide-react";
 import { clientDb, firebaseReady } from "@/lib/firebase/client";
 import { COLLECTIONS, SUB } from "@/lib/firebase/collections";
 import { useAuth } from "@/components/providers/AuthProvider";
@@ -65,6 +65,30 @@ function AnnouncementsInner() {
     } finally {
       setPosting(false);
     }
+  }
+
+  const activeEvent = (events ?? []).find((e) => e.id === hackathonId);
+
+  function shareAnnouncementToWhatsApp(annTitle: string, annBody: string) {
+    const eventName = activeEvent?.name || "HACKSYRA";
+    const text = `📣 *${annTitle}*\n_${eventName}_\n\n${annBody}${
+      activeEvent?.slug && typeof window !== "undefined"
+        ? `\n\n🔗 ${window.location.origin}/hackathons/${activeEvent.slug}`
+        : ""
+    }`;
+    if (typeof navigator !== "undefined" && navigator.clipboard) {
+      void navigator.clipboard.writeText(text).catch(() => {});
+    }
+    const targetUrl = activeEvent?.whatsappUrl?.trim()
+      ? activeEvent.whatsappUrl.trim()
+      : `https://wa.me/?text=${encodeURIComponent(text)}`;
+    if (typeof window !== "undefined") {
+      window.open(targetUrl, "_blank", "noopener,noreferrer");
+    }
+    toast.success(
+      activeEvent?.whatsappUrl ? "Opened WhatsApp Group!" : "Opened WhatsApp Share!",
+      "Announcement copied — paste & send in your WhatsApp group."
+    );
   }
 
   if (notConfigured) return <NotConfigured service="Firestore" />;
@@ -131,6 +155,18 @@ function AnnouncementsInner() {
                 </div>
                 <p className="text-[11px] text-slate-400">{formatInZone(toDate(a.createdAt))}</p>
                 <Markdown content={a.body} />
+                <div className="pt-2 border-t border-slate-100 flex justify-end">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => shareAnnouncementToWhatsApp(a.title, a.body)}
+                    leftIcon={<MessageSquare size={13} />}
+                    className="!rounded-full !border-emerald-300 !bg-emerald-50 !text-emerald-800 !font-bold hover:!bg-emerald-600 hover:!text-white hover:!border-transparent"
+                  >
+                    Share on WhatsApp Group
+                  </Button>
+                </div>
               </div>
             ))
           )}

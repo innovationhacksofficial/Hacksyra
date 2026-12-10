@@ -193,10 +193,7 @@ export default function MyHackathonsPage() {
       />
 
       {isLoading ? (
-        <div className="space-y-4">
-          <CardSkeleton />
-          <CardSkeleton />
-        </div>
+        <CardSkeleton label="Loading Hackathons..." />
       ) : filtered.length === 0 ? (
         <EmptyState
           icon={<Calendar size={22} />}

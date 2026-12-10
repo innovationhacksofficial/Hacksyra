@@ -611,11 +611,7 @@ export function HackathonsDiscovery() {
             ) : error ? (
               <ErrorState message={error.message} />
             ) : isLoading ? (
-              <div className="space-y-4">
-                {Array.from({ length: 4 }).map((_, i) => (
-                  <CardSkeleton key={i} />
-                ))}
-              </div>
+              <CardSkeleton label="Loading Hackathons..." />
             ) : filtered.length === 0 ? (
               <EmptyState
                 title="No matching hackathons"

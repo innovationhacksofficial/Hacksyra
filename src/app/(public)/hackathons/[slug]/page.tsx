@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { adminDb, isAdminConfigured } from "@/lib/firebase/admin";
 import { COLLECTIONS } from "@/lib/firebase/collections";
 import { HackathonDetailClient } from "@/components/hackathons/HackathonDetailClient";
-import { Skeleton } from "@/components/ui";
+import { OrbLoader } from "@/components/ui";
 import {
   buildBreadcrumbJsonLd,
   buildHackathonEventJsonLd,
@@ -96,7 +96,7 @@ export default async function HackathonPage({ params }: { params: Promise<{ slug
           dangerouslySetInnerHTML={{ __html: serializeJsonLd(eventSchema) }}
         />
       )}
-      <Suspense fallback={<div className="container-app py-10"><Skeleton className="h-96 rounded-2xl" /></div>}>
+      <Suspense fallback={<OrbLoader fullScreen size="md" label="Loading Hackathon..." />}>
         <HackathonDetailClient slug={slug} />
       </Suspense>
     </>

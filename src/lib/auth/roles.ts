@@ -21,22 +21,23 @@ export function normalizeRole(role: unknown): UserRole {
   return typeof role === "string" && (ROLES as string[]).includes(role) ? (role as UserRole) : "participant";
 }
 
-/** Where to send a user after login, honouring a safe same-origin `next` param. */
+/** Where to send a user after login/signup when no safe same-origin `next` path is provided. */
 export function homeForRole(role: UserRole | string | undefined | null): string {
   if (isAdminRole(role)) return "/admin";
   if (role === "organizer") return "/organizer";
   if (role === "judge") return "/judge";
-  return "/dashboard";
+  return "/";
 }
 
 /**
  * Computes the post-authentication destination.
- * Admins are never sent to /onboarding or non-admin user workspaces.
+ * Students/participants go directly to Home (`/`), organizers go to Organizer Console (`/organizer`),
+ * judges go to `/judge`, and admins go to `/admin`.
  */
 export function resolvePostSignInPath(
   role: UserRole | string | undefined | null,
   next: string | null | undefined,
-  isNewUser: boolean
+  _isNewUser?: boolean
 ): string {
   const safe = safeNext(next);
   if (role === "super_admin") {
@@ -48,7 +49,7 @@ export function resolvePostSignInPath(
   if (role === "judge") {
     return safe ?? "/judge";
   }
-  return safe ?? (isNewUser ? "/onboarding" : homeForRole(role));
+  return safe ?? homeForRole(role);
 }
 
 export function safeNext(next: string | null | undefined): string | null {

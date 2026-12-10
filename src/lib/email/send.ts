@@ -17,6 +17,8 @@ export type SendEmailInput = {
 
 export type SendEmailResult = { sent: boolean; id?: string; reason?: string; provider?: "brevo" | "resend" | "none" };
 
+const VERIFIED_BREVO_FALLBACK_EMAIL = "contact@innovationhacks.in";
+
 function parseSender(raw: string, fallbackName: string): { name: string; email: string } {
   const match = raw.match(/^(.*?)\s*<([^>]+)>$/);
   if (match) {
@@ -39,7 +41,35 @@ function resolveBrevoSender(): { name: string; email: string } {
   }
   const resendFallback = process.env.RESEND_FROM_EMAIL?.trim();
   if (resendFallback) return { name, email: resendFallback };
-  return { name, email: "support@innovationhacks.in" };
+  return { name, email: VERIFIED_BREVO_FALLBACK_EMAIL };
+}
+
+async function sendViaBrevo(
+  sender: { name: string; email: string },
+  to: string[],
+  input: SendEmailInput
+): Promise<SendEmailResult> {
+  const res = await fetch("https://api.brevo.com/v3/smtp/email", {
+    method: "POST",
+    headers: {
+      accept: "application/json",
+      "api-key": serverEnv.brevoApiKey.trim(),
+      "content-type": "application/json",
+    },
+    body: JSON.stringify({
+      sender,
+      to: to.map((email) => ({ email })),
+      subject: input.subject,
+      htmlContent: input.html,
+      ...(input.text ? { textContent: input.text } : {}),
+      ...(input.replyTo ? { replyTo: { email: input.replyTo } } : {}),
+      ...(input.tag ? { tags: [input.tag.replace(/[^a-zA-Z0-9_-]/g, "_")] } : {}),
+    }),
+  });
+  const json = (await res.json().catch(() => ({}))) as { messageId?: string; message?: string };
+  return res.ok
+    ? { sent: true, id: json.messageId, provider: "brevo" }
+    : { sent: false, reason: json.message || `Brevo HTTP ${res.status}`, provider: "brevo" };
 }
 
 /**
@@ -51,36 +81,27 @@ export async function sendEmail(input: SendEmailInput): Promise<SendEmailResult>
   const to = Array.isArray(input.to) ? input.to.map((e) => e.trim()).filter(Boolean) : [input.to.trim()].filter(Boolean);
   if (!to.length) return { sent: false, reason: "no_recipient", provider: "none" };
 
-  let result: SendEmailResult;
+  let result: SendEmailResult = { sent: false, reason: "not_configured", provider: "none" };
 
   if (isBrevoConfigured()) {
     try {
-      const sender = resolveBrevoSender();
-      const res = await fetch("https://api.brevo.com/v3/smtp/email", {
-        method: "POST",
-        headers: {
-          accept: "application/json",
-          "api-key": serverEnv.brevoApiKey.trim(),
-          "content-type": "application/json",
-        },
-        body: JSON.stringify({
-          sender,
-          to: to.map((email) => ({ email })),
-          subject: input.subject,
-          htmlContent: input.html,
-          ...(input.text ? { textContent: input.text } : {}),
-          ...(input.replyTo ? { replyTo: { email: input.replyTo } } : {}),
-          ...(input.tag ? { tags: [input.tag.replace(/[^a-zA-Z0-9_-]/g, "_")] } : {}),
-        }),
-      });
-      const json = (await res.json().catch(() => ({}))) as { messageId?: string; message?: string };
-      result = res.ok
-        ? { sent: true, id: json.messageId, provider: "brevo" }
-        : { sent: false, reason: json.message || `Brevo HTTP ${res.status}`, provider: "brevo" };
+      const primarySender = resolveBrevoSender();
+      result = await sendViaBrevo(primarySender, to, input);
+
+      // If primary sender was rejected by Brevo, retry once with verified sender contact@innovationhacks.in
+      if (!result.sent && primarySender.email.toLowerCase() !== VERIFIED_BREVO_FALLBACK_EMAIL) {
+        result = await sendViaBrevo(
+          { name: primarySender.name, email: VERIFIED_BREVO_FALLBACK_EMAIL },
+          to,
+          { ...input, replyTo: input.replyTo || primarySender.email }
+        );
+      }
     } catch (e) {
       result = { sent: false, reason: e instanceof Error ? e.message : "brevo_send_failed", provider: "brevo" };
     }
-  } else if (isResendConfigured()) {
+  }
+
+  if (!result.sent && isResendConfigured()) {
     try {
       resend ??= new Resend(serverEnv.resendApiKey);
       const { data, error } = await resend.emails.send({
@@ -98,7 +119,7 @@ export async function sendEmail(input: SendEmailInput): Promise<SendEmailResult>
     } catch (e) {
       result = { sent: false, reason: e instanceof Error ? e.message : "send_failed", provider: "resend" };
     }
-  } else {
+  } else if (!isBrevoConfigured() && !isResendConfigured()) {
     console.info(`[email:not-configured] "${input.subject}" → ${to.join(", ")}`);
     result = { sent: false, reason: "not_configured", provider: "none" };
   }
@@ -121,4 +142,3 @@ export async function sendEmail(input: SendEmailInput): Promise<SendEmailResult>
   }
   return result;
 }
-

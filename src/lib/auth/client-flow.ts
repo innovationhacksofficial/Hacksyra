@@ -51,9 +51,9 @@ export async function completeSignIn(
     if (opts.loginView === "judge") {
       redirectTo = role === "judge" ? "/judge" : `${homeForRole(role)}?denied=judge`;
     } else if (opts.loginView === "organizer") {
-      redirectTo = isNewUser ? "/onboarding?next=%2Forganizer" : "/organizer";
+      redirectTo = "/organizer";
     } else {
-      redirectTo = isNewUser ? "/onboarding" : "/dashboard";
+      redirectTo = "/";
     }
   }
   return { role, redirectTo, isNewUser };

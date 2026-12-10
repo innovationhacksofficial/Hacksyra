@@ -26,6 +26,7 @@ import { useAuth } from "@/components/providers/AuthProvider";
 import { PUBLIC_NAV } from "@/components/layout/nav-config";
 import { NotificationBell } from "@/components/ui/NotificationBell";
 import { Avatar } from "@/components/ui/Primitives";
+import { OrbLoader } from "@/components/ui/OrbLoader";
 import { CommandSearch } from "@/components/layout/CommandSearch";
 
 export function SiteHeader() {
@@ -185,7 +186,9 @@ export function SiteHeader() {
             )}
 
             {loading ? (
-              <div className="w-20 h-9 sm:h-10 rounded-full skeleton" />
+              <div className="px-2">
+                <OrbLoader size="xs" />
+              </div>
             ) : firebaseUser ? (
               <div className="flex items-center gap-1.5">
                 {(!isAdmin || isSuperAdmin) && (

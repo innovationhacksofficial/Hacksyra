@@ -8,7 +8,7 @@ import { sendEmailVerification } from "firebase/auth";
 import { MailCheck, RefreshCw, ArrowRight, AlertCircle } from "lucide-react";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { completeSignIn } from "@/lib/auth/client-flow";
-import { Button } from "@/components/ui";
+import { Button, OrbLoader } from "@/components/ui";
 
 function VerifyEmailInner() {
   const router = useRouter();
@@ -139,7 +139,7 @@ function VerifyEmailInner() {
 
 export default function VerifyEmailPage() {
   return (
-    <Suspense fallback={<div className="max-w-md mx-auto card h-80 skeleton" />}>
+    <Suspense fallback={<OrbLoader fullScreen size="md" label="Loading Email Verification..." />}>
       <VerifyEmailInner />
     </Suspense>
   );

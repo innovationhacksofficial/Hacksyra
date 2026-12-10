@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { nanoid } from "nanoid";
 import { adminDb, FieldValue, Timestamp } from "@/lib/firebase/admin";
-import { COLLECTIONS } from "@/lib/firebase/collections";
+import { COLLECTIONS, SUB } from "@/lib/firebase/collections";
 import { isAdminRole } from "@/lib/auth/roles";
 import { audit } from "@/lib/server/audit";
 import { notify } from "@/lib/server/notify";
@@ -30,7 +30,9 @@ export const POST = route<z.infer<typeof Body>, { id: string }>(
     const hSnap = await hRef.get();
     if (!hSnap.exists) throw Errors.notFound("Hackathon not found.");
     const h = hSnap.data() as Hackathon;
-    if (!isAdminRole(user!.role) && h.organizerId !== user!.uid) throw Errors.forbidden();
+    if (!isAdminRole(user!.role) && h.organizerId !== user!.uid && !(h.coOrganizerIds ?? []).includes(user!.uid)) {
+      throw Errors.forbidden();
+    }
 
     const now = FieldValue.serverTimestamp();
     const batch = db.batch();
@@ -40,12 +42,16 @@ export const POST = route<z.infer<typeof Body>, { id: string }>(
     prev.docs.forEach((d) => batch.delete(d.ref));
 
     const winnerUserIds = new Set<string>();
-    for (const w of body.winners) {
+    const summaryLines: string[] = [];
+
+    for (let i = 0; i < body.winners.length; i++) {
+      const w = body.winners[i];
       const subRef = db.collection(COLLECTIONS.SUBMISSIONS).doc(w.submissionId);
       const subSnap = await subRef.get();
       if (!subSnap.exists) continue;
       const sub = subSnap.data()!;
       const wid = `win_${nanoid(10)}`;
+      const rank = w.rank ?? i + 1;
       batch.set(db.collection(COLLECTIONS.WINNERS).doc(wid), {
         id: wid,
         hackathonId: params.id,
@@ -58,13 +64,29 @@ export const POST = route<z.infer<typeof Body>, { id: string }>(
         memberIds: sub.memberIds ?? [],
         prizeId: w.prizeId ?? null,
         prizeName: w.prizeName,
-        rank: w.rank ?? null,
+        rank,
         finalScore: sub.finalScore ?? null,
         announcedAt: now,
       });
-      batch.update(subRef, { status: "winner", rank: w.rank ?? null, updatedAt: now });
+      batch.update(subRef, { status: "winner", rank, prizeName: w.prizeName, updatedAt: now });
+      const medal = rank === 1 ? "🥇" : rank === 2 ? "🥈" : rank === 3 ? "🥉" : "🏆";
+      summaryLines.push(`${medal} ${w.prizeName}: ${sub.projectTitle || "Winning Project"}${sub.teamName ? ` (${sub.teamName})` : ""}`);
       (sub.memberIds as string[] | undefined)?.forEach((u) => winnerUserIds.add(u));
     }
+
+    // Post an official announcement update on the hackathon timeline
+    const annId = `ann_${nanoid(10)}`;
+    batch.set(hRef.collection(SUB.ANNOUNCEMENTS).doc(annId), {
+      id: annId,
+      hackathonId: params.id,
+      authorId: user!.uid,
+      title: `🏆 Official Winners Announced for ${h.name}!`,
+      body: `Official winners are now live:\n\n${summaryLines.join("\n")}\n\nCongratulations to every builder and team!`,
+      pinned: true,
+      emailed: true,
+      createdAt: now,
+      updatedAt: now,
+    });
 
     const deleteAfterTs = Timestamp.fromMillis(Date.now() + POST_WINNER_RETENTION_MS);
     batch.update(hRef, {
@@ -79,17 +101,17 @@ export const POST = route<z.infer<typeof Body>, { id: string }>(
 
     await audit({ actorId: user!.uid, action: "hackathon.results_published", resource: "hackathons", resourceId: params.id, metadata: { count: body.winners.length }, req });
 
-    // Notify registrants
+    // Notify registrants via in-app bell + Brevo email
     const regsSnap = await db.collection(COLLECTIONS.REGISTRATIONS).where("hackathonId", "==", params.id).limit(500).get();
     const eligible = regsSnap.docs.filter((d) => ["confirmed", "checked_in"].includes(String(d.data().status ?? "")));
-    await Promise.all(
+    await Promise.allSettled(
       eligible.map((r) => {
         const uid = (r.data() as { userId: string }).userId;
         return notify({
           userId: uid,
           type: "results_published",
           title: winnerUserIds.has(uid) ? `🏆 Congratulations! You won at ${h.name}!` : `Results announced for ${h.name}`,
-          message: "Check out the winning projects and leaderboard.",
+          message: "Check out the winning projects and official podium.",
           linkUrl: `/hackathons/${h.slug}?tab=winners`,
           hackathonId: params.id,
           email: { subject: `Results are out: ${h.name}`, replyTo: "support@innovationhacks.in" },
@@ -100,4 +122,3 @@ export const POST = route<z.infer<typeof Body>, { id: string }>(
     return { ok: true, count: body.winners.length };
   }
 );
-

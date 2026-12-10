@@ -98,11 +98,7 @@ export function LiveHackathonSections() {
         ) : error ? (
           <ErrorState message={error.message} />
         ) : isLoading ? (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 3xl:grid-cols-4 gap-5">
-            {Array.from({ length: 6 }).map((_, i) => (
-              <CardSkeleton key={i} />
-            ))}
-          </div>
+          <CardSkeleton label="Loading Live Hackathons..." />
         ) : filtered.length === 0 ? (
           <EmptyState
             title="No hackathons match this filter yet"

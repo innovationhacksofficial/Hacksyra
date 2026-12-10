@@ -1,50 +1,57 @@
+"use client";
+
 import type { ReactNode } from "react";
 import { AlertCircle, Inbox, RefreshCw, Wrench } from "lucide-react";
 import { Button } from "./Button";
+import { OrbLoader } from "./OrbLoader";
 
 export function Skeleton({ className = "h-4 w-full" }: { className?: string }) {
-  return <div className={`skeleton-shimmer rounded-xl ${className}`} aria-hidden />;
-}
-
-export function CardSkeleton({ lines = 3 }: { lines?: number }) {
+  const inlineCompact = /\b(h-[1-9]|w-1[0-6]|w-20)\b/.test(className);
   return (
-    <div className="card p-5 space-y-3" aria-busy="true">
-      <Skeleton className="h-36 w-full rounded-xl" />
-      <Skeleton className="h-5 w-3/4" />
-      {Array.from({ length: lines }).map((_, i) => (
-        <Skeleton key={i} className={`h-3.5 ${i === lines - 1 ? "w-1/2" : "w-full"}`} />
-      ))}
+    <div
+      className={`flex items-center justify-center rounded-2xl ${
+        inlineCompact ? "py-0.5" : "py-10 bg-white/90 border border-[#DCE9FF] w-full"
+      } ${className}`}
+      role="status"
+      aria-live="polite"
+    >
+      <OrbLoader size={inlineCompact ? "xs" : "md"} label={inlineCompact ? undefined : "Loading..."} />
     </div>
   );
 }
 
-export function ListSkeleton({ rows = 4 }: { rows?: number }) {
+export function CardSkeleton({ label = "Loading..." }: { lines?: number; label?: string }) {
   return (
-    <div className="space-y-3" aria-busy="true">
-      {Array.from({ length: rows }).map((_, i) => (
-        <div key={i} className="card p-4 flex items-center gap-4">
-          <Skeleton className="w-12 h-12 rounded-xl shrink-0" />
-          <div className="flex-1 space-y-2">
-            <Skeleton className="h-4 w-2/5" />
-            <Skeleton className="h-3 w-3/5" />
-          </div>
-          <Skeleton className="h-8 w-20 rounded-lg hidden sm:block" />
-        </div>
-      ))}
+    <div
+      className="col-span-full card p-8 sm:p-10 border-[#DCE9FF] flex items-center justify-center"
+      role="status"
+      aria-busy="true"
+    >
+      <OrbLoader size="md" label={label} />
     </div>
   );
 }
 
-export function StatSkeleton({ count = 4 }: { count?: number }) {
+export function ListSkeleton({ label = "Loading..." }: { rows?: number; label?: string }) {
   return (
-    <div className="grid grid-cols-2 lg:grid-cols-4 gap-4" aria-busy="true">
-      {Array.from({ length: count }).map((_, i) => (
-        <div key={i} className="card p-5 space-y-2.5">
-          <Skeleton className="h-3.5 w-24" />
-          <Skeleton className="h-8 w-20" />
-          <Skeleton className="h-3 w-28" />
-        </div>
-      ))}
+    <div
+      className="col-span-full card p-8 sm:p-10 border-[#DCE9FF] flex items-center justify-center"
+      role="status"
+      aria-busy="true"
+    >
+      <OrbLoader size="md" label={label} />
+    </div>
+  );
+}
+
+export function StatSkeleton({ label = "Loading stats..." }: { count?: number; label?: string }) {
+  return (
+    <div
+      className="col-span-full card p-8 sm:p-10 border-[#DCE9FF] flex items-center justify-center"
+      role="status"
+      aria-busy="true"
+    >
+      <OrbLoader size="md" label={label} />
     </div>
   );
 }

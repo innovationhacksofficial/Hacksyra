@@ -146,12 +146,7 @@ export default function ParticipantOverviewPage() {
 
       {/* KPI Grid */}
       {regsLoading ? (
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-          <StatSkeleton />
-          <StatSkeleton />
-          <StatSkeleton />
-          <StatSkeleton />
-        </div>
+        <StatSkeleton label="Loading Workspace..." />
       ) : (
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
           <StatCard label="Registered Events" value={<AnimatedNumber value={activeRegs.length} />} icon={<Calendar size={18} />} tone="blue" />

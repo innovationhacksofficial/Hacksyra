@@ -224,8 +224,19 @@ export default function RegisterHackathonPage() {
   // Inline post-registration team setup, roster & project submission stepper states
   const [submissionStep, setSubmissionStep] = useState<"team" | "overview" | "details" | "submit">("team");
   const [newTeamName, setNewTeamName] = useState("");
+  const [joinTeamCode, setJoinTeamCode] = useState("");
   const [inviteEmail, setInviteEmail] = useState("");
+  const [resendingInviteEmail, setResendingInviteEmail] = useState<string | null>(null);
   const [teamBusy, setTeamBusy] = useState(false);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const codeParam = new URLSearchParams(window.location.search).get("code");
+    if (codeParam && codeParam.trim()) {
+      setJoinTeamCode(codeParam.trim().toUpperCase());
+      setParticipationMode("team");
+    }
+  }, []);
   const [teamMembers, setTeamMembers] = useState<TeamMemberSummary[]>([]);
   const [teamInvites, setTeamInvites] = useState<TeamInviteSummary[]>([]);
   const [loadingMembers, setLoadingMembers] = useState(false);
@@ -443,31 +454,65 @@ export default function RegisterHackathonPage() {
     }
   }
 
-  async function handleSendTeamInvite(e: React.FormEvent) {
+  async function handleQuickJoinTeam(e: React.FormEvent) {
     e.preventDefault();
-    if (!teamId || !inviteEmail.trim()) return;
-    const targetEmail = inviteEmail.trim();
+    const cleanCode = joinTeamCode.trim().toUpperCase();
+    if (!cleanCode) return;
     setTeamBusy(true);
     try {
-      const res = await api<{ ok: boolean; id: string; emailSent?: boolean }>(`/api/teams/${teamId}/invite`, {
+      await api("/api/teams/join", {
         method: "POST",
-        body: { email: targetEmail },
+        body: { inviteCode: cleanCode },
       });
-      setInviteEmail("");
+      setJoinTeamCode("");
+      toast.success("Joined team!", "Your team roster is now synced.");
+    } catch (err) {
+      toast.error("Couldn't join team", err instanceof Error ? err.message : undefined);
+    } finally {
+      setTeamBusy(false);
+    }
+  }
+
+  async function sendTeamInviteEmail(targetEmail: string, isResend = false) {
+    if (!teamId || !targetEmail.trim()) return;
+    const clean = targetEmail.trim();
+    if (isResend) setResendingInviteEmail(clean);
+    else setTeamBusy(true);
+    try {
+      const res = await api<{
+        ok: boolean;
+        id: string;
+        emailSent?: boolean;
+        emailProvider?: string;
+        emailError?: string;
+      }>(`/api/teams/${teamId}/invite`, {
+        method: "POST",
+        body: { email: clean },
+      });
+      if (!isResend) setInviteEmail("");
       await refreshTeamMembers();
       if (res.emailSent) {
-        toast.success("Teammate invited!", `Email invite sent to ${targetEmail}`);
-      } else {
         toast.success(
-          "Invitation created!",
-          `Share the invite link or have ${targetEmail} accept it in Dashboard → Teams.`
+          isResend ? "Invite email resent via Brevo!" : "Teammate invited via Brevo!",
+          `Email invitation sent to ${clean}`
+        );
+      } else {
+        toast.error(
+          "Invite saved, but email delivery failed",
+          res.emailError || `Share the invite link or have ${clean} accept it in Dashboard → Teams.`
         );
       }
     } catch (err) {
       toast.error("Couldn't invite teammate", err instanceof Error ? err.message : undefined);
     } finally {
       setTeamBusy(false);
+      setResendingInviteEmail(null);
     }
+  }
+
+  async function handleSendTeamInvite(e: React.FormEvent) {
+    e.preventDefault();
+    await sendTeamInviteEmail(inviteEmail, false);
   }
 
   async function handleSaveProjectOverview(e: React.FormEvent) {
@@ -1485,6 +1530,14 @@ export default function RegisterHackathonPage() {
                                   <span className="text-[10px] font-bold text-amber-700 bg-amber-50 px-1.5 py-0.5 rounded">
                                     Pending
                                   </span>
+                                  <button
+                                    type="button"
+                                    disabled={resendingInviteEmail === inv.inviteeEmail}
+                                    onClick={() => void sendTeamInviteEmail(inv.inviteeEmail, true)}
+                                    className="ml-1 px-2 py-0.5 rounded-md bg-[#EEF4FF] hover:bg-[#1565D8] hover:text-white text-[#1565D8] text-[10px] font-bold transition-colors disabled:opacity-50"
+                                  >
+                                    {resendingInviteEmail === inv.inviteeEmail ? "Sending..." : "Resend"}
+                                  </button>
                                 </span>
                               ))}
                             </div>
@@ -1493,19 +1546,34 @@ export default function RegisterHackathonPage() {
                       </div>
                     </div>
                   ) : (
-                    <form onSubmit={handleQuickCreateTeam} className="flex flex-col sm:flex-row gap-2">
-                      <div className="flex-1">
-                        <Input
-                          required
-                          placeholder="Enter your team name (e.g. Neural Ninjas)"
-                          value={newTeamName}
-                          onChange={(e) => setNewTeamName(e.target.value)}
-                        />
-                      </div>
-                      <Button type="submit" className={PRIMARY_BTN_CLS} loading={teamBusy} leftIcon={<Plus size={14} />}>
-                        Create Team
-                      </Button>
-                    </form>
+                    <div className="space-y-3">
+                      <form onSubmit={handleQuickCreateTeam} className="flex flex-col sm:flex-row gap-2">
+                        <div className="flex-1">
+                          <Input
+                            required
+                            placeholder="Create a new team (e.g. Neural Ninjas)"
+                            value={newTeamName}
+                            onChange={(e) => setNewTeamName(e.target.value)}
+                          />
+                        </div>
+                        <Button type="submit" className={PRIMARY_BTN_CLS} loading={teamBusy} leftIcon={<Plus size={14} />}>
+                          Create Team
+                        </Button>
+                      </form>
+                      <form onSubmit={handleQuickJoinTeam} className="flex flex-col sm:flex-row gap-2 pt-2 border-t border-[#DCE9FF]">
+                        <div className="flex-1">
+                          <Input
+                            required
+                            placeholder="Or enter 8-char teammate invite code (e.g. NYJJ8BJL)"
+                            value={joinTeamCode}
+                            onChange={(e) => setJoinTeamCode(e.target.value.toUpperCase())}
+                          />
+                        </div>
+                        <Button type="submit" variant="secondary" className={SECONDARY_BTN_CLS} loading={teamBusy} leftIcon={<Users size={14} />}>
+                          Join with Code
+                        </Button>
+                      </form>
+                    </div>
                   )}
 
                   <div className="flex justify-end pt-3 border-t border-[#DCE9FF]">

@@ -1,8 +1,9 @@
 import "server-only";
 import { nanoid } from "nanoid";
 import { adminDb, FieldValue, Timestamp } from "@/lib/firebase/admin";
-import { COLLECTIONS } from "@/lib/firebase/collections";
+import { COLLECTIONS, SUB } from "@/lib/firebase/collections";
 import { isLive } from "@/lib/domain/status";
+import { aggregateScores, weightedScore } from "@/lib/domain/rubric";
 import { toMillis } from "@/lib/domain/dates";
 import { audit } from "@/lib/server/audit";
 import { notify } from "@/lib/server/notify";
@@ -13,9 +14,17 @@ type SubmissionRecord = SubmissionWithMeta & {
   judgeScoreCount?: number;
 };
 
+type EvalRecord = {
+  submissionId?: string;
+  scores?: { criterionId: string; score: number }[];
+  totalScore?: number;
+  hasConflict?: boolean;
+  isDraft?: boolean;
+};
+
 /**
  * Automatically announces winners once a hackathon's judging period has ended
- * (when scored submissions exist and winners haven't already been published).
+ * (when submitted entries exist and winners haven't already been published).
  * Organizers can still manually announce winners earlier via `/api/organizer/hackathons/[id]/winners`.
  */
 export async function autoAnnounceWinnersIfReady(
@@ -41,24 +50,73 @@ export async function autoAnnounceWinnersIfReady(
     return { announced: false, count: 0, reason: "judging_in_progress" };
   }
 
-  const subsSnap = await db
-    .collection(COLLECTIONS.SUBMISSIONS)
-    .where("hackathonId", "==", hackathonId)
-    .get();
+  const [subsSnap, evalsSnap] = await Promise.all([
+    db.collection(COLLECTIONS.SUBMISSIONS).where("hackathonId", "==", hackathonId).get(),
+    db.collection(COLLECTIONS.EVALUATIONS).where("hackathonId", "==", hackathonId).get(),
+  ]);
 
-  const scoredSubs = subsSnap.docs
+  const evalsBySub = new Map<string, EvalRecord[]>();
+  for (const d of evalsSnap.docs) {
+    const ev = d.data() as EvalRecord;
+    if (!ev.submissionId) continue;
+    const arr = evalsBySub.get(ev.submissionId) ?? [];
+    arr.push(ev);
+    evalsBySub.set(ev.submissionId, arr);
+  }
+
+  const validSubs = subsSnap.docs
     .map((d) => ({ ...(d.data() as SubmissionRecord), id: d.id }))
-    .filter((s) => s.status !== "draft" && s.status !== "withdrawn" && typeof s.finalScore === "number")
+    .filter((s) => s.status !== "draft" && s.status !== "withdrawn")
+    .map((s) => {
+      const subEvals = evalsBySub.get(s.id) ?? [];
+      const nonDraftEvals = subEvals.filter((e) => !e.isDraft);
+      const aggScore = aggregateScores(
+        nonDraftEvals.map((e) => ({
+          totalScore: e.totalScore ?? 0,
+          hasConflict: e.hasConflict,
+          isDraft: e.isDraft,
+        }))
+      );
+      // Fallback compute weighted score if totalScore was zeroed by conflict or missing finalScore
+      let rawFallback = 0;
+      if (nonDraftEvals.length > 0 && h.judgingCriteria?.length) {
+        const computed = nonDraftEvals.map((e) =>
+          typeof e.totalScore === "number" && e.totalScore > 0
+            ? e.totalScore
+            : Array.isArray(e.scores) && e.scores.length > 0
+              ? weightedScore(h.judgingCriteria ?? [], e.scores)
+              : 0
+        );
+        rawFallback = Math.round((computed.reduce((sum, n) => sum + n, 0) / computed.length) * 100) / 100;
+      }
+      const hasValidScore = typeof s.finalScore === "number" || aggScore !== null;
+      const effectiveScore =
+        typeof s.finalScore === "number"
+          ? s.finalScore
+          : aggScore !== null
+            ? aggScore
+            : rawFallback;
+      return {
+        sub: s,
+        hasValidScore,
+        effectiveScore,
+        rawFallback,
+        evalCount: nonDraftEvals.length,
+      };
+    })
     .sort((a, b) => {
-      const scoreDiff = (b.finalScore ?? 0) - (a.finalScore ?? 0);
+      if (a.hasValidScore !== b.hasValidScore) return a.hasValidScore ? -1 : 1;
+      const scoreDiff = b.effectiveScore - a.effectiveScore;
       if (scoreDiff !== 0) return scoreDiff;
-      const countDiff = (b.judgeScoreCount ?? 0) - (a.judgeScoreCount ?? 0);
+      const rawDiff = b.rawFallback - a.rawFallback;
+      if (rawDiff !== 0) return rawDiff;
+      const countDiff = (b.sub.judgeScoreCount ?? b.evalCount) - (a.sub.judgeScoreCount ?? a.evalCount);
       if (countDiff !== 0) return countDiff;
-      return (toMillis(a.submittedAt) ?? Number.MAX_SAFE_INTEGER) - (toMillis(b.submittedAt) ?? Number.MAX_SAFE_INTEGER);
+      return (toMillis(a.sub.submittedAt) ?? Number.MAX_SAFE_INTEGER) - (toMillis(b.sub.submittedAt) ?? Number.MAX_SAFE_INTEGER);
     });
 
-  if (scoredSubs.length === 0) {
-    return { announced: false, count: 0, reason: "no_scored_submissions" };
+  if (validSubs.length === 0) {
+    return { announced: false, count: 0, reason: "no_submissions" };
   }
 
   const logRef = db.collection(COLLECTIONS.REMINDER_LOG).doc(`${hackathonId}_auto_winners`);
@@ -79,8 +137,8 @@ export async function autoAnnounceWinnersIfReady(
   if (!acquired) return { announced: false, count: 0, reason: "already_processed" };
 
   const sortedPrizes = [...(h.prizes ?? [])].sort((a, b) => (a.rank ?? 999) - (b.rank ?? 999));
-  const maxWinners = Math.min(Math.max(1, sortedPrizes.length || 3), scoredSubs.length);
-  const selectedSubs = scoredSubs.slice(0, maxWinners);
+  const maxWinners = Math.min(Math.max(1, sortedPrizes.length || 3), validSubs.length);
+  const selectedSubs = validSubs.slice(0, maxWinners);
 
   const serverNow = FieldValue.serverTimestamp();
   const batch = db.batch();
@@ -89,13 +147,18 @@ export async function autoAnnounceWinnersIfReady(
   existingWinners.docs.forEach((d) => batch.delete(d.ref));
 
   const winnerUserIds = new Set<string>();
-  selectedSubs.forEach((sub, idx) => {
+  const summaryLines: string[] = [];
+
+  selectedSubs.forEach((entry, idx) => {
+    const sub = entry.sub;
     const rank = idx + 1;
     const prize = sortedPrizes.find((p) => p.rank === rank) ?? sortedPrizes[idx];
     const wid = `win_${nanoid(10)}`;
     const prizeName =
       prize?.name ||
       (rank === 1 ? "1st Place Winner" : rank === 2 ? "2nd Place Winner" : rank === 3 ? "3rd Place Winner" : `Winner #${rank}`);
+
+    const finalScore = entry.effectiveScore > 0 ? entry.effectiveScore : sub.finalScore ?? null;
 
     batch.set(db.collection(COLLECTIONS.WINNERS).doc(wid), {
       id: wid,
@@ -110,17 +173,36 @@ export async function autoAnnounceWinnersIfReady(
       prizeId: prize?.id ?? null,
       prizeName,
       rank,
-      finalScore: sub.finalScore ?? null,
+      finalScore,
       announcedAt: serverNow,
     });
 
     batch.update(db.collection(COLLECTIONS.SUBMISSIONS).doc(sub.id), {
       status: "winner",
       rank,
+      prizeName,
+      ...(typeof finalScore === "number" ? { finalScore } : {}),
       updatedAt: serverNow,
     });
 
+    const medal = rank === 1 ? "🥇" : rank === 2 ? "🥈" : rank === 3 ? "🥉" : "🏆";
+    summaryLines.push(`${medal} ${prizeName}: ${sub.projectTitle || "Winning Project"}${sub.teamName ? ` (${sub.teamName})` : ""}`);
+
     (sub.memberIds ?? []).forEach((uid: string) => winnerUserIds.add(uid));
+  });
+
+  // Also publish an official pinned announcement update on the hackathon timeline
+  const annId = `ann_${nanoid(10)}`;
+  batch.set(hRef.collection(SUB.ANNOUNCEMENTS).doc(annId), {
+    id: annId,
+    hackathonId,
+    authorId: "system_auto",
+    title: `🏆 Official Winners Announced for ${h.name}!`,
+    body: `The judging period has concluded and official winners are now live:\n\n${summaryLines.join("\n")}\n\nCongratulations to every builder and team!`,
+    pinned: true,
+    emailed: true,
+    createdAt: serverNow,
+    updatedAt: serverNow,
   });
 
   const deleteAfterTs = Timestamp.fromMillis(now + POST_WINNER_RETENTION_MS);

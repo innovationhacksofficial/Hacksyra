@@ -1,9 +1,10 @@
 import { Suspense } from "react";
 import { AuthFlipCard } from "@/components/auth/AuthFlipCard";
+import { OrbLoader } from "@/components/ui";
 
 export default function LoginPage() {
   return (
-    <Suspense fallback={<div className="bg-white rounded-3xl border border-slate-200 min-h-[600px] skeleton" />}>
+    <Suspense fallback={<OrbLoader fullScreen size="md" label="Loading Sign In..." />}>
       <AuthFlipCard initialMode="login" />
     </Suspense>
   );

@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import { HackathonsDiscovery } from "@/components/hackathons/HackathonsDiscovery";
-import { CardSkeleton } from "@/components/ui";
+import { CardSkeleton, OrbLoader } from "@/components/ui";
 import { buildBreadcrumbJsonLd, pageMetadata, serializeJsonLd } from "@/lib/seo";
 
 export const metadata: Metadata = pageMetadata({
@@ -32,10 +32,8 @@ export default function HackathonsPage() {
       />
       <Suspense
         fallback={
-          <div className="container-app py-10 grid grid-cols-1 md:grid-cols-3 gap-5">
-            <CardSkeleton />
-            <CardSkeleton />
-            <CardSkeleton />
+          <div className="container-app py-10">
+            <CardSkeleton label="Loading Hackathons..." />
           </div>
         }
       >
