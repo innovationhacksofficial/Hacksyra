@@ -1,10 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { pageMetadata } from "@/lib/seo";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMetadata({
   title: "Terms of Service",
-  description: "Platform rules, organizer obligations, and builder rights on HACKSYRA.",
-};
+  description: "Platform rules, organizer obligations, and builder rights on HACKSYRA by Innovation Hacks.",
+  path: "/terms",
+});
 
 export default function TermsPage() {
   return (

@@ -1,10 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { pageMetadata } from "@/lib/seo";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMetadata({
   title: "Privacy Policy",
-  description: "How Innovation Hacks collects, uses, and protects your data on HACKSYRA.",
-};
+  description: "How Innovation Hacks collects, uses, and protects your data on the HACKSYRA global innovation platform.",
+  path: "/privacy",
+});
 
 export default function PrivacyPage() {
   return (

@@ -8,44 +8,83 @@ import { AuthProvider } from "@/components/providers/AuthProvider";
 import { QueryProvider } from "@/components/providers/QueryProvider";
 import { WorkspaceDataWarmup } from "@/components/providers/WorkspaceDataWarmup";
 import { Toaster } from "@/components/ui/Toaster";
+import {
+  buildOrganizationJsonLd,
+  buildSoftwareAppJsonLd,
+  buildWebsiteJsonLd,
+  getSiteUrl,
+  GLOBAL_SEO_KEYWORDS,
+  serializeJsonLd,
+} from "@/lib/seo";
+
+const siteUrl = getSiteUrl();
 
 export const metadata: Metadata = {
-  metadataBase: new URL(process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000"),
+  metadataBase: new URL(siteUrl),
   title: {
-    default: "HACKSYRA — Discover, Build & Host Hackathons",
-    template: "%s | HACKSYRA",
+    default: "HACKSYRA — Global Innovation & 1st Hackathon Platform | Discover, Build & Host",
+    template: "%s | HACKSYRA — Global Innovation Platform",
   },
   description:
-    "Discover global hackathons, form dream teams, ship projects, and host events in minutes. An Innovation Hacks product.",
-  keywords: [
-    "hackathon",
-    "hackathons",
-    "India hackathons",
-    "developer competitions",
-    "host hackathon",
-    "builders",
-    "Innovation Hacks",
-  ],
+    "HACKSYRA by Innovation Hacks is the global innovation platform and global 1st hackathon ecosystem. Discover online & global hackathons, build in teams, showcase projects, get judged, and host live hackathons in minutes.",
+  applicationName: "HACKSYRA",
+  category: "technology",
+  classification: "Global Innovation Platform & Hackathon Ecosystem",
+  keywords: GLOBAL_SEO_KEYWORDS,
   authors: [{ name: "Innovation Hacks", url: "https://innovationhacks.in" }],
   creator: "Innovation Hacks",
   publisher: "Innovation Hacks",
+  alternates: {
+    canonical: "/",
+  },
   robots: {
     index: true,
     follow: true,
-    googleBot: { index: true, follow: true, "max-video-preview": -1, "max-image-preview": "large" },
+    googleBot: {
+      index: true,
+      follow: true,
+      "max-snippet": -1,
+      "max-video-preview": -1,
+      "max-image-preview": "large",
+    },
   },
   openGraph: {
     type: "website",
-    locale: "en_IN",
-    siteName: "HACKSYRA",
-    title: "HACKSYRA — Discover, Build & Host Hackathons",
-    description: "Discover global hackathons, build in teams, and host events in minutes.",
+    locale: "en_US",
+    alternateLocale: ["en_IN", "en_GB"],
+    url: siteUrl,
+    siteName: "HACKSYRA — Global Innovation Platform",
+    title: "HACKSYRA — Global Innovation & 1st Hackathon Platform",
+    description:
+      "Discover global hackathons, join coding sprints worldwide, showcase winning projects, and host your own hackathon in minutes on Innovation Hacks.",
+    images: [
+      {
+        url: `${siteUrl}/opengraph-image`,
+        width: 1200,
+        height: 630,
+        alt: "HACKSYRA — Global Innovation & Hackathon Platform by Innovation Hacks",
+      },
+    ],
   },
   twitter: {
     card: "summary_large_image",
-    title: "HACKSYRA — Discover, Build & Host Hackathons",
-    description: "Discover global hackathons, build in teams, and host events in minutes.",
+    title: "HACKSYRA — Global Innovation & 1st Hackathon Platform",
+    description:
+      "Discover global hackathons, form dream teams, ship projects, and host live events worldwide in minutes.",
+    images: [`${siteUrl}/opengraph-image`],
   },
+  ...(process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION || process.env.NEXT_PUBLIC_BING_VERIFICATION
+    ? {
+        verification: {
+          ...(process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION
+            ? { google: process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION }
+            : {}),
+          ...(process.env.NEXT_PUBLIC_BING_VERIFICATION
+            ? { other: { "msvalidate.01": process.env.NEXT_PUBLIC_BING_VERIFICATION } }
+            : {}),
+        },
+      }
+    : {}),
   icons: {
     icon: [
       { url: "/logos/favicon-32x32.png", sizes: "32x32", type: "image/png" },
@@ -65,9 +104,22 @@ export const viewport: Viewport = {
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
+  const structuredData = [
+    buildOrganizationJsonLd(),
+    buildWebsiteJsonLd(),
+    buildSoftwareAppJsonLd(),
+  ];
+
   return (
     <html lang="en" suppressHydrationWarning>
       <body className="font-sans antialiased bg-white text-slate-900">
+        {structuredData.map((schema, i) => (
+          <script
+            key={i}
+            type="application/ld+json"
+            dangerouslySetInnerHTML={{ __html: serializeJsonLd(schema) }}
+          />
+        ))}
         <ThemeProvider>
           <AuthProvider>
             <QueryProvider>

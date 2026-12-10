@@ -46,15 +46,15 @@ export function HomeHero() {
             className="lg:col-span-7 space-y-6"
           >
             <span className="section-tag">
-              <Sparkles size={13} /> Innovation Hacks · Real-Time Platform
+              <Sparkles size={13} /> Innovation Hacks · Global Innovation Platform
             </span>
 
             <h1 className="font-display font-bold text-3xl xs:text-4xl sm:text-5xl 3xl:text-6xl text-slate-900 tracking-tight leading-[1.08] text-balance">
-              Discover <span className="gradient-text">hackathons</span> — and anyone can host one.
+              Discover <span className="gradient-text">global hackathons</span> — and anyone can host one.
             </h1>
 
             <p className="text-slate-600 text-base sm:text-lg 3xl:text-xl leading-relaxed max-w-2xl">
-              Join live coding sprints, team up with builders across India and the world, ship projects, and launch your own verified hackathon in minutes.
+              Join the global 1st hackathon and innovation platform. Enter live coding sprints across India and the world, team up, ship projects, and launch your hackathon in minutes.
             </p>
 
             {/* Primary Dual CTAs */}

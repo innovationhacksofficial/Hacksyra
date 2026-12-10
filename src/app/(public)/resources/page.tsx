@@ -1,11 +1,14 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { BookOpen, CheckSquare, Compass, Gavel, QrCode, Rocket } from "lucide-react";
+import { pageMetadata } from "@/lib/seo";
 
-export const metadata: Metadata = {
-  title: "Resources & Playbooks",
-  description: "Guides and checklists for hosting high-impact hackathons and building winning submissions on HACKSYRA.",
-};
+export const metadata: Metadata = pageMetadata({
+  title: "Hackathon Resources & Playbooks",
+  description:
+    "Step-by-step guides and checklists for launching global hackathons, managing judging panels, and shipping winning submissions on HACKSYRA.",
+  path: "/resources",
+});
 
 const GUIDES = [
   {
