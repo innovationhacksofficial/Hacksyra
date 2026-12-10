@@ -5,14 +5,13 @@ import Image from "next/image";
 import { motion, useReducedMotion } from "framer-motion";
 import { ArrowRight, Plus, Compass, Sparkles, Trophy, Users, Rocket } from "lucide-react";
 import { useAuth } from "@/components/providers/AuthProvider";
-import { useListedHackathons, usePlatformStats } from "@/lib/data/hooks";
+import { usePlatformStats } from "@/lib/data/hooks";
 import { formatMoney } from "@/lib/domain/money";
 import { AnimatedNumber, Skeleton } from "@/components/ui";
 
 export function HomeHero() {
   const { firebaseUser } = useAuth();
   const { data: stats, isLoading: statsLoading } = usePlatformStats();
-  const { data: liveHackathons } = useListedHackathons({ limit: 3 });
   const reduced = useReducedMotion();
 
   const hostHref = firebaseUser ? "/organizer/create" : "/signup?role=organizer&next=/organizer/create";
@@ -28,8 +27,6 @@ export function HomeHero() {
     },
     { label: "Registrations", val: stats?.totalRegistrations ?? null, fmt: (n: number) => n.toLocaleString("en-IN"), icon: Rocket },
   ];
-
-  const featuredLive = liveHackathons?.[0];
 
   return (
     <section className="relative overflow-hidden bg-gradient-to-b from-[#EEF4FF] via-[#F7FAFF] to-white border-b border-slate-200/80 pt-10 sm:pt-14 pb-12 sm:pb-16">
@@ -99,36 +96,16 @@ export function HomeHero() {
             transition={{ duration: reduced ? 0.01 : 0.45, delay: 0.08, ease: [0.22, 1, 0.36, 1] }}
             className="lg:col-span-5"
           >
-            <div className="relative rounded-3xl overflow-hidden border border-slate-200 bg-slate-900 shadow-2xl aspect-[16/11] sm:aspect-[16/10]">
+            <div className="relative rounded-3xl overflow-hidden border border-slate-200 bg-slate-900 shadow-2xl aspect-[16/10] sm:aspect-[16/9]">
               <Image
-                src="/images/hacksyra_hero.jpg"
-                alt="Builders collaborating at a HACKSYRA hackathon"
+                src="/images/hacksyra_welcome_2026.png"
+                alt="WELCOME HACKERS — HACKSYRA 2026 Global Hackathon Platform"
                 fill
                 priority
+                unoptimized
                 sizes="(max-width: 1024px) 100vw, 45vw"
-                className="object-cover"
+                className="object-cover object-top"
               />
-              <div className="absolute inset-0 bg-gradient-to-t from-slate-950/75 via-slate-950/15 to-transparent" />
-
-              {featuredLive && (
-                <Link
-                  href={`/hackathons/${featuredLive.slug}`}
-                  className="absolute bottom-3 left-3 right-3 rounded-2xl bg-white/95 backdrop-blur-md p-3.5 shadow-lg border border-white flex items-center justify-between gap-3 group hover:bg-white transition-colors"
-                >
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-1.5 text-[11px] font-bold text-emerald-700">
-                      <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                      <span>LIVE ON HACKSYRA</span>
-                    </div>
-                    <p className="font-display font-bold text-sm text-slate-900 truncate mt-0.5 group-hover:text-[#1565D8]">
-                      {featuredLive.name}
-                    </p>
-                  </div>
-                  <span className="shrink-0 px-3 py-1.5 rounded-xl bg-[#EEF4FF] text-[#1565D8] text-xs font-bold flex items-center gap-1">
-                    View <ArrowRight size={12} />
-                  </span>
-                </Link>
-              )}
             </div>
           </motion.div>
         </div>
