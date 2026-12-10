@@ -570,7 +570,8 @@
 /* Mobile (<768px): 140px diagonal header on top, form below, vertical blur-slide stagger */
 @media (max-width: 767px) {
   .auth-card {
-    min-height: 0;
+    min-height: 100dvh;
+    border-width: 0;
   }
 
   .auth-panel-edge,

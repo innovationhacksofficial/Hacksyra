@@ -9,7 +9,7 @@ const poppins = Poppins({
 });
 
 export const metadata: Metadata = {
-  title: "Sign in | HACKSYRA",
+  title: "Sign In & Sign Up",
   description: "Sign in or create your HACKSYRA account to join hackathons, form teams, and host events.",
   robots: { index: false, follow: false },
 };

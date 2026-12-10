@@ -168,7 +168,7 @@ const UnderlineInput = forwardRef<HTMLInputElement, UnderlineFieldProps>(functio
         </span>
       </div>
       {error && (
-        <p role="alert" aria-live="polite" className="text-[11px] font-medium text-[var(--accent)] mt-1">
+        <p role="alert" aria-live="polite" className="text-[11px] font-semibold text-rose-500 mt-1">
           {error}
         </p>
       )}
@@ -662,12 +662,12 @@ export function AuthFlipCard({ initialMode }: { initialMode: "login" | "signup" 
 
   return (
     <div ref={rootRef} className="auth-root" data-theme={theme}>
-      {/* Floating Light / Dark theme toggle top-right */}
+      {/* Floating Light / Dark theme toggle top-right (sits in white form header on mobile to avoid overlapping top banner orb) */}
       <button
         type="button"
         onClick={() => setTheme((t) => (t === "light" ? "dark" : "light"))}
         aria-label={`Switch to ${theme === "light" ? "dark" : "light"} theme`}
-        className="fixed top-4 right-5 z-30 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold border border-[var(--line)] bg-[var(--card)] text-[var(--text)] shadow-sm hover:border-[var(--accent)] transition-colors"
+        className="absolute top-[154px] right-4 md:fixed md:top-4 md:right-5 z-30 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold border border-[var(--line)] bg-[var(--card)] text-[var(--text)] shadow-sm hover:border-[var(--accent)] transition-colors"
       >
         {theme === "light" ? <Moon size={13} className="text-[var(--accent)]" /> : <Sun size={13} className="text-[var(--accent)]" />}
         <span>{theme === "light" ? "Dark Neon" : "Light Blue"}</span>
