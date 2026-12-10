@@ -348,6 +348,9 @@ export type Hackathon = Timestamped & {
   resources?: HackathonResourceLink[];
   pricingDraft?: HackathonPricingDraft;
   resultsPublished?: boolean;
+  resultsPublishedAt?: Timestamp;
+  dataRetentionDeleteAt?: Timestamp;
+  dataPurgedAt?: Timestamp;
 
   // Derived / server-maintained
   totalPrizeInPaise?: number;

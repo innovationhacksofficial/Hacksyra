@@ -44,7 +44,6 @@ import { ImageUploader } from "./WizardShared";
 import type {
   EmbeddedPrize,
   EmbeddedSponsor,
-  EmbeddedTrack,
   Hackathon,
   HackathonPricingDraft,
   JudgeInvite,
@@ -778,7 +777,6 @@ function sortPrizesByRank(list: EmbeddedPrize[]): EmbeddedPrize[] {
 }
 
 export function Step6TracksPrizes({ data, patch }: StepProps) {
-  const tracks: EmbeddedTrack[] = data.tracks ?? [];
   const prizes: EmbeddedPrize[] = data.prizes ?? [];
   const sponsors: EmbeddedSponsor[] = data.sponsors ?? [];
 
@@ -806,66 +804,8 @@ export function Step6TracksPrizes({ data, patch }: StepProps) {
 
   return (
     <div className="space-y-6">
-      {/* Tracks */}
-      <div className="space-y-3">
-        <div className="flex items-center justify-between">
-          <div>
-            <h3 className="font-display font-bold text-sm text-slate-900">Tracks *</h3>
-            <p className="text-xs text-slate-500">Problem tracks builders submit into (at least 1 required).</p>
-          </div>
-          <Button
-            variant="secondary"
-            size="sm"
-            leftIcon={<Plus size={14} />}
-            className="!rounded-full hover:!border-[#1565D8]/50 hover:!text-[#1565D8]"
-            onClick={() => patch({ tracks: [...tracks, { id: nanoid(6), name: "", description: "" }] })}
-          >
-            Add track
-          </Button>
-        </div>
-
-        {tracks.map((t, idx) => (
-          <div key={t.id} className="p-4 rounded-2xl border border-slate-200 bg-white space-y-2.5">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-bold text-slate-400">Track #{idx + 1}</span>
-              <button
-                type="button"
-                onClick={() => patch({ tracks: tracks.filter((x) => x.id !== t.id) })}
-                className="text-xs text-red-600 hover:underline"
-              >
-                Remove
-              </button>
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <Input
-                label="Track Name"
-                placeholder="e.g. Generative AI Agents"
-                value={t.name}
-                onChange={(e) => patch({ tracks: tracks.map((x) => (x.id === t.id ? { ...x, name: e.target.value } : x)) })}
-              />
-              <Input
-                label="Sponsor (optional)"
-                placeholder="e.g. AWS"
-                value={t.sponsorName || ""}
-                onChange={(e) =>
-                  patch({ tracks: tracks.map((x) => (x.id === t.id ? { ...x, sponsorName: e.target.value } : x)) })
-                }
-              />
-            </div>
-            <Input
-              label="Description"
-              placeholder="What makes a winning project in this track?"
-              value={t.description}
-              onChange={(e) =>
-                patch({ tracks: tracks.map((x) => (x.id === t.id ? { ...x, description: e.target.value } : x)) })
-              }
-            />
-          </div>
-        ))}
-      </div>
-
       {/* Prizes */}
-      <div className="pt-4 border-t border-slate-200 space-y-3">
+      <div className="space-y-3">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <h3 className="font-display font-bold text-sm text-slate-900">Prizes *</h3>
@@ -874,10 +814,10 @@ export function Step6TracksPrizes({ data, patch }: StepProps) {
             </p>
           </div>
           <Button
-            variant="secondary"
+            variant="primary"
             size="sm"
             leftIcon={<Trophy size={14} />}
-            className="!rounded-full hover:!border-[#1565D8]/50 hover:!text-[#1565D8]"
+            className="!rounded-full !bg-gradient-to-r !from-[#1565D8] !to-[#0284C7] !text-white !border-0 !font-bold !shadow-[0_8px_20px_-6px_rgba(21,101,216,0.5)] hover:!shadow-[0_12px_26px_-6px_rgba(21,101,216,0.62)] hover:!-translate-y-0.5 active:!scale-[0.97] !transition-all !duration-200"
             onClick={() =>
               syncPrizes([
                 ...prizes,
@@ -890,7 +830,7 @@ export function Step6TracksPrizes({ data, patch }: StepProps) {
         </div>
 
         {/* Enable / Disable 1st, 2nd, 3rd Place Options */}
-        <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 flex flex-wrap items-center justify-between gap-3">
+        <div className="p-3.5 rounded-2xl bg-gradient-to-r from-[#F8FBFF] to-[#EEF4FF]/60 border border-[#DCE9FF] flex flex-wrap items-center justify-between gap-3">
           <div>
             <p className="text-xs font-bold text-slate-800">Winner Positions (Optional)</p>
             <p className="text-[11px] text-slate-500">Click to enable or disable 1st, 2nd, and 3rd prize slots.</p>
@@ -905,10 +845,10 @@ export function Step6TracksPrizes({ data, patch }: StepProps) {
                   role="switch"
                   aria-checked={active}
                   onClick={() => toggleRankPrize(pos.rank, pos.defaultName)}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border transition-colors ${
+                  className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-bold border transition-all duration-200 hover:-translate-y-0.5 active:scale-[0.97] cursor-pointer ${
                     active
-                      ? "bg-[#1565D8] text-white border-[#1565D8] shadow-xs"
-                      : "bg-white text-slate-700 border-slate-300 hover:border-[#1565D8] hover:text-[#1565D8]"
+                      ? "bg-gradient-to-r from-[#1565D8] to-[#0284C7] text-white border-transparent shadow-[0_6px_16px_-4px_rgba(21,101,216,0.45)]"
+                      : "bg-white text-slate-700 border-[#DCE9FF] hover:border-[#1565D8] hover:bg-[#EEF4FF] hover:text-[#1565D8]"
                   }`}
                 >
                   <span>{active ? "✓" : "+"}</span>
@@ -928,7 +868,7 @@ export function Step6TracksPrizes({ data, patch }: StepProps) {
               <button
                 type="button"
                 onClick={() => syncPrizes(prizes.filter((x) => x.id !== p.id))}
-                className="text-xs text-red-600 hover:underline"
+                className="inline-flex items-center px-3 py-1 rounded-full text-xs font-bold text-red-600 bg-red-50 hover:bg-red-100 transition-colors cursor-pointer"
               >
                 Remove
               </button>
@@ -1036,7 +976,7 @@ export function Step6TracksPrizes({ data, patch }: StepProps) {
             variant="secondary"
             size="sm"
             leftIcon={<Plus size={14} />}
-            className="!rounded-full hover:!border-[#1565D8]/50 hover:!text-[#1565D8]"
+            className="!rounded-full !border-[#DCE9FF] !bg-[#F8FBFF] !text-[#1565D8] !font-bold hover:!bg-gradient-to-r hover:!from-[#1565D8] hover:!to-[#0284C7] hover:!text-white hover:!border-transparent hover:!shadow-[0_8px_18px_-5px_rgba(21,101,216,0.45)] hover:!-translate-y-0.5 active:!scale-[0.97] !transition-all !duration-200"
             onClick={() => patch({ sponsors: [...sponsors, { id: nanoid(6), name: "", tier: "gold" }] })}
           >
             Add sponsor
@@ -1358,6 +1298,10 @@ export function Step8Pricing({ data, patch }: StepProps) {
   const { firebaseUser, user } = useAuth();
   const pricing: HackathonPricingDraft = data.pricingDraft ?? { isFree: true, currency: "INR", tiers: [], coupons: [] };
   const feeLockedAfterPublish = isLive(data.status);
+  const tz = data.eventTimezone || "Asia/Kolkata";
+  const localTz = viewerTimeZone();
+  const resultsVal = toDate(data.resultsAnnouncementDate as never);
+  const resultsInputVal = resultsVal ? utcToZonedInput(resultsVal, tz) : "";
 
   const { data: orgs } = useLiveQuery<Organization>(
     ["step8-org", firebaseUser?.uid ?? null],
@@ -1373,13 +1317,63 @@ export function Step8Pricing({ data, patch }: StepProps) {
 
   return (
     <div className="space-y-6">
+      {/* Winner Announcement Schedule right inside Publish step */}
+      <div className="rounded-2xl border border-[#B3D1FF] bg-gradient-to-br from-[#F8FBFF] via-white to-[#EEF4FF]/70 p-5 space-y-3">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <h3 className="font-display font-extrabold text-sm sm:text-base text-slate-900 flex items-center gap-2">
+              <Trophy size={16} className="text-amber-500" /> Winner Announcement Date &amp; Time
+            </h3>
+            <p className="text-xs text-slate-600 mt-0.5">
+              Once judging ends, winners are automatically announced on HACKSYRA (or you can announce early anytime from Judging &amp; Winners).
+            </p>
+          </div>
+          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#EEF4FF] border border-[#B3D1FF] text-[11px] font-bold text-[#1565D8] shrink-0">
+            <CalendarClock size={12} /> {tz}
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3 items-start">
+          <div className="form-field">
+            <label className="label">Winner Announcement Date ({tz})</label>
+            <input
+              type="datetime-local"
+              className="input"
+              value={resultsInputVal}
+              onChange={(e) => {
+                if (!e.target.value) {
+                  patch({ resultsAnnouncementDate: undefined });
+                  return;
+                }
+                const utc = zonedTimeToUtc(e.target.value, tz);
+                if (utc) patch({ resultsAnnouncementDate: Timestamp.fromDate(utc) });
+              }}
+            />
+            {resultsVal && (
+              <p className="hint">
+                Your local time: <strong>{formatInZone(resultsVal, localTz)}</strong>
+              </p>
+            )}
+          </div>
+          <div className="rounded-xl bg-white border border-slate-200/80 p-3.5 text-xs text-slate-600 space-y-1">
+            <p className="font-bold text-slate-800">Auto &amp; Early Announcement</p>
+            <p>
+              • Leave synced with or after Judging Ends for automatic ranking publication when judging closes.
+            </p>
+            <p>
+              • Want to announce sooner? Use <strong>Judging &amp; Winners</strong> in your Organizer Console before this date.
+            </p>
+          </div>
+        </div>
+      </div>
+
       {feeLockedAfterPublish && (
         <div className="p-4 rounded-2xl bg-amber-50 border border-amber-300 flex items-start gap-3">
           <Lock size={18} className="text-amber-700 shrink-0 mt-0.5" />
           <div className="text-xs sm:text-sm text-amber-950">
             <p className="font-bold">Registration Fee Locked After Publishing</p>
             <p className="mt-0.5 text-amber-900">
-              Once a hackathon is published, its Free/Paid ticket mode and registration fee tiers cannot be modified in the Organizer Console. You can still update Bank Payout details, Prizes, Dates, and Judges.
+              Once a hackathon is published, its Free/Paid ticket mode and registration fee tiers cannot be modified in the Organizer Console. You can still update Bank Payout details, Prizes, Dates, Winner Announcement Date, and Judges.
             </p>
           </div>
         </div>
@@ -1391,7 +1385,7 @@ export function Step8Pricing({ data, patch }: StepProps) {
           {
             free: false,
             title: "Paid Mode (Razorpay INR tickets)",
-            sub: "Set registration fee & tiers up top. ₹3 flat GST is added at checkout; 0% organizer fee (100% of your ticket fee settles to your bank).",
+            sub: "Set registration fee & tiers up top. ₹3 flat GST is added at checkout; 2% platform fee applies (98% of your ticket fee settles to your bank).",
           },
         ].map((opt) => {
           const active = pricing.isFree === opt.free;
@@ -1446,15 +1440,15 @@ export function Step8Pricing({ data, patch }: StepProps) {
                 </h3>
                 <p className="text-xs font-semibold text-slate-600">
                   All paid tickets go through HACKSYRA&apos;s platform Razorpay checkout with{" "}
-                  <strong className="text-[#1565D8]">₹3 flat GST</strong> added at checkout (0% organizer fee).
+                  <strong className="text-[#1565D8]">₹3 flat GST</strong> added at checkout (<strong>2% platform fee</strong>; 98% payout to organizer).
                 </p>
               </div>
               {!feeLockedAfterPublish && (
                 <Button
-                  variant="secondary"
+                  variant="primary"
                   size="sm"
                   leftIcon={<Plus size={14} />}
-                  className="!rounded-full hover:!border-[#1565D8]/50 hover:!text-[#1565D8] shrink-0"
+                  className="!rounded-full !bg-gradient-to-r !from-[#1565D8] !to-[#0284C7] !text-white !border-0 !font-bold !shadow-[0_8px_18px_-5px_rgba(21,101,216,0.45)] hover:!shadow-[0_12px_24px_-6px_rgba(21,101,216,0.58)] hover:!-translate-y-0.5 !transition-all shrink-0"
                   onClick={() =>
                     updatePricing({
                       ...pricing,
@@ -1543,7 +1537,7 @@ export function Step8Pricing({ data, patch }: StepProps) {
                         <Percent size={12} className="text-[#1565D8]" />
                         <span>Participant pays ₹{(split.total / 100).toFixed(2)} (Ticket ₹{(split.ticketTotal / 100).toFixed(2)} + ₹3 GST)</span>
                         <span className="text-slate-400">·</span>
-                        <span className="text-emerald-700">Your Payout: ₹{(split.organizerNetAmount / 100).toFixed(2)} (0% fee)</span>
+                        <span className="text-emerald-700">Your Payout: ₹{(split.organizerNetAmount / 100).toFixed(2)} (after 2% platform fee: ₹{(split.platformFeeAmount / 100).toFixed(2)})</span>
                       </div>
                     ) : (
                       <span className="text-[11px] text-slate-500">Free tier (₹0)</span>
@@ -1552,7 +1546,7 @@ export function Step8Pricing({ data, patch }: StepProps) {
                       <button
                         type="button"
                         onClick={() => updatePricing({ ...pricing, tiers: pricing.tiers.filter((x) => x.id !== t.id) })}
-                        className="text-xs font-semibold text-red-600 hover:underline"
+                        className="inline-flex items-center px-3 py-1 rounded-full text-xs font-bold text-red-600 bg-red-50 hover:bg-red-100 transition-colors cursor-pointer"
                       >
                         Remove tier
                       </button>
@@ -1572,7 +1566,7 @@ export function Step8Pricing({ data, patch }: StepProps) {
                   variant="secondary"
                   size="sm"
                   leftIcon={<Plus size={14} />}
-                  className="!rounded-full hover:!border-[#1565D8]/50 hover:!text-[#1565D8]"
+                  className="!rounded-full !border-[#DCE9FF] !bg-[#F8FBFF] !text-[#1565D8] !font-bold hover:!bg-gradient-to-r hover:!from-[#1565D8] hover:!to-[#0284C7] hover:!text-white hover:!border-transparent hover:!shadow-md hover:!-translate-y-0.5 !transition-all"
                   onClick={() =>
                     updatePricing({
                       ...pricing,
@@ -1641,6 +1635,7 @@ export function Step8Pricing({ data, patch }: StepProps) {
                   <Button
                     variant="ghost"
                     size="sm"
+                    className="!rounded-full !bg-red-50 !text-red-600 hover:!bg-red-100"
                     onClick={() => updatePricing({ ...pricing, coupons: pricing.coupons.filter((x) => x.id !== c.id) })}
                   >
                     <Trash2 size={14} className="text-red-600" /> Remove
@@ -1655,7 +1650,12 @@ export function Step8Pricing({ data, patch }: StepProps) {
             user={user}
             compact
             headerAction={
-              <Button size="sm" variant="secondary" href="/organizer/settings" className="font-bold shrink-0">
+              <Button
+                size="sm"
+                variant="secondary"
+                href="/organizer/settings"
+                className="!rounded-full !border-[#B3D1FF] !bg-[#EEF4FF] !text-[#1565D8] !font-bold hover:!bg-gradient-to-r hover:!from-[#1565D8] hover:!to-[#0284C7] hover:!text-white hover:!border-transparent hover:!shadow-md !transition-all shrink-0"
+              >
                 View in Organizer Console
               </Button>
             }

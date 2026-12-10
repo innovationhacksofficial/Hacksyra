@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { collection, doc, query, where } from "firebase/firestore";
-import { ExternalLink, FileCode2, Github, Presentation, Sparkles, Trophy, Users, Youtube } from "lucide-react";
+import { Clock, Download, ExternalLink, FileCode2, Github, Presentation, Search, Sparkles, Trophy, Users, Youtube } from "lucide-react";
 import { clientDb, firebaseReady } from "@/lib/firebase/client";
 import { COLLECTIONS } from "@/lib/firebase/collections";
 import { api } from "@/lib/api-client";
@@ -12,7 +12,7 @@ import { sortByTime, useMyHackathons } from "@/lib/data/hooks";
 import { formatInZone, toDate } from "@/lib/domain/dates";
 import { Markdown } from "@/components/common/Markdown";
 import { YouTubePreviewPlayer } from "@/components/hackathons/ProjectSubmissionPreview";
-import { CardSkeleton, DataList, EmptyState, Modal, NotConfigured, PageHeader, StatusBadge } from "@/components/ui";
+import { Button, CardSkeleton, DataList, EmptyState, Input, Modal, NotConfigured, PageHeader, StatusBadge } from "@/components/ui";
 import type { SubmissionWithMeta } from "@/types";
 
 type SnapshotProject = {
@@ -64,6 +64,8 @@ export default function OrganizerSubmissionsPage() {
 
   const { data: events } = useMyHackathons(uid);
   const [hackathonId, setHackathonId] = useState("all");
+  const [statusFilter, setStatusFilter] = useState("all");
+  const [search, setSearch] = useState("");
   const [selected, setSelected] = useState<OrganizerSubmissionRow | null>(null);
   const [apiData, setApiData] = useState<OrganizerSubmissionsResponse | null>(null);
   const [apiLoading, setApiLoading] = useState(false);
@@ -125,8 +127,99 @@ export default function OrganizerSubmissionsPage() {
   const selectedProject = selected?.snapshotProject ?? liveSnapshot?.project ?? null;
 
   const filtered = useMemo(() => {
-    return (subs ?? []).filter((s) => hackathonId === "all" || s.hackathonId === hackathonId);
-  }, [subs, hackathonId]);
+    const q = search.trim().toLowerCase();
+    return (subs ?? []).filter((s) => {
+      if (hackathonId !== "all" && s.hackathonId !== hackathonId) return false;
+      if (statusFilter !== "all" && s.status !== statusFilter) return false;
+      if (q) {
+        const snap = s.snapshotProject;
+        const memberText = (s.members ?? []).map((m) => `${m.displayName} ${m.email ?? ""}`).join(" ");
+        const techText = (snap?.technologies ?? s.technologies ?? []).join(" ");
+        const haystack = `${s.projectTitle ?? ""} ${snap?.tagline ?? s.projectTagline ?? ""} ${s.teamName ?? ""} ${s.hackathonName ?? ""} ${memberText} ${techText}`.toLowerCase();
+        if (!haystack.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [subs, hackathonId, statusFilter, search]);
+
+  const activeHackathon = useMemo(
+    () => (hackathonId !== "all" ? (events ?? []).find((e) => e.id === hackathonId) ?? null : null),
+    [events, hackathonId]
+  );
+
+  function exportCsv() {
+    const headers = [
+      "Project Title",
+      "Tagline",
+      "Hackathon",
+      "Status",
+      "Rank",
+      "Final Score",
+      "Tracks",
+      "Team Name",
+      "Team Lead",
+      "Team Members",
+      "Member Emails",
+      "Technologies",
+      "GitHub Repo URL",
+      "Live Deployment URL",
+      "Demo Video URL",
+      "PPTX / Docs URL",
+      "Description",
+      "Our Idea",
+      "Key Features",
+      "Target Audience",
+      "Challenges",
+      "USP",
+      "Future Scope",
+      "Submitted At",
+    ];
+    const escape = (v: string) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+    const rows = filtered.map((s) => {
+      const sp = s.snapshotProject;
+      const members = s.members ?? [];
+      const lead = members.find((m) => m.isCaptain)?.displayName || members[0]?.displayName || "";
+      const memberNames = members.map((m) => m.displayName).join("; ");
+      const memberEmails = members.map((m) => m.email || "").filter(Boolean).join("; ");
+      const techs = (sp?.technologies ?? s.technologies ?? []).join("; ");
+      const tracks = (s.trackNames?.length ? s.trackNames : s.trackIds ?? []).join("; ");
+      return [
+        sp?.title || s.projectTitle || "",
+        sp?.tagline || s.projectTagline || "",
+        s.hackathonName || "",
+        s.status || "",
+        s.rank != null ? `#${s.rank}` : "",
+        typeof s.finalScore === "number" ? s.finalScore.toFixed(2) : "",
+        tracks,
+        s.teamName || "Solo Entry",
+        lead,
+        memberNames,
+        memberEmails,
+        techs,
+        sp?.repositoryUrl || "",
+        sp?.liveUrl || "",
+        sp?.demoVideoUrl || "",
+        sp?.documentationUrl || "",
+        sp?.description || "",
+        sp?.inspiration || "",
+        sp?.howItWorks || "",
+        sp?.challenges || "",
+        sp?.achievements || "",
+        sp?.lessonsLearned || "",
+        sp?.futurePlans || "",
+        formatInZone(toDate(s.submittedAtIso ?? s.submittedAt ?? s.updatedAt)),
+      ]
+        .map(escape)
+        .join(",");
+    });
+    const blob = new Blob([[headers.join(","), ...rows].join("\n")], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `submissions-${hackathonId}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
 
   const isLoading = (apiLoading && apiData === null) || (liveLoading && (subs?.length ?? 0) === 0);
 
@@ -136,17 +229,57 @@ export default function OrganizerSubmissionsPage() {
     <div className="space-y-6 pb-8">
       <PageHeader
         title="Project Submissions"
-        description="Inspect submitted projects and immutable deadline snapshots across your hackathons."
+        description="Inspect full project submissions, export CSV reports, and download records within 3 days of winner announcement."
+        actions={
+          <Button
+            variant="secondary"
+            onClick={exportCsv}
+            disabled={filtered.length === 0}
+            leftIcon={<Download size={15} />}
+          >
+            Export CSV ({filtered.length})
+          </Button>
+        }
       />
 
-      <div className="flex gap-3">
-        <select className="input sm:w-80" value={hackathonId} onChange={(e) => setHackathonId(e.target.value)}>
+      <div className="p-3.5 rounded-2xl bg-[#EEF4FF]/70 border border-[#DCE9FF] flex items-start gap-2.5 text-xs text-slate-700">
+        <Clock size={15} className="text-[#1565D8] shrink-0 mt-0.5" />
+        <span>
+          {activeHackathon?.dataPurgedAt ? (
+            <strong>Retention notice: Registration &amp; submission data for this hackathon was auto-deleted 3 days after winner announcement.</strong>
+          ) : activeHackathon?.dataRetentionDeleteAt ? (
+            <>
+              <strong>Auto-delete scheduled:</strong> Winners announced — all submission &amp; registration data will be automatically deleted on{" "}
+              <strong className="text-[#1565D8]">{formatInZone(toDate(activeHackathon.dataRetentionDeleteAt))}</strong> (3 days after announcement). Export CSV to save a copy.
+            </>
+          ) : (
+            <>
+              <strong>Data retention policy:</strong> Submission and registration records are automatically deleted <strong>3 days after winners are announced</strong>. Export CSV anytime to keep a local record.
+            </>
+          )}
+        </span>
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <Input
+          placeholder="Search project, team, email, tech..."
+          leftAdornment={<Search size={15} />}
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+        />
+        <select className="input" value={hackathonId} onChange={(e) => setHackathonId(e.target.value)}>
           <option value="all">All hackathons</option>
           {hackathonOptions.map((h) => (
             <option key={h.id} value={h.id}>
               {h.name}
             </option>
           ))}
+        </select>
+        <select className="input" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
+          <option value="all">All statuses</option>
+          <option value="submitted">Submitted</option>
+          <option value="judged">Judged</option>
+          <option value="winner">Winner</option>
         </select>
       </div>
 

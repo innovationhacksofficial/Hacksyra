@@ -3,7 +3,7 @@
 import { useMemo } from "react";
 import Link from "next/link";
 import { collection, limit, orderBy, query, where } from "firebase/firestore";
-import { ClipboardCheck, Trophy, Users, Wallet, Flag, ArrowRight, ScrollText, Building2 } from "lucide-react";
+import { ClipboardCheck, Trophy, Users, Wallet, Flag, ArrowRight, ScrollText, Building2, Gavel, FileCode2, Landmark } from "lucide-react";
 import { clientDb } from "@/lib/firebase/client";
 import { COLLECTIONS } from "@/lib/firebase/collections";
 import { sortByTime, usePlatformStats } from "@/lib/data/hooks";
@@ -45,13 +45,50 @@ export default function AdminDashboardPage() {
     <div className="space-y-6">
       <PageHeader
         title="Platform Admin Overview"
-        description="Real-time governance, hackathon review queue, payments, and audit logs."
+        description="Real-time governance, hackathon management, organizer payouts, and audit logs."
         actions={
-          <Button href="/admin/reviews" leftIcon={<ClipboardCheck size={16} />}>
-            Review Queue ({pendingReviews?.length ?? 0})
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              href="/admin/payments"
+              leftIcon={<Landmark size={15} />}
+              className="!rounded-full !bg-gradient-to-r !from-emerald-600 !to-teal-600 !text-white !font-bold !border-0 !shadow-sm hover:!shadow-md"
+            >
+              Payouts &amp; Settlements
+            </Button>
+            <Button
+              href="/organizer"
+              variant="secondary"
+              leftIcon={<Trophy size={15} />}
+              className="!rounded-full !border-[#B3D1FF] !bg-[#EEF4FF] !text-[#1565D8] !font-bold"
+            >
+              Open Organizer Console
+            </Button>
+            <Button href="/admin/reviews" leftIcon={<ClipboardCheck size={16} />} className="!rounded-full">
+              Review Queue ({pendingReviews?.length ?? 0})
+            </Button>
+          </div>
         }
       />
+
+      {/* Super Admin Full Organizer & Payout Access Bar */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        {[
+          { label: "All Hackathons", href: "/admin/hackathons", icon: Trophy },
+          { label: "Organizer Submissions", href: "/organizer/submissions", icon: FileCode2 },
+          { label: "Judging & Winners", href: "/organizer/judging", icon: Gavel },
+          { label: "Organizer Payouts", href: "/organizer/payments", icon: Wallet },
+        ].map((item) => {
+          const Icon = item.icon;
+          return (
+            <Link key={item.href} href={item.href} className="card-hover p-3.5 flex items-center gap-3">
+              <div className="w-9 h-9 rounded-xl bg-[#EEF4FF] text-[#1565D8] flex items-center justify-center shrink-0">
+                <Icon size={17} />
+              </div>
+              <span className="font-bold text-xs sm:text-sm text-slate-900">{item.label}</span>
+            </Link>
+          );
+        })}
+      </div>
 
       {statsLoading ? (
         <StatSkeleton count={5} />

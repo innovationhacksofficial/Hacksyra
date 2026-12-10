@@ -357,7 +357,7 @@
   /* === COUNTDOWN === */
   .countdown-block {
     @apply flex flex-col items-center justify-center bg-[#EEF4FF]/80 rounded-xl
-           px-2.5 py-2 min-w-[52px] border-2 border-[#1565D8]/40;
+           px-2.5 py-2.5 w-full border-2 border-[#1565D8]/40;
   }
   .countdown-value {
     @apply text-lg sm:text-xl font-display font-bold text-[#1565D8] tabular-nums;

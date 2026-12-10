@@ -102,7 +102,13 @@ function AnnouncementsInner() {
             </label>
           </div>
 
-          <Button type="submit" loading={posting} disabled={!hackathonId} leftIcon={<Send size={15} />} className="w-full">
+          <Button
+            type="submit"
+            loading={posting}
+            disabled={!hackathonId}
+            leftIcon={<Send size={15} />}
+            className="w-full !rounded-full !bg-gradient-to-r !from-[#1565D8] !to-[#0284C7] !text-white !font-bold !border-0 !shadow-[0_10px_24px_-6px_rgba(21,101,216,0.5)] hover:!shadow-[0_14px_28px_-6px_rgba(21,101,216,0.65)] hover:!-translate-y-0.5 !transition-all"
+          >
             Publish Announcement
           </Button>
         </form>

@@ -369,11 +369,12 @@ export async function finalizeCapturedPayment(params: {
     const o = txResult.order as OrderDoc;
     const baseInrPaise = Number(o.baseInrPaise ?? o.total);
     const gstAmount = Number(o.gstAmount ?? 0);
+    const ticketBasePaise = Math.max(0, baseInrPaise - gstAmount);
     const platformFeeAmount = Number(
-      o.platformFeeAmount ?? (o.kind === "registration" && baseInrPaise > 0 ? Math.round(baseInrPaise * 0.05) : 0)
+      o.platformFeeAmount ?? (o.kind === "registration" && ticketBasePaise > 0 ? Math.round(ticketBasePaise * 0.02) : 0)
     );
     const organizerNetAmount = Number(
-      o.organizerNetAmount ?? Math.max(0, baseInrPaise - gstAmount - platformFeeAmount)
+      o.organizerNetAmount ?? Math.max(0, ticketBasePaise - platformFeeAmount)
     );
     // Fan out non-blocking sharded counters, organizer payout ledger, audit, and notifications concurrently
     await Promise.allSettled([

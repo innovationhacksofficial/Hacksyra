@@ -2,7 +2,7 @@ import crypto from "node:crypto";
 
 const SAFE_SEGMENT = /[^a-zA-Z0-9_-]+/g;
 
-export const CLOUDINARY_DEFAULT_FOLDER = "GIFT NOTE";
+export const CLOUDINARY_DEFAULT_FOLDER = "HACKSYRA";
 
 function cleanSegment(seg: string): string {
   return seg.replace(SAFE_SEGMENT, "_").replace(/^_+|_+$/g, "").slice(0, 60);
@@ -10,7 +10,7 @@ function cleanSegment(seg: string): string {
 
 /**
  * Normalizes a storage path like `users/u1/avatar-123.png` so every upload is
- * stored directly inside the Cloudinary `GIFT NOTE` asset folder with a clean,
+ * stored directly inside the Cloudinary `HACKSYRA` asset folder with a clean,
  * collision-free `publicId`.
  */
 export function parseCloudinaryPath(

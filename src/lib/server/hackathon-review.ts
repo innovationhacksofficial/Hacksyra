@@ -6,6 +6,7 @@ import { nextStatusOnApprove } from "@/lib/domain/admin-logic";
 import { getListingFeePaise } from "@/lib/server/payments";
 import { Errors } from "@/lib/server/api";
 import { audit } from "@/lib/server/audit";
+import { broadcastHackathonLaunchNotifications } from "@/lib/server/hackathon-launch-notify";
 import { notify } from "@/lib/server/notify";
 import { sendEmail } from "@/lib/email/send";
 import { renderEmail, escapeHtml } from "@/lib/email/layout";
@@ -121,6 +122,12 @@ export async function approveHackathon(hid: string, actor: AdminActor): Promise<
           }),
         });
       }
+    }
+
+    if (res.isListed) {
+      void broadcastHackathonLaunchNotifications(hid).catch((err) => {
+        console.error("[hackathon-review] launch broadcast failed", err);
+      });
     }
   }
 

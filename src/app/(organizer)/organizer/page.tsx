@@ -4,6 +4,7 @@ import Link from "next/link";
 import { collection, limit, query, where } from "firebase/firestore";
 import {
   AlertTriangle,
+  ArrowUpRight,
   BarChart3,
   Calendar,
   Eye,
@@ -13,6 +14,7 @@ import {
   Megaphone,
   Plus,
   QrCode,
+  Sparkles,
   Trophy,
   Users,
 } from "lucide-react";
@@ -106,8 +108,8 @@ export default function OrganizerOverviewPage() {
         actions={
           <Button
             href="/organizer/create"
-            leftIcon={<Plus size={16} />}
-            className="!rounded-full !bg-gradient-to-r !from-[#1565D8] !to-[#0284C7] !text-white !font-bold !border-0 !shadow-md hover:!shadow-lg hover:!-translate-y-0.5 !transition-all"
+            leftIcon={<Sparkles size={16} />}
+            className="!rounded-full !bg-gradient-to-r !from-[#1565D8] !via-[#0EA5E9] !to-[#0284C7] !text-white !font-extrabold !border-0 !shadow-[0_12px_28px_-6px_rgba(21,101,216,0.55)] hover:!shadow-[0_16px_34px_-6px_rgba(21,101,216,0.7)] hover:!-translate-y-0.5 active:!scale-[0.97] !transition-all !duration-200 ring-1 ring-inset ring-white/25"
           >
             Host a Hackathon
           </Button>
@@ -190,20 +192,56 @@ export default function OrganizerOverviewPage() {
       )}
 
       {/* Quick Console Actions */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3.5">
         {[
-          { label: "Check-in QR", href: "/organizer/participants", icon: QrCode },
-          { label: "Announcements", href: "/organizer/announcements", icon: Megaphone },
-          { label: "Judging & Winners", href: "/organizer/judging", icon: Gavel },
-          { label: "Live Analytics", href: "/organizer/analytics", icon: BarChart3 },
+          {
+            label: "Check-in QR",
+            sub: "Registrations & CSV",
+            href: "/organizer/participants",
+            icon: QrCode,
+            grad: "from-[#1565D8] to-[#0284C7]",
+          },
+          {
+            label: "Announcements",
+            sub: "Instant email blasts",
+            href: "/organizer/announcements",
+            icon: Megaphone,
+            grad: "from-sky-500 to-cyan-600",
+          },
+          {
+            label: "Judging & Winners",
+            sub: "Scores & early publish",
+            href: "/organizer/judging",
+            icon: Gavel,
+            grad: "from-amber-500 to-orange-500",
+          },
+          {
+            label: "Live Analytics",
+            sub: "Revenue & growth",
+            href: "/organizer/analytics",
+            icon: BarChart3,
+            grad: "from-emerald-500 to-teal-600",
+          },
         ].map((q) => {
           const Icon = q.icon;
           return (
-            <Link key={q.href} href={q.href} className="card-hover p-4 flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-[#EEF4FF] text-[#1565D8] flex items-center justify-center shrink-0">
-                <Icon size={18} />
+            <Link
+              key={q.href}
+              href={q.href}
+              className="group rounded-2xl border border-[#DCE9FF] bg-gradient-to-br from-white via-[#F8FBFF] to-[#EEF4FF]/60 p-4 flex items-center justify-between gap-2.5 shadow-[0_6px_18px_-10px_rgba(21,101,216,0.22)] hover:border-[#1565D8]/50 hover:shadow-[0_14px_28px_-10px_rgba(21,101,216,0.38)] hover:-translate-y-0.5 active:scale-[0.98] transition-all duration-200"
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                <div className={`w-10 h-10 rounded-xl bg-gradient-to-br ${q.grad} text-white flex items-center justify-center shrink-0 shadow-sm group-hover:scale-105 transition-transform`}>
+                  <Icon size={18} />
+                </div>
+                <div className="min-w-0">
+                  <span className="block font-bold text-xs sm:text-sm text-slate-900 group-hover:text-[#1565D8] transition-colors truncate">
+                    {q.label}
+                  </span>
+                  <span className="block text-[11px] text-slate-500 truncate">{q.sub}</span>
+                </div>
               </div>
-              <span className="font-semibold text-xs sm:text-sm text-slate-900">{q.label}</span>
+              <ArrowUpRight size={15} className="text-slate-400 group-hover:text-[#1565D8] group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-all shrink-0" />
             </Link>
           );
         })}
@@ -213,9 +251,14 @@ export default function OrganizerOverviewPage() {
       <div className="space-y-3">
         <div className="flex items-center justify-between">
           <h2 className="font-display font-bold text-lg text-slate-900">Your Hackathons</h2>
-          <Link href="/organizer/events" className="text-xs font-semibold text-[#1565D8] hover:underline">
+          <Button
+            variant="secondary"
+            size="sm"
+            href="/organizer/events"
+            className="!rounded-full !border-[#DCE9FF] !bg-[#F8FBFF] !text-[#1565D8] !font-bold hover:!bg-gradient-to-r hover:!from-[#1565D8] hover:!to-[#0284C7] hover:!text-white hover:!border-transparent hover:!shadow-md hover:!-translate-y-0.5 !transition-all"
+          >
             View all
-          </Link>
+          </Button>
         </div>
 
         {isLoading ? (
@@ -224,8 +267,16 @@ export default function OrganizerOverviewPage() {
           <EmptyState
             icon={<Calendar size={22} />}
             title="Launch your first hackathon"
-            description="Use our 8-step builder with judging panel, tracks, starter kit, registration tiers, and instant live publishing."
-            action={<Button href="/organizer/create">Create Hackathon</Button>}
+            description="Use our 8-step builder with judging panel, prizes, starter kit, registration tiers, and instant live publishing."
+            action={
+              <Button
+                href="/organizer/create"
+                leftIcon={<Plus size={15} />}
+                className="!rounded-full !bg-gradient-to-r !from-[#1565D8] !to-[#0284C7] !text-white !font-bold !border-0 !shadow-md hover:!shadow-lg"
+              >
+                Create Hackathon
+              </Button>
+            }
           />
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -241,12 +292,12 @@ export default function OrganizerOverviewPage() {
                     {h.registrationCount ?? 0} registered · {h.submissionCount ?? 0} submissions · {formatMoney(h.totalPrizeInPaise ?? 0)} prize pool
                   </p>
                 </div>
-                <div className="flex flex-wrap gap-2 pt-2 border-t border-slate-100">
+                <div className="flex flex-wrap gap-2 pt-2.5 border-t border-slate-100">
                   <Button
                     variant="secondary"
                     size="sm"
                     href={`/organizer/create?id=${h.id}`}
-                    className="!rounded-full hover:!border-[#1565D8]/50 hover:!text-[#1565D8]"
+                    className="!rounded-full !border-[#DCE9FF] !bg-[#F8FBFF] !text-slate-800 !font-bold hover:!border-[#1565D8] hover:!bg-[#EEF4FF] hover:!text-[#1565D8] hover:!-translate-y-0.5 !transition-all"
                   >
                     {isLive(h.status) ? "Edit Event" : "Continue Setup"}
                   </Button>
@@ -254,15 +305,23 @@ export default function OrganizerOverviewPage() {
                     variant="secondary"
                     size="sm"
                     href={`/organizer/participants?hackathonId=${h.id}`}
-                    className="!rounded-full hover:!border-[#1565D8]/50 hover:!text-[#1565D8]"
+                    className="!rounded-full !border-[#DCE9FF] !bg-[#F8FBFF] !text-slate-800 !font-bold hover:!border-[#1565D8] hover:!bg-[#EEF4FF] hover:!text-[#1565D8] hover:!-translate-y-0.5 !transition-all"
                   >
                     Participants
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    href={`/organizer/judging?hackathonId=${h.id}`}
+                    className="!rounded-full !border-amber-200 !bg-amber-50/70 !text-amber-800 !font-bold hover:!bg-gradient-to-r hover:!from-amber-500 hover:!to-orange-500 hover:!text-white hover:!border-transparent hover:!-translate-y-0.5 !transition-all"
+                  >
+                    Judging &amp; Winners
                   </Button>
                   {h.isListed && h.slug && (
                     <Button
                       size="sm"
                       href={`/hackathons/${h.slug}`}
-                      className="ml-auto !rounded-full !bg-gradient-to-r !from-[#1565D8] !to-[#0284C7] !text-white !border-0 !shadow-xs hover:!shadow-md"
+                      className="ml-auto !rounded-full !bg-gradient-to-r !from-[#1565D8] !to-[#0284C7] !text-white !font-bold !border-0 !shadow-[0_8px_18px_-5px_rgba(21,101,216,0.45)] hover:!shadow-[0_12px_22px_-5px_rgba(21,101,216,0.6)] hover:!-translate-y-0.5 !transition-all"
                     >
                       View Live
                     </Button>

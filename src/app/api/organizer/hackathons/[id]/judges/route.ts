@@ -2,12 +2,13 @@ import { z } from "zod";
 import { adminAuth, adminDb, FieldValue } from "@/lib/firebase/admin";
 import { COLLECTIONS, SUB } from "@/lib/firebase/collections";
 import { isAdminRole } from "@/lib/auth/roles";
-import { formatInZone, toDate } from "@/lib/domain/dates";
+import { formatInZone, toDate, toMillis } from "@/lib/domain/dates";
 import { sendEmail } from "@/lib/email/send";
 import { judgeAddedEmail, judgingPeriodStartedEmail } from "@/lib/email/templates";
 import { route, Errors } from "@/lib/server/api";
 import { notify } from "@/lib/server/notify";
-import type { JudgingCriterion, JudgeInvite } from "@/types";
+import { BREVO_JUDGING_REPLY_TO, triggerJudgingStartedNotificationsForHackathon } from "@/lib/server/judging-notify";
+import type { Hackathon, JudgingCriterion, JudgeInvite } from "@/types";
 
 const Body = z.object({
   email: z.string().trim().optional(),
@@ -62,6 +63,9 @@ export const GET = route<undefined, { id: string }>(
     if (!isAdminRole(user!.role) && h.organizerId !== user!.uid && !coOrgs.includes(user!.uid)) {
       throw Errors.forbidden();
     }
+
+    // Automatically fire once if judging window already started without cron
+    void triggerJudgingStartedNotificationsForHackathon({ ...(h as Hackathon), id: params.id }).catch(() => {});
 
     const rawJudges = (h.judgeInvites as JudgeInvite[]) ?? [];
     const reqSnap = await hRef.collection(SUB.JUDGE_REQUESTS).limit(100).get();
@@ -120,6 +124,9 @@ export const POST = route<z.infer<typeof Body>, { id: string }>(
       throw Errors.forbidden();
     }
 
+    // Automatically fire once if judging window already started without cron
+    void triggerJudgingStartedNotificationsForHackathon({ ...(h as Hackathon), id: params.id }).catch(() => {});
+
     const now = FieldValue.serverTimestamp();
     const tz = (h.eventTimezone as string) || "Asia/Kolkata";
     const startDt = toDate(h.judgingStartDate);
@@ -130,51 +137,16 @@ export const POST = route<z.infer<typeof Body>, { id: string }>(
 
     // 1. Trigger "Judging Started" emails & in-app notifications with direct hackathon judging link
     if (body.action === "notify_start") {
-      const recipients = new Map<string, { name: string; uid?: string }>();
-      for (const j of (h.judgeInvites ?? []) as JudgeInvite[]) {
-        const em = j.email?.trim().toLowerCase();
-        if (em) recipients.set(em, { name: j.name || "Judge", uid: j.uid });
-      }
-      const jSub = await hRef.collection(SUB.JUDGES).limit(100).get();
-      jSub.docs.forEach((d) => {
-        const data = d.data() as { email?: string; name?: string; uid?: string };
-        const em = data.email?.trim().toLowerCase();
-        if (em && !recipients.has(em)) recipients.set(em, { name: data.name || "Judge", uid: data.uid });
-      });
-
-      let emailSentCount = 0;
-      let notifiedCount = 0;
-      for (const [em, rec] of recipients.entries()) {
-        const tmpl = judgingPeriodStartedEmail({
-          recipientName: rec.name,
-          recipientRole: "judge",
-          hackathonId: params.id,
-          hackathonName: (h.name as string) || "HACKSYRA Hackathon",
-          judgingStartFormatted,
-          judgingEndFormatted,
-        });
-        const mailRes = await sendEmail({ to: em, subject: tmpl.subject, html: tmpl.html, tag: "judging_started" });
-        if (mailRes.sent) emailSentCount += 1;
-
-        let targetUid = rec.uid;
-        if (!targetUid) {
-          const authUser = await adminAuth().getUserByEmail(em).catch(() => null);
-          targetUid = authUser?.uid;
-        }
-        if (targetUid) {
-          await notify({
-            userId: targetUid,
-            type: "judge_invitation",
-            title: `Judging has started: ${h.name || "Hackathon"}`,
-            message: "Click to view all project submissions and evaluate with the judging rubric.",
-            linkUrl: judgePortalLink,
-            hackathonId: params.id,
-          });
-          notifiedCount += 1;
-        }
-      }
-
-      return { ok: true, totalJudges: recipients.size, notifiedCount, emailSentCount };
+      const res = await triggerJudgingStartedNotificationsForHackathon(
+        { ...(h as Hackathon), id: params.id },
+        { force: true }
+      );
+      return {
+        ok: true,
+        totalJudges: res.totalJudges,
+        notifiedCount: res.notifiedCount,
+        emailSentCount: res.emailSentCount,
+      };
     }
 
     // 2. Decline an incoming judge permission request
@@ -283,8 +255,14 @@ export const POST = route<z.infer<typeof Body>, { id: string }>(
         .catch(() => {});
     }
 
-    // Assign this judge UID to all existing hackathon submissions so they can view & judge immediately
+    // Grant Judge Portal role access + assign submissions to newly added existing user
     if (activeUid) {
+      await db
+        .collection(COLLECTIONS.USERS)
+        .doc(activeUid)
+        .set({ roles: FieldValue.arrayUnion("judge") }, { merge: true })
+        .catch(() => {});
+
       const subs = await db.collection(COLLECTIONS.SUBMISSIONS).where("hackathonId", "==", params.id).get();
       const batch = db.batch();
       subs.docs.forEach((d) => batch.update(d.ref, { judgeIds: FieldValue.arrayUnion(activeUid) }));
@@ -294,7 +272,7 @@ export const POST = route<z.infer<typeof Body>, { id: string }>(
         userId: activeUid,
         type: "judge_invitation",
         title: `Approved as judge: ${h.name || "Hackathon"}`,
-        message: "You have been added to the judging panel. View project submissions and evaluate entries now.",
+        message: "You have been added to the judging panel. Open the Judge Portal to view projects.",
         linkUrl: judgePortalLink,
         hackathonId: params.id,
       });
@@ -317,8 +295,32 @@ export const POST = route<z.infer<typeof Body>, { id: string }>(
       to: resolvedEmail,
       subject: emailTmpl.subject,
       html: emailTmpl.html,
+      replyTo: BREVO_JUDGING_REPLY_TO,
       tag: "judge_invitation",
     });
+
+    // If judging is ALREADY active right now, also send the direct judging access email immediately
+    const judgingStartMs = toMillis(h.judgingStartDate);
+    const judgingEndMs = toMillis(h.judgingEndDate);
+    const alreadyStarted =
+      (judgingStartMs != null && Date.now() >= judgingStartMs) || h.status === "judging";
+    if (alreadyStarted && (!judgingEndMs || Date.now() <= judgingEndMs + 7 * 86_400_000)) {
+      const startTmpl = judgingPeriodStartedEmail({
+        recipientName: displayName,
+        recipientRole: "judge",
+        hackathonId: params.id,
+        hackathonName: (h.name as string) || "HACKSYRA Hackathon",
+        judgingStartFormatted,
+        judgingEndFormatted,
+      });
+      await sendEmail({
+        to: resolvedEmail,
+        subject: startTmpl.subject,
+        html: startTmpl.html,
+        replyTo: BREVO_JUDGING_REPLY_TO,
+        tag: "judging_started",
+      }).catch(() => {});
+    }
 
     const invites = ((h.judgeInvites as JudgeInvite[]) ?? []).filter((j) => j.email.toLowerCase() !== resolvedEmail);
     const addedInvite: JudgeInvite = {

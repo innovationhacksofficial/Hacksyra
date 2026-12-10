@@ -7,6 +7,7 @@ import { buildSearchKeywords, slugify } from "@/lib/domain/slug";
 import { isLive } from "@/lib/domain/status";
 import { route, Errors } from "@/lib/server/api";
 import { audit } from "@/lib/server/audit";
+import { broadcastHackathonLaunchNotifications } from "@/lib/server/hackathon-launch-notify";
 import { notify } from "@/lib/server/notify";
 import type { HackathonPricingDraft, HackathonVisibility } from "@/types";
 
@@ -191,6 +192,12 @@ export const POST = route<{ id: string } extends never ? never : undefined, { id
       linkUrl: `/hackathons/${desiredSlug}`,
       hackathonId: hid,
     });
+
+    if (isListed) {
+      void broadcastHackathonLaunchNotifications(hid).catch((err) => {
+        console.error("[hackathon/submit] launch broadcast failed", err);
+      });
+    }
 
     return { status: nextStatus, isListed, slug: desiredSlug };
   }

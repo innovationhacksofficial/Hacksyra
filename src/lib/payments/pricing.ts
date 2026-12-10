@@ -1,7 +1,7 @@
 import { applyCoupon, type CouponLike } from "@/lib/domain/money";
 
 export const REGISTRATION_GST_PAISE = 300; // ₹3 flat GST on paid registration checkouts
-export const INNOVATION_HACKS_FEE_RATE = 0; // 0% organizer fee — 100% of ticket fee settles to organizer
+export const INNOVATION_HACKS_FEE_RATE = 0.02; // 2% platform fee on paid ticket revenue; 98% settles to organizer
 
 export type TierCapacityLike = {
   id: string;
@@ -26,8 +26,8 @@ export type RegistrationFeeBreakdown = {
  * Computes itemized paid registration totals:
  * - Free or ₹0 tickets stay ₹0 (₹0 GST, ₹0 fee).
  * - Paid tickets add ₹3 GST (300 paise) -> overall registration total = ticketTotal + ₹3.
- * - No platform fee is deducted from the organizer (platformFeeAmount = 0);
- *   100% of the registration ticket fee settles to the organizer.
+ * - 2% platform fee is deducted from ticketTotal for Innovation Hacks / HACKSYRA;
+ *   98% of the registration ticket fee settles to the organizer.
  */
 export function computeRegistrationFeeBreakdown(ticketTotalInrPaise: number): RegistrationFeeBreakdown {
   const safeTicket = Math.max(0, Math.round(ticketTotalInrPaise));
@@ -42,8 +42,8 @@ export function computeRegistrationFeeBreakdown(ticketTotalInrPaise: number): Re
   }
   const gstAmount = REGISTRATION_GST_PAISE;
   const total = safeTicket + gstAmount;
-  const platformFeeAmount = 0;
-  const organizerNetAmount = safeTicket;
+  const platformFeeAmount = Math.round(safeTicket * INNOVATION_HACKS_FEE_RATE);
+  const organizerNetAmount = Math.max(0, safeTicket - platformFeeAmount);
   return {
     ticketTotal: safeTicket,
     gstAmount,

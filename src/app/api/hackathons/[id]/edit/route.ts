@@ -8,6 +8,7 @@ import { toDate } from "@/lib/domain/dates";
 import { RESERVED_SLUGS, SLUG_RE, buildSearchKeywords, slugify } from "@/lib/domain/slug";
 import { route, Errors } from "@/lib/server/api";
 import { audit } from "@/lib/server/audit";
+import { triggerJudgingStartedNotificationsForHackathon } from "@/lib/server/judging-notify";
 import type { Hackathon, HackathonVisibility } from "@/types";
 
 const ALLOWED_KEYS = new Set([
@@ -270,6 +271,13 @@ export const POST = route<z.infer<typeof Body>, { id: string }>(
       metadata: { keys: Object.keys(update), slug: desiredSlug },
       req,
     });
+
+    if (currentlyLive && (timelineOrVisibilityChanged || "judgingStartDate" in update || "judgeInvites" in update)) {
+      void hRef
+        .get()
+        .then((s) => (s.exists ? triggerJudgingStartedNotificationsForHackathon({ ...(s.data() as Hackathon), id: params.id }) : null))
+        .catch(() => {});
+    }
 
     return {
       ok: true,

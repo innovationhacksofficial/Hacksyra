@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { collection, limit, orderBy, query } from "firebase/firestore";
-import { Trophy, Search, Star, Ban, RotateCcw } from "lucide-react";
+import { Trophy, Search, Star, Ban, RotateCcw, Edit3, Users, Wallet, Gavel, FileCode2 } from "lucide-react";
 import { clientDb } from "@/lib/firebase/client";
 import { COLLECTIONS } from "@/lib/firebase/collections";
 import { useLiveQuery } from "@/lib/data/live";
@@ -109,16 +109,31 @@ export default function AdminHackathonsPage() {
               key: "actions",
               header: "Actions",
               cell: (h) => (
-                <div className="flex items-center gap-1.5">
-                  <Button variant={h.isFeatured ? "primary" : "secondary"} size="sm" onClick={() => toggleFeature(h)}>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <Button variant="secondary" size="sm" href={`/organizer/create?id=${h.id}`} leftIcon={<Edit3 size={12} />} className="!rounded-full">
+                    Edit
+                  </Button>
+                  <Button variant="secondary" size="sm" href={`/organizer/participants?hackathonId=${h.id}`} leftIcon={<Users size={12} />} className="!rounded-full">
+                    People
+                  </Button>
+                  <Button variant="secondary" size="sm" href={`/organizer/submissions?hackathonId=${h.id}`} leftIcon={<FileCode2 size={12} />} className="!rounded-full">
+                    Subs
+                  </Button>
+                  <Button variant="secondary" size="sm" href={`/organizer/judging?hackathonId=${h.id}`} leftIcon={<Gavel size={12} />} className="!rounded-full">
+                    Judging
+                  </Button>
+                  <Button variant="secondary" size="sm" href={`/organizer/payments?hackathonId=${h.id}`} leftIcon={<Wallet size={12} />} className="!rounded-full">
+                    Payouts
+                  </Button>
+                  <Button variant={h.isFeatured ? "primary" : "secondary"} size="sm" onClick={() => toggleFeature(h)} className="!rounded-full" title="Toggle Featured">
                     <Star size={13} />
                   </Button>
                   {h.status === "suspended" ? (
-                    <Button variant="secondary" size="sm" onClick={() => handleUnsuspend(h)} leftIcon={<RotateCcw size={13} />}>
+                    <Button variant="secondary" size="sm" onClick={() => handleUnsuspend(h)} leftIcon={<RotateCcw size={13} />} className="!rounded-full">
                       Restore
                     </Button>
                   ) : (
-                    <Button variant="ghost" size="sm" onClick={() => setSuspendTarget(h)} leftIcon={<Ban size={13} className="text-red-600" />}>
+                    <Button variant="ghost" size="sm" onClick={() => setSuspendTarget(h)} leftIcon={<Ban size={13} className="text-red-600" />} className="!rounded-full">
                       Suspend
                     </Button>
                   )}

@@ -1,11 +1,12 @@
 import { z } from "zod";
 import { nanoid } from "nanoid";
-import { adminDb, FieldValue } from "@/lib/firebase/admin";
+import { adminDb, FieldValue, Timestamp } from "@/lib/firebase/admin";
 import { COLLECTIONS } from "@/lib/firebase/collections";
 import { isAdminRole } from "@/lib/auth/roles";
 import { audit } from "@/lib/server/audit";
 import { notify } from "@/lib/server/notify";
 import { route, Errors } from "@/lib/server/api";
+import { POST_WINNER_RETENTION_MS } from "@/lib/server/retention-cleanup";
 import type { Hackathon } from "@/types";
 
 const Body = z.object({
@@ -65,7 +66,15 @@ export const POST = route<z.infer<typeof Body>, { id: string }>(
       (sub.memberIds as string[] | undefined)?.forEach((u) => winnerUserIds.add(u));
     }
 
-    batch.update(hRef, { resultsPublished: true, status: "results_announced", updatedAt: now });
+    const deleteAfterTs = Timestamp.fromMillis(Date.now() + POST_WINNER_RETENTION_MS);
+    batch.update(hRef, {
+      resultsPublished: true,
+      status: "results_announced",
+      resultsPublishedAt: now,
+      dataRetentionDeleteAt: deleteAfterTs,
+      dataPurgedAt: null,
+      updatedAt: now,
+    });
     await batch.commit();
 
     await audit({ actorId: user!.uid, action: "hackathon.results_published", resource: "hackathons", resourceId: params.id, metadata: { count: body.winners.length }, req });
@@ -81,9 +90,9 @@ export const POST = route<z.infer<typeof Body>, { id: string }>(
           type: "results_published",
           title: winnerUserIds.has(uid) ? `🏆 Congratulations! You won at ${h.name}!` : `Results announced for ${h.name}`,
           message: "Check out the winning projects and leaderboard.",
-          linkUrl: `/hackathons/${h.slug}`,
+          linkUrl: `/hackathons/${h.slug}?tab=winners`,
           hackathonId: params.id,
-          email: { subject: `Results are out: ${h.name}` },
+          email: { subject: `Results are out: ${h.name}`, replyTo: "support@innovationhacks.in" },
         });
       })
     );

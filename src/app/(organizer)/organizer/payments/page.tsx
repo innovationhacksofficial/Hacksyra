@@ -35,7 +35,8 @@ type PayoutSummaryDoc = {
 };
 
 function OrganizerPaymentsInner() {
-  const { firebaseUser } = useAuth();
+  const { firebaseUser, role } = useAuth();
+  const isSuperAdmin = role === "super_admin";
   const params = useSearchParams();
   const toast = useToast();
 
@@ -48,23 +49,31 @@ function OrganizerPaymentsInner() {
   const { data: myEvents, isLoading: eventsLoading, error: eventsError } = useMyHackathons(firebaseUser?.uid);
 
   const { data: rawOrders, isLoading: ordersLoading, error: ordersError } = useLiveQuery<OrderDoc>(
-    ["orders", "organizer", firebaseUser?.uid ?? null],
+    ["orders", "organizer", firebaseUser?.uid ?? null, isSuperAdmin],
     firebaseUser?.uid
-      ? () => query(collection(clientDb(), COLLECTIONS.ORDERS), where("organizerId", "==", firebaseUser.uid))
+      ? () =>
+          isSuperAdmin
+            ? query(collection(clientDb(), COLLECTIONS.ORDERS), limit(300))
+            : query(collection(clientDb(), COLLECTIONS.ORDERS), where("organizerId", "==", firebaseUser.uid))
       : null
   );
 
+  const selectedOrganizerUid = useMemo(() => {
+    const selected = myEvents?.find((e) => e.id === selectedEventId);
+    return selected?.organizerId || firebaseUser?.uid || null;
+  }, [myEvents, selectedEventId, firebaseUser?.uid]);
+
   const { data: myOrgs } = useLiveQuery<Organization>(
-    ["payments-org", firebaseUser?.uid ?? null],
-    firebaseUser?.uid
-      ? () => query(collection(clientDb(), COLLECTIONS.ORGANIZATIONS), where("ownerId", "==", firebaseUser.uid), limit(1))
+    ["payments-org", selectedOrganizerUid],
+    selectedOrganizerUid
+      ? () => query(collection(clientDb(), COLLECTIONS.ORGANIZATIONS), where("ownerId", "==", selectedOrganizerUid), limit(1))
       : null
   );
   const org = myOrgs?.[0];
 
   const { data: payoutSummary } = useLiveDoc<PayoutSummaryDoc>(
-    ["payout-summary", firebaseUser?.uid ?? null],
-    firebaseUser?.uid ? () => doc(clientDb(), COLLECTIONS.PAYOUTS, firebaseUser.uid) : null
+    ["payout-summary", selectedOrganizerUid],
+    selectedOrganizerUid ? () => doc(clientDb(), COLLECTIONS.PAYOUTS, selectedOrganizerUid) : null
   );
 
   // Only participant ticket orders belong in Organizer Event Payments
@@ -103,7 +112,16 @@ function OrganizerPaymentsInner() {
   const paidOrders = participantOrders.filter((o) => o.status === "paid");
   const grossParticipantRevenue = paidOrders.reduce((sum, o) => sum + (o.baseInrPaise ?? o.total), 0);
   const totalGstCollected = paidOrders.reduce((sum, o) => sum + (o.gstAmount ?? 0), 0);
-  const organizerNetSettlement = Math.max(0, grossParticipantRevenue - totalGstCollected);
+  const totalPlatformFee = paidOrders.reduce((sum, o) => {
+    if (typeof o.platformFeeAmount === "number") return sum + o.platformFeeAmount;
+    const ticketBase = Math.max(0, (o.baseInrPaise ?? o.total) - (o.gstAmount ?? 0));
+    return sum + Math.round(ticketBase * 0.02);
+  }, 0);
+  const organizerNetSettlement = paidOrders.reduce((sum, o) => {
+    if (typeof o.organizerNetAmount === "number") return sum + o.organizerNetAmount;
+    const ticketBase = Math.max(0, (o.baseInrPaise ?? o.total) - (o.gstAmount ?? 0));
+    return sum + Math.max(0, ticketBase - Math.round(ticketBase * 0.02));
+  }, 0);
   const totalPaidCount = paidOrders.length;
 
   function exportSelectedCsv() {
@@ -171,11 +189,18 @@ function OrganizerPaymentsInner() {
                 size="sm"
                 onClick={() => setSelectedEventId(null)}
                 leftIcon={<ArrowLeft size={14} />}
+                className="!rounded-full !border-[#DCE9FF] !bg-white !font-bold hover:!border-[#1565D8] hover:!bg-[#EEF4FF] hover:!text-[#1565D8] hover:!-translate-y-0.5 !transition-all"
               >
                 All Events
               </Button>
               {selectedEventOrders.length > 0 && (
-                <Button variant="primary" size="sm" onClick={exportSelectedCsv} leftIcon={<Download size={14} />}>
+                <Button
+                  variant="primary"
+                  size="sm"
+                  onClick={exportSelectedCsv}
+                  leftIcon={<Download size={14} />}
+                  className="!rounded-full !bg-gradient-to-r !from-[#1565D8] !to-[#0284C7] !text-white !font-bold !border-0 !shadow-[0_8px_20px_-6px_rgba(21,101,216,0.5)] hover:!shadow-[0_12px_24px_-6px_rgba(21,101,216,0.62)] hover:!-translate-y-0.5 !transition-all"
+                >
                   Export CSV
                 </Button>
               )}
@@ -199,14 +224,14 @@ function OrganizerPaymentsInner() {
               value={formatMoney(organizerNetSettlement)}
               icon={<Landmark size={18} />}
               tone="green"
-              hint="Delivered within 7 days after registration ends"
+              hint={`After 2% platform fee (${formatMoney(totalPlatformFee)}) · Settled within 7 days`}
             />
             <StatCard
               label="GST Collected (₹3 / Ticket)"
               value={formatMoney(totalGstCollected)}
               icon={<Receipt size={18} />}
               tone="violet"
-              hint="₹3 flat GST per paid ticket · 0% organizer fee"
+              hint="₹3 flat GST per paid ticket · 2% platform fee"
             />
             <StatCard
               label="Your Hosted Events"
@@ -238,7 +263,7 @@ function OrganizerPaymentsInner() {
                   </p>
                 )}
                 <p className="text-[11px] font-semibold text-[#1565D8]">
-                  Your registration amount (+₹3 flat GST collected per registration; 0% organizer fee) will be delivered within 7 days once registration has ended.
+                  Your registration payout (98% after 2% platform fee; +₹3 flat GST collected at checkout) will be delivered within 7 days once registration has ended.
                 </p>
                 {payoutSummary?.ticketsSold ? (
                   <p className="text-emerald-700 font-semibold">
@@ -247,7 +272,12 @@ function OrganizerPaymentsInner() {
                 ) : null}
               </div>
             </div>
-            <Button variant="secondary" size="sm" href="/organizer/settings">
+            <Button
+              variant="secondary"
+              size="sm"
+              href="/organizer/settings"
+              className="!rounded-full !border-[#B3D1FF] !bg-[#EEF4FF] !text-[#1565D8] !font-bold hover:!bg-gradient-to-r hover:!from-[#1565D8] hover:!to-[#0284C7] hover:!text-white hover:!border-transparent hover:!shadow-md hover:!-translate-y-0.5 !transition-all"
+            >
               Update Bank Details
             </Button>
           </div>

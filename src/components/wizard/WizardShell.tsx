@@ -33,7 +33,7 @@ const STEPS = [
   { id: 3, title: "Location" },
   { id: 4, title: "Dates & Timeline" },
   { id: 5, title: "Judging Panel" },
-  { id: 6, title: "Tracks & Prizes" },
+  { id: 6, title: "Prizes & Sponsors" },
   { id: 7, title: "Starter Kit" },
   { id: 8, title: "Publish" },
 ];

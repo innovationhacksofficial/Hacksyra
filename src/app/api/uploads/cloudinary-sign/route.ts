@@ -10,7 +10,7 @@ const Body = z.object({
 /**
  * POST /api/uploads/cloudinary-sign
  * Returns a short-lived signed upload payload so authenticated users, participants,
- * and organizers can upload directly into the Cloudinary `GIFT NOTE` folder.
+ * and organizers can upload directly into the Cloudinary `HACKSYRA` folder.
  */
 export const POST = route(
   { auth: "required", body: Body, rateLimit: { limit: 30, windowSec: 60, name: "cloudinary-sign" } },

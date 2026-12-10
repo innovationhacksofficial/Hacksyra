@@ -107,17 +107,17 @@ export function SiteHeader() {
             : "bg-white/85 backdrop-blur-md border-b border-slate-200/60"
         }`}
       >
-        <div className="container-app h-[64px] md:h-[68px] flex items-center justify-between gap-3">
+        <div className="container-app h-[60px] md:h-[68px] flex items-center justify-between gap-2 sm:gap-3">
           {/* Brand */}
-          <Link href="/" className="flex items-center gap-2.5 group shrink-0">
-            <div className="w-9 h-9 rounded-xl bg-white border border-slate-200 shadow-xs flex items-center justify-center p-1 group-hover:scale-105 group-hover:border-[#1565D8]/40 transition-all">
+          <Link href="/" className="flex items-center gap-2 sm:gap-2.5 group shrink-0">
+            <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-white border border-slate-200 shadow-xs flex items-center justify-center p-1 group-hover:scale-105 group-hover:border-[#1565D8]/40 transition-all">
               <Image src="/logos/ih_logo.png" alt="Innovation Hacks" width={32} height={32} className="w-full h-full object-contain" priority />
             </div>
             <div className="flex flex-col">
-              <span className="font-display font-bold text-lg sm:text-xl tracking-tight text-slate-900 leading-none">
+              <span className="font-display font-bold text-base sm:text-xl tracking-tight text-slate-900 leading-none">
                 HACK<span className="text-[#1565D8]">SYRA</span>
               </span>
-              <span className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider mt-0.5 hidden xs:block">
+              <span className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider mt-0.5 hidden sm:block">
                 Innovation Hacks
               </span>
             </div>
@@ -156,20 +156,20 @@ export function SiteHeader() {
               type="button"
               onClick={() => setSearchOpen(true)}
               aria-label="Open global search"
-              className="flex items-center gap-2.5 h-10 px-3 sm:px-3.5 rounded-xl bg-white hover:bg-[#EEF4FF]/60 border-2 border-[#1565D8]/45 text-slate-700 hover:border-[#1565D8] text-sm font-bold transition-colors"
+              className="flex items-center gap-2 h-9 sm:h-10 px-2.5 sm:px-3.5 rounded-full bg-white hover:bg-[#EEF4FF]/60 border-2 border-[#1565D8]/40 text-slate-700 hover:border-[#1565D8] text-sm font-bold transition-colors shrink-0"
             >
-              <Search size={16} className="text-[#1565D8]" />
+              <Search size={15} className="text-[#1565D8]" />
               <span className="hidden md:inline text-xs font-medium text-slate-500">Search...</span>
               <kbd className="hidden xl:inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-white border border-slate-200 text-[10px] font-mono text-slate-400">
                 ⌘K
               </kbd>
             </button>
 
-            {/* Tablet/Desktop primary CTA: Admin Panel for admins, Host CTA for users/guests */}
+            {/* Desktop primary CTA: Admin Panel for admins, Host CTA for users/guests */}
             {isAdmin ? (
               <Link
                 href="/admin"
-                className="hidden sm:inline-flex items-center gap-1.5 h-10 px-4 rounded-xl bg-[#EEF4FF] text-[#1565D8] hover:bg-[#1565D8] hover:text-white border-2 border-[#1565D8]/45 hover:border-[#1565D8] text-xs sm:text-sm font-bold transition-all"
+                className="hidden lg:inline-flex items-center gap-1.5 h-10 px-4 rounded-full bg-[#EEF4FF] text-[#1565D8] hover:bg-[#1565D8] hover:text-white border-2 border-[#1565D8]/45 hover:border-[#1565D8] text-xs sm:text-sm font-bold transition-all"
               >
                 <ShieldCheck size={15} />
                 <span>Admin Panel</span>
@@ -177,7 +177,7 @@ export function SiteHeader() {
             ) : (
               <Link
                 href={hostHref}
-                className={`${firebaseUser ? "hidden lg:inline-flex" : "hidden sm:inline-flex"} items-center gap-1.5 h-10 px-4 rounded-xl bg-[#EEF4FF] text-[#1565D8] hover:bg-[#1565D8] hover:text-white border-2 border-[#1565D8]/45 hover:border-[#1565D8] text-xs sm:text-sm font-bold whitespace-nowrap shrink-0 transition-all`}
+                className="hidden lg:inline-flex items-center gap-1.5 h-10 px-4 rounded-full bg-[#EEF4FF] text-[#1565D8] hover:bg-[#1565D8] hover:text-white border-2 border-[#1565D8]/45 hover:border-[#1565D8] text-xs sm:text-sm font-bold whitespace-nowrap shrink-0 transition-all"
               >
                 <Plus size={15} />
                 <span>Host a Hackathon</span>
@@ -185,7 +185,7 @@ export function SiteHeader() {
             )}
 
             {loading ? (
-              <div className="w-20 h-10 rounded-xl skeleton" />
+              <div className="w-20 h-9 sm:h-10 rounded-full skeleton" />
             ) : firebaseUser ? (
               <div className="flex items-center gap-1.5">
                 {(!isAdmin || isSuperAdmin) && (
@@ -195,11 +195,11 @@ export function SiteHeader() {
                       onClick={() => setSwitchOpen((v) => !v)}
                       aria-expanded={switchOpen}
                       aria-label="Switch workspace"
-                      className="h-10 px-3 rounded-xl border-2 border-[#1565D8]/45 hover:border-[#1565D8] bg-white hover:bg-[#EEF4FF]/60 flex items-center gap-2 text-xs font-bold text-slate-900 transition-colors"
+                      className="h-9 sm:h-10 px-2.5 sm:px-3 rounded-full border-2 border-[#1565D8]/45 hover:border-[#1565D8] bg-white hover:bg-[#EEF4FF]/60 flex items-center gap-1.5 text-[11px] sm:text-xs font-bold text-slate-900 transition-colors shrink-0"
                     >
-                      <ArrowLeftRight size={14} className="text-[#1565D8]" />
-                      <span className="hidden sm:inline">
-                        {isSuperAdmin ? "All Workspaces" : role === "judge" ? "Judge" : role === "organizer" ? "Organizer" : "Student"}
+                      <ArrowLeftRight size={13} className="text-[#1565D8] shrink-0" />
+                      <span className="whitespace-nowrap">
+                        {isSuperAdmin ? "All" : role === "judge" ? "Judge" : role === "organizer" ? "Organizer" : "Student"}
                       </span>
                     </button>
 
@@ -377,23 +377,66 @@ export function SiteHeader() {
                 </div>
               </div>
             ) : (
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1.5 sm:gap-2">
                 <Link
                   href="/login"
-                  className="hidden sm:inline-flex items-center px-3.5 h-10 rounded-xl text-sm font-semibold text-slate-700 hover:text-[#1565D8] hover:bg-slate-100 transition-colors"
+                  className="inline-flex items-center px-2.5 sm:px-3.5 h-9 sm:h-10 rounded-full border border-[#DCE9FF] bg-[#F8FBFF] hover:bg-[#EEF4FF] text-xs sm:text-sm font-bold text-[#1565D8] transition-colors whitespace-nowrap"
                 >
                   Log in
                 </Link>
                 <Link
                   href="/signup"
-                  className="inline-flex items-center gap-1.5 px-4 h-10 rounded-xl bg-[#1565D8] hover:bg-[#0F52B0] text-white text-xs sm:text-sm font-semibold shadow-sm transition-all"
+                  className="inline-flex items-center gap-1 px-3 sm:px-4 h-9 sm:h-10 rounded-full bg-gradient-to-r from-[#1565D8] to-[#0284C7] hover:from-[#1252B3] hover:to-[#0369A1] text-white text-xs sm:text-sm font-bold shadow-sm transition-all whitespace-nowrap"
                 >
-                  <Sparkles size={14} className="hidden xs:inline" />
+                  <Sparkles size={13} className="hidden xs:inline" />
                   <span>Sign up</span>
                 </Link>
               </div>
             )}
           </div>
+        </div>
+
+        {/* Mobile & Tablet stylish navigation pills row */}
+        <div className="lg:hidden border-t border-slate-100/90 bg-white/95">
+          <nav
+            aria-label="Mobile quick links"
+            className="container-app py-1.5 flex items-center gap-1.5 overflow-x-auto scrollbar-none"
+          >
+            {PUBLIC_NAV.filter((item) => !(isAdmin && item.href === "/host")).map((item) => {
+              const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  prefetch={true}
+                  className={`shrink-0 px-3 py-1.5 rounded-full text-xs font-bold border transition-all ${
+                    active
+                      ? "bg-[#1565D8] text-white border-[#1565D8] shadow-xs"
+                      : "bg-slate-50 text-slate-700 border-slate-200 hover:border-[#1565D8]/50 hover:bg-[#EEF4FF] hover:text-[#1565D8]"
+                  }`}
+                >
+                  {item.label}
+                </Link>
+              );
+            })}
+            {isAdmin ? (
+              <Link
+                href="/admin"
+                className="shrink-0 inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-[#EEF4FF] text-[#1565D8] border border-[#B3D1FF] text-xs font-bold"
+              >
+                <ShieldCheck size={12} />
+                <span>Admin Panel</span>
+              </Link>
+            ) : (
+              <Link
+                href={hostHref}
+                className="shrink-0 inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-gradient-to-r from-[#EEF4FF] to-[#E0F2FE] text-[#1565D8] border border-[#B3D1FF] text-xs font-bold"
+              >
+                <Plus size={12} />
+                <span>Host a Hackathon</span>
+              </Link>
+            )}
+          </nav>
         </div>
       </header>
 

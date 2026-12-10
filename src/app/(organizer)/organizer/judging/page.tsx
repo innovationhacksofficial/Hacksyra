@@ -4,13 +4,14 @@ import Link from "next/link";
 import { Suspense, useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { collection, query, where } from "firebase/firestore";
-import { AtSign, BellRing, Building2, Check, ExternalLink, Gavel, Mail, Pencil, Plus, Trash2, Trophy, UserCheck, X } from "lucide-react";
+import { AtSign, BellRing, Building2, CalendarClock, Check, Crown, ExternalLink, Gavel, Mail, Pencil, Plus, Sparkles, Trash2, Trophy, UserCheck, X } from "lucide-react";
 import { clientDb, firebaseReady } from "@/lib/firebase/client";
 import { COLLECTIONS } from "@/lib/firebase/collections";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { useLiveQuery } from "@/lib/data/live";
 import { useMyHackathons } from "@/lib/data/hooks";
 import { api } from "@/lib/api-client";
+import { formatInZone, toDate } from "@/lib/domain/dates";
 import {
   Avatar,
   Button,
@@ -59,7 +60,7 @@ function JudgingInner() {
 
   const { data: events } = useMyHackathons(uid);
   const [hackathonId, setHackathonId] = useState(params.get("hackathonId") ?? "");
-  const [tab, setTab] = useState("judges");
+  const [tab, setTab] = useState(params.get("tab") === "scores" ? "scores" : "judges");
 
   const [judgeIdentifier, setJudgeIdentifier] = useState("");
   const [judgeName, setJudgeName] = useState("");
@@ -80,6 +81,7 @@ function JudgingInner() {
   useEffect(() => {
     const qId = params.get("hackathonId");
     if (qId) setHackathonId(qId);
+    if (params.get("tab") === "scores") setTab("scores");
   }, [params]);
 
   useEffect(() => {
@@ -279,6 +281,26 @@ function JudgingInner() {
     }
   }
 
+  function autoPickTopScored() {
+    if (validSubs.length === 0) return;
+    const sortedPrizes = [...(activeHackathon?.prizes ?? [])].sort((a, b) => (a.rank ?? 999) - (b.rank ?? 999));
+    const maxWinners = Math.min(Math.max(1, sortedPrizes.length || 3), validSubs.length);
+    const next: WinnerSelection[] = validSubs.slice(0, maxWinners).map((sub, idx) => {
+      const rank = idx + 1;
+      const prize = sortedPrizes.find((p) => p.rank === rank) ?? sortedPrizes[idx];
+      return {
+        submissionId: sub.id,
+        prizeId: prize?.id,
+        prizeName:
+          prize?.name ||
+          (rank === 1 ? "1st Place Winner" : rank === 2 ? "2nd Place Winner" : rank === 3 ? "3rd Place Winner" : `Winner #${rank}`),
+        rank,
+      };
+    });
+    setPicks(next);
+    toast.success(`Selected top ${next.length} scored submission(s) — ready to announce!`);
+  }
+
   function toggleWinnerPick(sub: SubmissionWithMeta) {
     setPicks((prev) => {
       if (prev.some((p) => p.submissionId === sub.id)) return prev.filter((p) => p.submissionId !== sub.id);
@@ -315,9 +337,15 @@ function JudgingInner() {
         title="Judging & Winners"
         description="Add judges by HACKSYRA @username, auto-send email approvals, and publish official winners."
         actions={
-          <Link href={hackathonId ? `/judge?hackathonId=${encodeURIComponent(hackathonId)}` : "/judge"} className="btn-secondary btn-sm">
-            <ExternalLink size={14} /> Open Judge Portal
-          </Link>
+          <Button
+            href={hackathonId ? `/judge?hackathonId=${encodeURIComponent(hackathonId)}` : "/judge"}
+            variant="secondary"
+            size="sm"
+            leftIcon={<ExternalLink size={14} />}
+            className="!rounded-full !border-[#B3D1FF] !bg-[#F8FBFF] !text-[#1565D8] !font-bold hover:!bg-gradient-to-r hover:!from-[#1565D8] hover:!to-[#0284C7] hover:!text-white hover:!border-transparent hover:!shadow-md hover:!-translate-y-0.5 !transition-all"
+          >
+            Open Judge Portal
+          </Button>
         }
       />
 
@@ -340,6 +368,7 @@ function JudgingInner() {
             loading={notifyingStart}
             onClick={() => void notifyJudgingStarted()}
             leftIcon={<BellRing size={14} />}
+            className="!rounded-full !bg-gradient-to-r !from-[#1565D8] !to-[#0284C7] !text-white !font-bold !border-0 !shadow-[0_8px_20px_-6px_rgba(21,101,216,0.5)] hover:!shadow-[0_12px_26px_-6px_rgba(21,101,216,0.65)] hover:!-translate-y-0.5 !transition-all"
           >
             Notify Judges: Judging Started
           </Button>
@@ -607,6 +636,46 @@ function JudgingInner() {
         <EmptyState icon={<Gavel size={22} />} title="No submissions to rank yet" description="Once participants submit projects, scores and rankings appear here live." />
       ) : (
         <div className="space-y-4">
+          {/* Early / Auto Announcement Control Banner */}
+          <div className="rounded-2xl border border-[#B3D1FF] bg-gradient-to-r from-[#F8FBFF] via-white to-amber-50/60 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="space-y-1 text-xs sm:text-sm text-slate-700">
+              <p className="font-display font-extrabold text-slate-900 flex items-center gap-2">
+                <Crown size={16} className="text-amber-500" /> Auto &amp; Early Winner Announcement
+              </p>
+              <p className="text-xs text-slate-600">
+                {activeHackathon?.resultsPublished
+                  ? "Winners are live on the hackathon page! Re-selecting and publishing updates the announcement."
+                  : activeHackathon?.judgingEndDate
+                    ? `Winners auto-announce once judging ends (${formatInZone(toDate(activeHackathon.judgingEndDate), activeHackathon.eventTimezone)}). You can also announce early below${activeHackathon?.resultsAnnouncementDate ? ` before ${formatInZone(toDate(activeHackathon.resultsAnnouncementDate), activeHackathon.eventTimezone)}` : ""}.`
+                    : "Select winners manually or auto-pick top judge-scored entries to announce winners immediately."}
+              </p>
+              {(activeHackathon?.judgingEndDate || activeHackathon?.resultsAnnouncementDate) && (
+                <div className="flex flex-wrap items-center gap-2 pt-1 text-[11px] font-bold">
+                  {activeHackathon?.judgingEndDate && (
+                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#EEF4FF] text-[#1565D8] border border-[#DCE9FF]">
+                      <CalendarClock size={11} /> Judging Ends: {formatInZone(toDate(activeHackathon.judgingEndDate), activeHackathon.eventTimezone)}
+                    </span>
+                  )}
+                  {activeHackathon?.resultsAnnouncementDate && (
+                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200">
+                      <Trophy size={11} /> Announcement Date: {formatInZone(toDate(activeHackathon.resultsAnnouncementDate), activeHackathon.eventTimezone)}
+                    </span>
+                  )}
+                </div>
+              )}
+            </div>
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              onClick={autoPickTopScored}
+              leftIcon={<Sparkles size={14} />}
+              className="shrink-0 !rounded-full !border-[#1565D8]/40 !bg-white !text-[#1565D8] !font-bold hover:!bg-gradient-to-r hover:!from-[#1565D8] hover:!to-[#0284C7] hover:!text-white hover:!border-transparent hover:!shadow-md hover:!-translate-y-0.5 !transition-all"
+            >
+              Auto-Pick Top Scored
+            </Button>
+          </div>
+
           <div className="space-y-3">
             {validSubs.map((s) => {
               const chosen = picks.find((p) => p.submissionId === s.id);
@@ -639,7 +708,17 @@ function JudgingInner() {
                         />
                       </>
                     )}
-                    <Button variant={chosen ? "primary" : "secondary"} size="sm" onClick={() => toggleWinnerPick(s)} leftIcon={<Trophy size={14} />}>
+                    <Button
+                      variant={chosen ? "primary" : "secondary"}
+                      size="sm"
+                      onClick={() => toggleWinnerPick(s)}
+                      leftIcon={<Trophy size={14} />}
+                      className={`!rounded-full !font-bold !transition-all ${
+                        chosen
+                          ? "!bg-gradient-to-r !from-amber-500 !to-orange-500 !text-white !border-0 !shadow-md"
+                          : "!border-[#DCE9FF] !bg-[#F8FBFF] !text-[#1565D8] hover:!bg-gradient-to-r hover:!from-[#1565D8] hover:!to-[#0284C7] hover:!text-white hover:!border-transparent"
+                      }`}
+                    >
                       {chosen ? "Selected Winner ✓" : "Select as Winner"}
                     </Button>
                   </div>
@@ -649,8 +728,15 @@ function JudgingInner() {
           </div>
 
           <div className="flex justify-end">
-            <Button size="lg" loading={publishing} disabled={picks.length === 0} onClick={() => void publishWinners()} leftIcon={<Trophy size={16} />}>
-              Publish {picks.length} Winner{picks.length === 1 ? "" : "s"} &amp; Notify All
+            <Button
+              size="lg"
+              loading={publishing}
+              disabled={picks.length === 0}
+              onClick={() => void publishWinners()}
+              leftIcon={<Crown size={17} />}
+              className="!rounded-full !bg-gradient-to-r !from-amber-500 !via-orange-500 !to-[#1565D8] !text-white !font-extrabold !border-0 !shadow-[0_12px_28px_-6px_rgba(245,158,11,0.5)] hover:!shadow-[0_16px_34px_-6px_rgba(245,158,11,0.65)] hover:!-translate-y-0.5 active:!scale-[0.98] !transition-all"
+            >
+              Announce {picks.length} Winner{picks.length === 1 ? "" : "s"} &amp; Notify All
             </Button>
           </div>
         </div>

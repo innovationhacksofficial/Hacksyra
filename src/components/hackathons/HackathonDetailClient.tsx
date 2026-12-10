@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import Image from "next/image";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import {
   collection,
@@ -26,7 +26,7 @@ import {
   ExternalLink,
   Gavel,
   Gift,
-  Layers,
+  Mail,
   MapPin,
   Medal,
   MessageSquare,
@@ -45,16 +45,17 @@ import { sortByTime, useHackathonBySlug } from "@/lib/data/hooks";
 import { useLiveDoc, useLiveQuery } from "@/lib/data/live";
 import { api } from "@/lib/api-client";
 import { computeLiveStatus, isRegistrationOpenAt, isSubmissionOpenAt } from "@/lib/domain/status";
-import { formatInZone, toDate, viewerTimeZone, zoneAbbr } from "@/lib/domain/dates";
+import { formatInZone, toDate, toMillis, viewerTimeZone, zoneAbbr } from "@/lib/domain/dates";
 import { buildIcsContent, googleCalendarUrl } from "@/lib/domain/calendar";
-import { formatMajor } from "@/lib/domain/money";
+import { formatMajor, formatMoney } from "@/lib/domain/money";
+import { computeRegistrationFeeBreakdown } from "@/lib/payments/pricing";
 import {
   Avatar,
   Button,
   Countdown,
   EmptyState,
   NotConfigured,
-  Skeleton,
+  OrbLoader,
   StatusBadge,
   Tabs,
   useToast,
@@ -562,25 +563,75 @@ function Achievements3DShowcase({ mode }: { mode?: string }) {
   );
 }
 
-const TABS = [
-  { id: "overview", label: "Overview", icon: <Sparkles size={14} /> },
-  { id: "prizes", label: "Prizes", icon: <Trophy size={14} /> },
-  { id: "tracks", label: "Tracks", icon: <Layers size={14} /> },
-  { id: "schedule", label: "Schedule", icon: <Clock size={14} /> },
-  { id: "judges", label: "Judges", icon: <Gavel size={14} /> },
-  { id: "teams", label: "Teams & LFT", icon: <Users size={14} /> },
-  { id: "gallery", label: "Projects", icon: <ExternalLink size={14} /> },
-  { id: "rules", label: "Rules & FAQ", icon: <CheckCircle2 size={14} /> },
-];
+type WinnerRecord = {
+  id: string;
+  hackathonId: string;
+  submissionId: string;
+  projectId: string;
+  projectTitle: string;
+  teamName?: string | null;
+  prizeId?: string | null;
+  prizeName: string;
+  rank?: number | null;
+  finalScore?: number | null;
+};
 
 export function HackathonDetailClient({ slug }: { slug: string }) {
   const sp = useSearchParams();
   const toast = useToast();
   const { firebaseUser, notConfigured } = useAuth();
-  const [tab, setTab] = useState(sp.get("tab") || "overview");
+  const rawTab = sp.get("tab");
+  const [tab, setTab] = useState(rawTab && rawTab !== "tracks" ? rawTab : "overview");
+  const [hostLogoError, setHostLogoError] = useState(false);
+  const autoWinnerCheckedRef = useRef<string | null>(null);
 
   const { data: rows, isLoading } = useHackathonBySlug(slug);
   const h = rows?.[0];
+
+  const { data: rawWinners } = useLiveQuery<WinnerRecord>(
+    ["hack-winners", h?.id ?? null],
+    h?.id ? () => query(collection(clientDb(), COLLECTIONS.WINNERS), where("hackathonId", "==", h.id)) : null
+  );
+  const winners = useMemo(
+    () =>
+      [...(rawWinners ?? [])].sort(
+        (a, b) => (a.rank ?? Number.MAX_SAFE_INTEGER) - (b.rank ?? Number.MAX_SAFE_INTEGER)
+      ),
+    [rawWinners]
+  );
+
+  const tabItems = useMemo(
+    () => [
+      { id: "overview", label: "Overview", icon: <Sparkles size={14} /> },
+      { id: "prizes", label: "Prizes", icon: <Trophy size={14} /> },
+      {
+        id: "winners",
+        label: "Winners",
+        icon: <Crown size={14} />,
+        badge: winners.length > 0 ? winners.length : undefined,
+      },
+      { id: "schedule", label: "Schedule", icon: <Clock size={14} /> },
+      { id: "judges", label: "Judges", icon: <Gavel size={14} /> },
+      { id: "teams", label: "Teams & LFT", icon: <Users size={14} /> },
+      { id: "gallery", label: "Projects", icon: <ExternalLink size={14} /> },
+      { id: "rules", label: "Rules & FAQ", icon: <CheckCircle2 size={14} /> },
+    ],
+    [winners.length]
+  );
+
+  // Automatically trigger winner finalization once the judging period ends
+  useEffect(() => {
+    if (!h?.id || h.resultsPublished) return;
+    if (autoWinnerCheckedRef.current === h.id) return;
+    const judgingEndMs =
+      toMillis(h.judgingEndDate) ??
+      toMillis(h.resultsAnnouncementDate) ??
+      toMillis(h.endDate) ??
+      toMillis(h.submissionCloseDate);
+    if (!judgingEndMs || Date.now() < judgingEndMs) return;
+    autoWinnerCheckedRef.current = h.id;
+    void api(`/api/hackathons/${h.id}/winners/check-auto`, { method: "POST" }).catch(() => {});
+  }, [h?.id, h?.resultsPublished, h?.judgingEndDate, h?.resultsAnnouncementDate, h?.endDate, h?.submissionCloseDate]);
 
   const { data: myBookmarks } = useLiveQuery<BookmarkDoc>(
     ["my-bookmarks", firebaseUser?.uid ?? null],
@@ -639,12 +690,7 @@ export function HackathonDetailClient({ slug }: { slug: string }) {
   }
 
   if (isLoading) {
-    return (
-      <div className="container-app py-10 space-y-4">
-        <Skeleton className="h-64 rounded-3xl" />
-        <Skeleton className="h-12 w-2/3" />
-      </div>
-    );
+    return <OrbLoader fullScreen size="md" label="Loading Hackathon..." />;
   }
 
   if (!h) {
@@ -724,6 +770,17 @@ export function HackathonDetailClient({ slug }: { slug: string }) {
   const effectivePrizePaise = computedPrizePaise > 0 ? computedPrizePaise : (h.totalPrizeInPaise ?? 0);
   const totalPrize = formatMajor(effectivePrizePaise / 100, h.currency || "INR");
 
+  const tierPrices = (h.pricingDraft?.tiers ?? [])
+    .map((t) => Number(t.price ?? 0))
+    .filter((p) => Number.isFinite(p) && p >= 0);
+  const lowestTicketPaise = h.isFree
+    ? 0
+    : tierPrices.length > 0
+      ? Math.min(...tierPrices)
+      : Math.max(0, h.lowestTicketPriceInPaise ?? 0);
+  const hasMultipleTiers = new Set(tierPrices).size > 1;
+  const feeBreakdown = computeRegistrationFeeBreakdown(lowestTicketPaise);
+
   return (
     <div className="bg-[#F8FAFC] min-h-screen pb-16">
       {/* Top Banner */}
@@ -732,39 +789,137 @@ export function HackathonDetailClient({ slug }: { slug: string }) {
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
             <div className="lg:col-span-8 space-y-4">
               {h.coverImage && (
-                <div className="relative h-48 sm:h-64 w-full rounded-2xl overflow-hidden border border-slate-200">
+                <div className="relative h-48 sm:h-64 w-full rounded-2xl overflow-hidden border border-slate-200 shadow-xs">
                   <Image src={h.coverImage} alt={h.name} fill priority className="object-cover" />
                 </div>
               )}
 
-              <div className="flex items-center gap-2 flex-wrap">
-                <StatusBadge status={liveStatus} />
-                <span className="badge-gray capitalize">
-                  {h.mode === "online" ? <Wifi size={12} /> : <MapPin size={12} />} {h.mode}
-                  {h.city ? ` · ${h.city}` : ""}
-                </span>
-                <span className={h.isFree ? "free-pill" : "paid-pill"}>{h.isFree ? "Free Entry" : "Paid Tickets"}</span>
+              <div>
+                <h1 className="font-display font-bold text-2xl sm:text-4xl text-slate-900 tracking-tight">{h.name}</h1>
+                {h.tagline && <p className="text-sm sm:text-base text-slate-600 mt-1">{h.tagline}</p>}
               </div>
 
-              <h1 className="font-display font-bold text-2xl sm:text-4xl text-slate-900 tracking-tight">{h.name}</h1>
-              {h.tagline && <p className="text-sm sm:text-base text-slate-600">{h.tagline}</p>}
+              {/* Event Highlights & Quick Action Buttons */}
+              <div className="rounded-3xl border border-[#DCE9FF] bg-gradient-to-br from-[#F8FBFF] via-white to-[#EEF4FF]/60 p-4 sm:p-5 space-y-3.5">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div className="p-3 rounded-2xl bg-white border border-slate-200/80 space-y-1 min-w-0">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1">
+                      {h.mode === "online" ? <Wifi size={11} className="text-[#1565D8]" /> : <MapPin size={11} className="text-[#1565D8]" />} Format &amp; Venue
+                    </span>
+                    <p className="text-xs sm:text-sm font-bold text-slate-900 truncate capitalize">
+                      {h.mode}{h.city ? ` · ${h.city}` : ""}
+                    </p>
+                  </div>
+
+                  <div className="p-3 rounded-2xl bg-white border border-slate-200/80 space-y-1 min-w-0">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1">
+                      <Users size={11} className="text-[#1565D8]" /> Team &amp; Eligibility
+                    </span>
+                    <p className="text-xs sm:text-sm font-bold text-slate-900 truncate">
+                      {h.minTeamSize}–{h.maxTeamSize} members · {h.studentsOnly ? "Students" : "Open to all"}
+                    </p>
+                  </div>
+
+                  <div className="p-3 rounded-2xl bg-white border border-slate-200/80 space-y-1 min-w-0">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1">
+                      <Clock size={11} className="text-[#1565D8]" /> Submissions Close
+                    </span>
+                    <p className="text-xs sm:text-sm font-bold text-slate-900 truncate">
+                      {h.submissionCloseDate ? formatInZone(toDate(h.submissionCloseDate), localTz) : "TBA"}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  {h.contactEmail && (
+                    <a
+                      href={`https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(h.contactEmail)}&su=${encodeURIComponent(`Question about ${h.name}`)}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-gradient-to-r from-[#1565D8] to-[#0284C7] hover:from-[#1252B3] hover:to-[#0369A1] text-white text-xs font-bold shadow-[0_8px_20px_-6px_rgba(21,101,216,0.45)] hover:shadow-[0_12px_26px_-6px_rgba(21,101,216,0.6)] hover:-translate-y-0.5 active:scale-[0.97] transition-all duration-200"
+                    >
+                      <Mail size={13} /> Message Organizer
+                    </a>
+                  )}
+                  {(h.whatsappUrl || (h.supportChannel && /whatsapp|wa\.me/i.test(h.supportChannel))) && (
+                    <a
+                      href={h.whatsappUrl || h.supportChannel}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white text-xs font-bold shadow-[0_8px_20px_-6px_rgba(5,150,105,0.4)] hover:shadow-[0_12px_24px_-6px_rgba(5,150,105,0.55)] hover:-translate-y-0.5 active:scale-[0.97] transition-all duration-200"
+                    >
+                      <MessageSquare size={13} /> WhatsApp Updates
+                    </a>
+                  )}
+                  {(h.discordUrl || (h.supportChannel && !/whatsapp|wa\.me/i.test(h.supportChannel))) && (
+                    <a
+                      href={h.discordUrl || h.supportChannel}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full border border-indigo-200 bg-indigo-50 hover:bg-indigo-600 text-indigo-700 hover:text-white text-xs font-bold hover:-translate-y-0.5 active:scale-[0.97] transition-all duration-200"
+                    >
+                      <ExternalLink size={13} /> Join Discord
+                    </a>
+                  )}
+                  {(h.prizes?.length ?? 0) > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setTab("prizes")}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full border border-[#DCE9FF] bg-white hover:border-[#1565D8] hover:bg-[#EEF4FF] text-slate-700 hover:text-[#1565D8] text-xs font-bold hover:-translate-y-0.5 active:scale-[0.97] transition-all duration-200 cursor-pointer"
+                    >
+                      <Trophy size={13} className="text-amber-500" /> View Prizes
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setTab("winners")}
+                    className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full border text-xs font-bold hover:-translate-y-0.5 active:scale-[0.97] transition-all duration-200 cursor-pointer ${
+                      winners.length > 0
+                        ? "bg-gradient-to-r from-amber-500 to-orange-500 text-white border-transparent shadow-[0_8px_18px_-5px_rgba(245,158,11,0.5)] hover:shadow-[0_12px_22px_-5px_rgba(245,158,11,0.65)]"
+                        : "border-[#DCE9FF] bg-white hover:border-amber-400 hover:bg-amber-50 text-slate-700 hover:text-amber-700"
+                    }`}
+                  >
+                    <Crown size={13} className={winners.length > 0 ? "text-white" : "text-amber-500"} />
+                    {winners.length > 0 ? `Winners (${winners.length})` : "Winners"}
+                  </button>
+                  {(h.judgeInvites?.length ?? 0) > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setTab("judges")}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full border border-[#DCE9FF] bg-white hover:border-[#1565D8] hover:bg-[#EEF4FF] text-slate-700 hover:text-[#1565D8] text-xs font-bold hover:-translate-y-0.5 active:scale-[0.97] transition-all duration-200 cursor-pointer"
+                    >
+                      <Gavel size={13} className="text-[#1565D8]" /> Judging Panel
+                    </button>
+                  )}
+                </div>
+              </div>
             </div>
 
             {/* Right Action Card */}
-            <aside className="lg:col-span-4 card p-5 sm:p-6 space-y-4 sticky top-20">
-              <div className="flex items-center justify-between">
-                <div>
-                  <span className="text-[11px] font-bold uppercase text-slate-400">Prize Pool</span>
-                  <p className="font-display font-bold text-2xl text-[#1565D8]">{totalPrize}</p>
+            <aside className="lg:col-span-4 rounded-3xl border border-[#DCE9FF] bg-white p-5 sm:p-6 space-y-4 sticky top-20 shadow-[0_14px_38px_-14px_rgba(21,101,216,0.18)]">
+              <div className="grid grid-cols-3 gap-2 items-start pb-3 border-b border-slate-100">
+                <div className="min-w-0">
+                  <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Prize Pool</span>
+                  <p className="font-display font-extrabold text-lg sm:text-xl text-[#1565D8] truncate">{totalPrize}</p>
                 </div>
-                <div className="text-right">
-                  <span className="text-[11px] font-bold uppercase text-slate-400">Participants</span>
-                  <p className="font-display font-bold text-xl text-slate-900 tabular-nums">{h.registrationCount ?? 0}</p>
+                <div className="min-w-0 text-center px-1 border-x border-slate-100">
+                  <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Reg. Fee</span>
+                  {h.isFree || lowestTicketPaise === 0 ? (
+                    <p className="font-display font-extrabold text-base sm:text-lg text-emerald-600">Free</p>
+                  ) : (
+                    <p className="font-display font-extrabold text-lg sm:text-xl text-slate-900 tabular-nums">
+                      {hasMultipleTiers ? `From ${formatMoney(lowestTicketPaise, h.currency || "INR")}` : formatMoney(lowestTicketPaise, h.currency || "INR")}
+                    </p>
+                  )}
+                </div>
+                <div className="min-w-0 text-right">
+                  <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Participants</span>
+                  <p className="font-display font-extrabold text-lg sm:text-xl text-slate-900 tabular-nums">{h.registrationCount ?? 0}</p>
                 </div>
               </div>
 
-              <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-2">
-                <p className="text-[11px] font-bold uppercase text-slate-500">
+              <div className="p-3 rounded-2xl bg-slate-50/90 border border-slate-200/80 space-y-2">
+                <p className="text-[11px] font-bold uppercase tracking-wide text-slate-500">
                   {liveStatus === "ongoing" ? "Submissions close in" : "Registration closes in"}
                 </p>
                 <Countdown
@@ -775,7 +930,7 @@ export function HackathonDetailClient({ slug }: { slug: string }) {
 
               {myReg && ["confirmed", "checked_in"].includes(myReg.status) ? (
                 <div className="space-y-2.5">
-                  <div className="p-3 rounded-xl bg-emerald-50 border-2 border-emerald-300 text-xs font-extrabold text-emerald-800 flex items-center gap-2">
+                  <div className="p-3 rounded-2xl bg-emerald-50 border border-emerald-200 text-xs font-extrabold text-emerald-800 flex items-center gap-2">
                     <CheckCircle2 size={16} /> You&apos;re registered!
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -784,7 +939,7 @@ export function HackathonDetailClient({ slug }: { slug: string }) {
                       size="sm"
                       href={`/hackathons/${h.slug}/register`}
                       leftIcon={<Ticket size={14} />}
-                      className={subOpen ? "" : "sm:col-span-2"}
+                      className={`!rounded-full !font-bold !bg-gradient-to-r !from-[#1565D8] !via-[#0284C7] !to-[#2563EB] !text-white !border-0 !shadow-[0_10px_24px_-6px_rgba(21,101,216,0.45)] hover:!shadow-[0_14px_28px_-6px_rgba(21,101,216,0.6)] hover:!-translate-y-0.5 active:!scale-[0.98] !transition-all !duration-200 ${subOpen ? "" : "sm:col-span-2"}`}
                     >
                       View Ticket
                     </Button>
@@ -793,6 +948,7 @@ export function HackathonDetailClient({ slug }: { slug: string }) {
                         size="sm"
                         href={`/dashboard/submissions?hackathonId=${h.id}`}
                         rightIcon={<ArrowRight size={14} />}
+                        className="!rounded-full !font-bold !bg-gradient-to-r !from-emerald-600 !to-teal-600 !text-white !border-0 !shadow-[0_10px_24px_-6px_rgba(5,150,105,0.45)] hover:!shadow-[0_14px_28px_-6px_rgba(5,150,105,0.6)] hover:!-translate-y-0.5 active:!scale-[0.98] !transition-all !duration-200"
                       >
                         Submit Project
                       </Button>
@@ -803,25 +959,31 @@ export function HackathonDetailClient({ slug }: { slug: string }) {
                 <Button
                   size="lg"
                   href={`/hackathons/${h.slug}/register`}
-                  className="w-full"
+                  className="w-full !rounded-full !bg-gradient-to-r !from-[#1565D8] !via-[#0284C7] !to-[#2563EB] !text-white !font-extrabold !border-0 !shadow-[0_14px_30px_-6px_rgba(21,101,216,0.52)] hover:!shadow-[0_18px_36px_-6px_rgba(21,101,216,0.68)] hover:!-translate-y-0.5 active:!scale-[0.98] !transition-all !duration-200"
                   leftIcon={<Sparkles size={17} />}
                   rightIcon={<ArrowRight size={17} />}
                 >
-                  Register Now
+                  {h.isFree || lowestTicketPaise === 0
+                    ? "Register Now"
+                    : `Register Now · ${formatMoney(feeBreakdown.ticketTotal, h.currency || "INR")}`}
                 </Button>
               ) : (
-                <Button disabled className="w-full" variant="secondary">
+                <Button disabled className="w-full !rounded-full" variant="secondary">
                   Registration Closed
                 </Button>
               )}
 
-              <div className="flex items-center gap-2.5 pt-1">
+              <div className="flex items-center gap-2.5 pt-0.5">
                 <Button
                   variant={bookmark ? "primary" : "secondary"}
                   size="sm"
                   onClick={toggleBookmark}
-                  leftIcon={<Bookmark size={14} className={bookmark ? "fill-white text-white" : ""} />}
-                  className="flex-1"
+                  leftIcon={<Bookmark size={14} className={bookmark ? "fill-white text-white" : "text-[#1565D8]"} />}
+                  className={`flex-1 !rounded-full !font-bold transition-all duration-200 hover:!-translate-y-0.5 active:!scale-[0.97] ${
+                    bookmark
+                      ? "!bg-gradient-to-r !from-[#1565D8] !to-[#0284C7] !border-0 !shadow-[0_10px_24px_-6px_rgba(21,101,216,0.52)] ring-1 ring-inset ring-white/25"
+                      : "!border-[#B3D1FF]/80 !bg-gradient-to-r !from-[#F8FBFF] !to-[#EEF4FF] !text-[#0F172A] hover:!from-[#1565D8] hover:!to-[#0284C7] hover:!text-white hover:!border-transparent hover:!shadow-[0_10px_22px_-6px_rgba(21,101,216,0.45)]"
+                  }`}
                 >
                   {bookmark ? "Saved" : "Save"}
                 </Button>
@@ -833,7 +995,7 @@ export function HackathonDetailClient({ slug }: { slug: string }) {
                     toast.success("Link copied");
                   }}
                   leftIcon={<Share2 size={14} />}
-                  className="flex-1"
+                  className="flex-1 !rounded-full !font-bold !border-[#B3D1FF]/80 !bg-gradient-to-r !from-[#F8FBFF] !to-[#E0F2FE]/80 !text-[#1565D8] hover:!from-[#1565D8] hover:!to-[#0284C7] hover:!text-white hover:!border-transparent hover:!shadow-[0_10px_22px_-6px_rgba(21,101,216,0.45)] hover:!-translate-y-0.5 active:!scale-[0.97] !transition-all !duration-200"
                 >
                   Share
                 </Button>
@@ -845,7 +1007,7 @@ export function HackathonDetailClient({ slug }: { slug: string }) {
                     href={gcalUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="btn-secondary btn-sm !min-h-[36px] flex-1"
+                    className="inline-flex items-center justify-center gap-1.5 min-h-[38px] px-3 rounded-full border border-[#DCE9FF] bg-[#F8FBFF] text-xs font-bold text-slate-700 hover:bg-gradient-to-r hover:from-[#1565D8] hover:to-[#0284C7] hover:text-white hover:border-transparent hover:-translate-y-0.5 hover:shadow-[0_8px_18px_-5px_rgba(21,101,216,0.4)] active:scale-[0.97] transition-all duration-200 flex-1"
                   >
                     <CalendarPlus size={13} /> Google Calendar
                   </a>
@@ -853,7 +1015,7 @@ export function HackathonDetailClient({ slug }: { slug: string }) {
                 <button
                   type="button"
                   onClick={downloadIcs}
-                  className="btn-secondary btn-sm !min-h-[36px] flex-1"
+                  className="inline-flex items-center justify-center gap-1.5 min-h-[38px] px-3 rounded-full border border-[#DCE9FF] bg-[#F8FBFF] text-xs font-bold text-slate-700 hover:bg-gradient-to-r hover:from-[#1565D8] hover:to-[#0284C7] hover:text-white hover:border-transparent hover:-translate-y-0.5 hover:shadow-[0_8px_18px_-5px_rgba(21,101,216,0.4)] active:scale-[0.97] transition-all duration-200 flex-1 cursor-pointer"
                 >
                   <Calendar size={13} /> Download .ics
                 </button>
@@ -862,13 +1024,14 @@ export function HackathonDetailClient({ slug }: { slug: string }) {
               <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-2.5">
                 <div className="flex items-center gap-2.5 min-w-0">
                   <div className="relative w-10 h-10 rounded-xl border border-slate-200 bg-white overflow-hidden flex items-center justify-center shrink-0">
-                    {h.organizerPhotoURL || h.logoImage ? (
+                    {(h.organizerPhotoURL || h.logoImage) && !hostLogoError ? (
                       <Image
                         src={(h.organizerPhotoURL || h.logoImage)!}
                         alt={h.organizerName || "Host Company"}
                         fill
                         sizes="40px"
                         className="object-contain p-1"
+                        onError={() => setHostLogoError(true)}
                       />
                     ) : (
                       <Avatar name={h.organizerName || "Organizer"} size="sm" />
@@ -886,13 +1049,13 @@ export function HackathonDetailClient({ slug }: { slug: string }) {
                 <button
                   type="button"
                   onClick={toggleFollow}
-                  className={`shrink-0 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full text-[11px] font-bold border transition-all cursor-pointer ${
+                  className={`shrink-0 inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-bold border transition-all duration-200 hover:-translate-y-0.5 active:scale-[0.97] cursor-pointer ${
                     follow
-                      ? "bg-[#1565D8] text-white border-[#1565D8]"
-                      : "bg-[#EEF4FF] text-[#1565D8] border-[#B3D1FF] hover:bg-[#1565D8] hover:text-white"
+                      ? "bg-gradient-to-r from-[#1565D8] to-[#0284C7] text-white border-transparent shadow-sm"
+                      : "bg-gradient-to-r from-[#EEF4FF] to-[#E0F2FE] text-[#1565D8] border-[#B3D1FF] hover:from-[#1565D8] hover:to-[#0284C7] hover:text-white hover:border-transparent hover:shadow-md"
                   }`}
                 >
-                  {follow ? <CheckCircle2 size={12} /> : <UserPlus size={12} />}
+                  {follow ? <CheckCircle2 size={13} /> : <UserPlus size={13} />}
                   {follow ? "Following" : "Follow"}
                 </button>
               </div>
@@ -900,7 +1063,7 @@ export function HackathonDetailClient({ slug }: { slug: string }) {
           </div>
 
           <div className="mt-6">
-            <Tabs items={TABS} value={tab} onChange={setTab} variant="pill" />
+            <Tabs items={tabItems} value={tab} onChange={setTab} variant="pill" />
           </div>
         </div>
       </section>
@@ -910,41 +1073,6 @@ export function HackathonDetailClient({ slug }: { slug: string }) {
         {tab === "overview" && (
           <div className="space-y-10">
             <div className="space-y-6">
-              {/* Compact inline event metadata, community links & tech stack */}
-              <div className="flex flex-wrap items-center gap-2.5 pb-4 border-b border-slate-200 text-xs sm:text-sm">
-                <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white border border-slate-200 text-slate-700 font-medium">
-                  Team size: <strong className="text-slate-900">{h.minTeamSize}–{h.maxTeamSize}</strong> {h.allowSolo ? "(Solo allowed)" : ""}
-                </span>
-                <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white border border-slate-200 text-slate-700 font-medium">
-                  Eligibility: <strong className="text-slate-900">{h.studentsOnly ? "Students only" : "Open to all"}</strong>
-                </span>
-                {(h.whatsappUrl || (h.supportChannel && /whatsapp|wa\.me/i.test(h.supportChannel))) && (
-                  <a
-                    href={h.whatsappUrl || h.supportChannel}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white text-xs font-bold shadow-xs transition-all"
-                  >
-                    <MessageSquare size={13} /> WhatsApp Updates &amp; Winners
-                  </a>
-                )}
-                {(h.discordUrl || (h.supportChannel && !/whatsapp|wa\.me/i.test(h.supportChannel))) && (
-                  <a
-                    href={h.discordUrl || h.supportChannel}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-bold transition-all"
-                  >
-                    <ExternalLink size={13} /> Join Discord Community
-                  </a>
-                )}
-                {h.technologies?.map((t) => (
-                  <span key={t} className="px-2.5 py-1 rounded-full bg-[#EEF4FF] border border-[#DCE9FF] text-[#1565D8] text-xs font-semibold">
-                    {t}
-                  </span>
-                ))}
-              </div>
-
               <div className="space-y-5">
                 {h.summary && <p className="text-base sm:text-lg font-medium text-slate-800 leading-relaxed">{h.summary}</p>}
                 <Markdown content={h.description} />
@@ -995,15 +1123,113 @@ export function HackathonDetailClient({ slug }: { slug: string }) {
           />
         )}
 
-        {tab === "tracks" && (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {(h.tracks ?? []).map((t) => (
-              <div key={t.id} className="card p-5 space-y-1.5">
-                <h3 className="font-display font-bold text-base text-slate-900">{t.name}</h3>
-                <p className="text-sm text-slate-600">{t.description}</p>
-                {t.sponsorName && <p className="text-xs text-[#1565D8] font-semibold">Sponsored by {t.sponsorName}</p>}
+        {tab === "winners" && (
+          <div className="space-y-6">
+            <div className="rounded-3xl border border-[#DCE9FF] bg-gradient-to-br from-[#F8FBFF] via-white to-[#EEF4FF]/70 p-6 sm:p-7 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="space-y-1">
+                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-50 border border-amber-200 text-amber-800 text-[11px] font-extrabold uppercase tracking-wider">
+                  <Crown size={12} /> Official Results &amp; Podium
+                </span>
+                <h2 className="font-display font-extrabold text-xl sm:text-2xl text-slate-900">
+                  {winners.length > 0 ? "Announced Hackathon Winners" : "Winner Announcement"}
+                </h2>
+                <p className="text-xs sm:text-sm text-slate-600">
+                  {winners.length > 0
+                    ? "Congratulations to the winning builders! Click any project to view its full showcase."
+                    : "Winners are automatically ranked & announced right here once the judging period ends, or earlier by the organizer."}
+                </p>
               </div>
-            ))}
+              <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+                {(h.organizerId === firebaseUser?.uid || (h.coOrganizerIds ?? []).includes(firebaseUser?.uid ?? "")) && (
+                  <Button
+                    href={`/organizer/judging?hackathonId=${h.id}&tab=scores`}
+                    leftIcon={<Trophy size={15} />}
+                    className="!rounded-full !bg-gradient-to-r !from-amber-500 !to-orange-500 !text-white !font-bold !border-0 !shadow-[0_10px_22px_-6px_rgba(245,158,11,0.5)] hover:!shadow-[0_14px_26px_-6px_rgba(245,158,11,0.65)] hover:!-translate-y-0.5 !transition-all"
+                  >
+                    {winners.length > 0 ? "Manage Winners" : "Announce Winners Early"}
+                  </Button>
+                )}
+              </div>
+            </div>
+
+            {winners.length > 0 ? (
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+                {winners.map((w, idx) => {
+                  const rank = w.rank ?? idx + 1;
+                  const isFirst = rank === 1;
+                  const isSecond = rank === 2;
+                  const isThird = rank === 3;
+                  const badgeStyle = isFirst
+                    ? "from-amber-400 via-amber-500 to-yellow-500 text-white shadow-amber-500/35"
+                    : isSecond
+                      ? "from-slate-500 via-slate-600 to-slate-700 text-white shadow-slate-500/30"
+                      : isThird
+                        ? "from-orange-500 via-amber-600 to-orange-700 text-white shadow-orange-500/30"
+                        : "from-[#1565D8] to-[#0284C7] text-white shadow-blue-500/30";
+                  return (
+                    <div
+                      key={w.id}
+                      className={`rounded-3xl border bg-white p-6 space-y-4 shadow-sm hover:-translate-y-1 hover:shadow-xl transition-all duration-300 ${
+                        isFirst
+                          ? "border-amber-300 ring-2 ring-amber-200/70"
+                          : "border-[#DCE9FF]"
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span
+                          className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-extrabold bg-gradient-to-r shadow-md ${badgeStyle}`}
+                        >
+                          <Medal size={13} />
+                          {rank === 1 ? "1st Place" : rank === 2 ? "2nd Place" : rank === 3 ? "3rd Place" : `Rank #${rank}`}
+                        </span>
+                        {typeof w.finalScore === "number" && (
+                          <span className="px-2.5 py-1 rounded-full bg-[#EEF4FF] border border-[#B3D1FF] text-[#1565D8] text-xs font-extrabold tabular-nums">
+                            Score: {w.finalScore.toFixed(1)}
+                          </span>
+                        )}
+                      </div>
+                      <div className="space-y-1">
+                        <p className="text-xs font-bold uppercase tracking-wider text-amber-600">{w.prizeName}</p>
+                        <h3 className="font-display font-extrabold text-lg text-slate-900 leading-snug">{w.projectTitle}</h3>
+                        <p className="text-xs font-semibold text-slate-500">{w.teamName || "Solo Builder"}</p>
+                      </div>
+                      <Button
+                        size="sm"
+                        href={`/projects/${w.projectId}`}
+                        rightIcon={<ArrowRight size={14} />}
+                        className="w-full !rounded-full !bg-gradient-to-r !from-[#1565D8] !to-[#0284C7] !text-white !font-bold !border-0 !shadow-sm hover:!shadow-md"
+                      >
+                        Inspect Winning Project
+                      </Button>
+                    </div>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="card p-6 sm:p-8 text-center space-y-4 border-[#DCE9FF]">
+                <div className="w-14 h-14 mx-auto rounded-2xl bg-gradient-to-br from-amber-50 to-[#EEF4FF] border border-amber-200 flex items-center justify-center text-amber-500">
+                  <Crown size={26} />
+                </div>
+                <div className="space-y-1 max-w-lg mx-auto">
+                  <h3 className="font-display font-bold text-lg text-slate-900">Winners will be announced soon</h3>
+                  <p className="text-xs sm:text-sm text-slate-600">
+                    Once the judging period finishes, top-scored projects are published here automatically.
+                  </p>
+                </div>
+                <div className="inline-flex flex-wrap items-center justify-center gap-3 pt-2">
+                  {h.judgingEndDate && (
+                    <span className="px-3.5 py-2 rounded-2xl bg-[#F8FBFF] border border-[#DCE9FF] text-xs font-semibold text-slate-700">
+                      Judging closes: <strong className="text-slate-900">{formatInZone(toDate(h.judgingEndDate), localTz)}</strong>
+                    </span>
+                  )}
+                  {h.resultsAnnouncementDate && (
+                    <span className="px-3.5 py-2 rounded-2xl bg-amber-50 border border-amber-200 text-xs font-semibold text-amber-900">
+                      Announcement date: <strong>{formatInZone(toDate(h.resultsAnnouncementDate), localTz)}</strong>
+                    </span>
+                  )}
+                </div>
+              </div>
+            )}
           </div>
         )}
 

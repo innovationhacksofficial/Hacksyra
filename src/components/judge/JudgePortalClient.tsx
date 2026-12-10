@@ -15,13 +15,12 @@ import {
   Gavel,
   Github,
   Globe,
+  HelpCircle,
   Mail,
   Play,
   Save,
   Search,
   Send,
-  ShieldAlert,
-  Sparkles,
   Star,
   Trophy,
   Video,
@@ -154,7 +153,8 @@ export function JudgePortalClient({ filter = "all" }: { filter?: "all" | "pendin
   const [selectedSubId, setSelectedSubId] = useState("");
   const [discoverSearch, setDiscoverSearch] = useState("");
   const [projectSearch, setProjectSearch] = useState("");
-  const [showAllInCurrent, setShowAllInCurrent] = useState(false);
+  const [showPendingOnly, setShowPendingOnly] = useState(false);
+  const [openCritTipId, setOpenCritTipId] = useState<string | null>(null);
 
   // Request-to-judge modal state
   const [requestTarget, setRequestTarget] = useState<DiscoverHackathon | null>(null);
@@ -220,7 +220,7 @@ export function JudgePortalClient({ filter = "all" }: { filter?: "all" | "pendin
             const ev = evalBySub.get(s.id);
             return Boolean(ev && !ev.isDraft);
           })
-        : filter === "pending" || (!showAllInCurrent && list.some((s) => !evalBySub.get(s.id) || evalBySub.get(s.id)?.isDraft))
+        : filter === "pending" || (filter === "all" && showPendingOnly)
           ? list.filter((s) => {
               const ev = evalBySub.get(s.id);
               return !ev || Boolean(ev.isDraft);
@@ -238,7 +238,7 @@ export function JudgePortalClient({ filter = "all" }: { filter?: "all" | "pendin
         techs.includes(q)
       );
     });
-  }, [activeHackathon, evalBySub, filter, projectSearch, showAllInCurrent]);
+  }, [activeHackathon, evalBySub, filter, projectSearch, showPendingOnly]);
 
   const activeSubIndex = filteredSubmissions.findIndex((s) => s.id === selectedSubId);
   const activeSub = activeSubIndex >= 0 ? filteredSubmissions[activeSubIndex] : null;
@@ -250,10 +250,11 @@ export function JudgePortalClient({ filter = "all" }: { filter?: "all" | "pendin
     const nextStars: Record<string, number> = {};
     criteria.forEach((c) => {
       const found = existing?.scores?.find((x) => x.criterionId === c.id);
-      nextStars[c.id] = found ? rawScoreToStars(found.score, c.maxScore) : 3;
+      nextStars[c.id] = found ? rawScoreToStars(found.score, c.maxScore) : 0;
     });
     setStarsMap(nextStars);
     setHoverStarsMap({});
+    setOpenCritTipId(null);
     setComments(existing?.comments ?? "");
     setHasConflict(Boolean(existing?.hasConflict));
   }, [activeSub, criteria, evalBySub]);
@@ -310,6 +311,19 @@ export function JudgePortalClient({ filter = "all" }: { filter?: "all" | "pendin
 
   async function saveEvaluation(submit: boolean, advanceNext = false) {
     if (!activeHackathon || !activeSub) return;
+    if (submit && !hasConflict && criteria.some((c) => !(starsMap[c.id] > 0))) {
+      toast.error(
+        "Rate every criterion (1–5 stars)",
+        "Click 1 to 5 stars for each judging criterion, or check recusal below."
+      );
+      return;
+    }
+
+    const nextCandidate =
+      advanceNext && activeSubIndex >= 0 && activeSubIndex + 1 < filteredSubmissions.length
+        ? filteredSubmissions[activeSubIndex + 1]
+        : null;
+
     setSaving(true);
     try {
       await api("/api/judge/evaluate", {
@@ -323,9 +337,17 @@ export function JudgePortalClient({ filter = "all" }: { filter?: "all" | "pendin
           submit,
         },
       });
-      toast.success(submit ? "Evaluation submitted!" : "Draft saved");
-      if (advanceNext && activeSubIndex >= 0 && activeSubIndex + 1 < filteredSubmissions.length) {
-        setSelectedSubId(filteredSubmissions[activeSubIndex + 1].id);
+      await qc.invalidateQueries({ queryKey: ["judge-portal-data", uid ?? null] });
+      if (submit && nextCandidate) {
+        toast.success("Saved evaluation!", `Opening next project: ${nextCandidate.snapshot?.title || nextCandidate.projectTitle}`);
+        setSelectedSubId(nextCandidate.id);
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      } else if (submit) {
+        toast.success("All caught up!", "Evaluation saved cleanly.");
+        setSelectedSubId("");
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      } else {
+        toast.success("Draft saved");
       }
     } catch (e) {
       toast.error("Couldn't save evaluation", e instanceof Error ? e.message : undefined);
@@ -716,16 +738,16 @@ export function JudgePortalClient({ filter = "all" }: { filter?: "all" | "pendin
               </div>
             </div>
 
-            {/* RIGHT: Sticky 5-Star Judging Panel */}
+            {/* RIGHT: Sticky 5-Star Judging Panel ("Rate the submission") */}
             <div className="lg:col-span-5 lg:sticky lg:top-20 space-y-4">
-              <div className="card border-2 border-[#1565D8] p-5 sm:p-6 space-y-5 shadow-md">
-                <div className="flex items-start justify-between gap-3 pb-4 border-b border-slate-100">
+              <div className="card border-2 border-[#1565D8]/80 p-5 sm:p-6 space-y-5 shadow-md bg-white">
+                <div className="flex items-start justify-between gap-3 pb-3 border-b border-slate-100">
                   <div>
-                    <h3 className="font-display font-extrabold text-lg text-slate-900 flex items-center gap-2">
-                      <Sparkles size={17} className="text-[#1565D8]" /> Evaluate Project
+                    <h3 className="font-display font-extrabold text-lg sm:text-xl text-slate-900">
+                      Rate the submission
                     </h3>
-                    <p className="text-xs font-medium text-slate-500 mt-0.5">
-                      Click 1 to 5 stars for each judging criterion below.
+                    <p className="text-xs italic text-slate-500 mt-1">
+                      Click a star between one and five for each of the criteria (five is best).
                     </p>
                   </div>
                   <div className="text-right shrink-0">
@@ -739,41 +761,18 @@ export function JudgePortalClient({ filter = "all" }: { filter?: "all" | "pendin
                   </div>
                 </div>
 
-                <label className="flex items-center gap-2.5 p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 font-semibold cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={hasConflict}
-                    onChange={(e) => setHasConflict(e.target.checked)}
-                    className="rounded border-amber-400"
-                  />
-                  <ShieldAlert size={16} className="shrink-0" />
-                  <span>Declare Conflict of Interest (exclude my score)</span>
-                </label>
-
                 {!hasConflict && (
-                  <div className="space-y-4">
+                  <div className="divide-y divide-slate-200">
                     {criteria.map((c) => {
                       const currentStars = starsMap[c.id] ?? 0;
                       const hovered = hoverStarsMap[c.id] ?? 0;
                       const displayedStars = hovered || currentStars;
                       const starLabels = ["", "Needs Work", "Fair", "Good", "Great", "Outstanding"];
+                      const tipOpen = openCritTipId === c.id;
 
                       return (
-                        <div key={c.id} className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-2">
-                          <div className="flex items-start justify-between gap-2">
-                            <div>
-                              <span className="font-bold text-sm text-slate-900">{c.name}</span>
-                              <span className="ml-2 inline-block px-2 py-0.5 rounded-full bg-white border border-slate-200 text-[10px] font-bold text-[#1565D8]">
-                                {c.weight}%
-                              </span>
-                            </div>
-                            <span className="text-xs font-extrabold text-amber-600 shrink-0">
-                              {currentStars > 0 ? `${currentStars}/5 ★` : "Unrated"}
-                            </span>
-                          </div>
-                          {c.description && <p className="text-xs text-slate-500 leading-relaxed">{c.description}</p>}
-
-                          <div className="flex items-center justify-between gap-2 pt-1">
+                        <div key={c.id} className="py-4 first:pt-1 last:pb-1 space-y-2">
+                          <div className="flex items-center justify-between gap-2">
                             <div
                               className="flex items-center gap-1"
                               onMouseLeave={() => setHoverStarsMap((prev) => ({ ...prev, [c.id]: 0 }))}
@@ -787,10 +786,10 @@ export function JudgePortalClient({ filter = "all" }: { filter?: "all" | "pendin
                                     onMouseEnter={() => setHoverStarsMap((prev) => ({ ...prev, [c.id]: starVal }))}
                                     onClick={() => setStarsMap((prev) => ({ ...prev, [c.id]: starVal }))}
                                     aria-label={`Rate ${c.name} ${starVal} out of 5 stars`}
-                                    className="p-1 rounded-lg hover:scale-110 transition-transform focus-visible:outline-2 focus-visible:outline-[#1565D8]"
+                                    className="p-0.5 rounded-lg hover:scale-110 transition-transform focus-visible:outline-2 focus-visible:outline-[#1565D8] cursor-pointer"
                                   >
                                     <Star
-                                      size={24}
+                                      size={28}
                                       className={
                                         filled
                                           ? "fill-amber-400 text-amber-500 drop-shadow-xs"
@@ -801,32 +800,74 @@ export function JudgePortalClient({ filter = "all" }: { filter?: "all" | "pendin
                                 );
                               })}
                             </div>
-                            <span className="text-[11px] font-bold text-slate-600">{starLabels[displayedStars] || ""}</span>
+                            <span className="text-xs font-bold text-amber-600 shrink-0">
+                              {displayedStars > 0 ? `${displayedStars}/5 · ${starLabels[displayedStars]}` : "Not rated"}
+                            </span>
                           </div>
+
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span className="font-semibold text-sm sm:text-base text-slate-900">{c.name}</span>
+                            <button
+                              type="button"
+                              aria-label={`About ${c.name}`}
+                              title={c.description || `${c.name} (${c.weight}% weight)`}
+                              onClick={() => setOpenCritTipId((prev) => (prev === c.id ? null : c.id))}
+                              className="text-slate-400 hover:text-[#1565D8] transition-colors cursor-pointer"
+                            >
+                              <HelpCircle size={15} />
+                            </button>
+                            <span className="ml-auto text-[11px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">
+                              {c.weight}% weight
+                            </span>
+                          </div>
+
+                          {(c.description && tipOpen) && (
+                            <p className="text-xs text-slate-600 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 leading-relaxed">
+                              {c.description}
+                            </p>
+                          )}
                         </div>
                       );
                     })}
                   </div>
                 )}
 
+                <label className="flex items-start gap-2.5 p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs sm:text-sm text-slate-800 font-medium cursor-pointer hover:border-amber-300">
+                  <input
+                    type="checkbox"
+                    checked={hasConflict}
+                    onChange={(e) => setHasConflict(e.target.checked)}
+                    className="mt-0.5 rounded border-slate-400"
+                  />
+                  <span>I recuse myself from judging this submission</span>
+                </label>
+
                 <Textarea
                   label="Feedback for Team (Optional)"
-                  rows={3}
+                  rows={2}
                   value={comments}
                   onChange={(e) => setComments(e.target.value)}
                   placeholder="Share strengths, technical feedback, and suggestions..."
                 />
 
-                <div className="grid grid-cols-2 gap-2.5 pt-1">
-                  <Button variant="secondary" loading={saving} onClick={() => void saveEvaluation(false)} leftIcon={<Save size={15} />}>
-                    Save Draft
-                  </Button>
+                <div className="flex flex-wrap items-center gap-2.5 pt-1">
                   <Button
                     loading={saving}
-                    onClick={() => void saveEvaluation(true, activeSubIndex + 1 < filteredSubmissions.length)}
-                    leftIcon={<Send size={15} />}
+                    onClick={() => void saveEvaluation(true, true)}
+                    rightIcon={<ArrowRight size={15} />}
+                    className="flex-1 !rounded-full !bg-gradient-to-r !from-[#1565D8] !via-[#0284C7] !to-[#2563EB] !text-white !font-bold !border-0 !shadow-[0_10px_24px_-6px_rgba(21,101,216,0.45)] hover:!shadow-[0_14px_28px_-6px_rgba(21,101,216,0.58)] hover:!-translate-y-0.5 active:!scale-[0.98]"
                   >
-                    {activeSubIndex + 1 < filteredSubmissions.length ? "Submit & Next" : "Submit Score"}
+                    {activeSubIndex + 1 < filteredSubmissions.length ? "Save and continue" : "Save and finish"}
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    loading={saving}
+                    onClick={() => void saveEvaluation(false)}
+                    leftIcon={<Save size={14} />}
+                    className="!rounded-full"
+                  >
+                    Save Draft
                   </Button>
                 </div>
               </div>
@@ -857,13 +898,13 @@ export function JudgePortalClient({ filter = "all" }: { filter?: "all" | "pendin
               </div>
 
               <div className="flex items-center gap-2.5 flex-wrap">
-                {filter !== "completed" && totalHackSubs > 0 && (
+                {filter === "all" && totalHackSubs > 0 && (
                   <button
                     type="button"
-                    onClick={() => setShowAllInCurrent((v) => !v)}
+                    onClick={() => setShowPendingOnly((v) => !v)}
                     className="px-3 py-1.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-bold text-slate-700 transition-colors"
                   >
-                    {showAllInCurrent ? `Show Pending Only (${pendingCount})` : `Show All (${totalHackSubs})`}
+                    {showPendingOnly ? `Show All (${totalHackSubs})` : `Pending Only (${pendingCount})`}
                   </button>
                 )}
                 <div className="relative w-full sm:w-56">
@@ -911,8 +952,8 @@ export function JudgePortalClient({ filter = "all" }: { filter?: "all" | "pendin
                     : "Participants' submitted projects will appear here as soon as they submit."
               }
               action={
-                totalHackSubs > 0 && filter !== "completed" ? (
-                  <Button variant="secondary" onClick={() => setShowAllInCurrent(true)}>
+                totalHackSubs > 0 && filter !== "completed" && showPendingOnly ? (
+                  <Button variant="secondary" onClick={() => setShowPendingOnly(false)}>
                     View All {totalHackSubs} Submissions
                   </Button>
                 ) : undefined

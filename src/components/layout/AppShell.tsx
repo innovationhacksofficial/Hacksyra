@@ -36,7 +36,7 @@ import { useToast } from "@/components/ui/Toaster";
 export function AppShell({ area, children }: { area: AppArea; children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
-  const { firebaseUser, user, role, isAdmin, loading, signOut } = useAuth();
+  const { firebaseUser, user, userLoaded, role, isAdmin, loading, signOut } = useAuth();
   const isSuperAdmin = role === "super_admin";
   const isJudge =
     role === "judge" ||
@@ -92,10 +92,10 @@ export function AppShell({ area, children }: { area: AppArea; children: React.Re
       router.replace(`/login?next=${encodeURIComponent(pathname)}`);
     } else if (!loading && isAdmin && !isSuperAdmin && area !== "admin") {
       router.replace("/admin");
-    } else if (!loading && area === "judge" && !isJudge) {
+    } else if (!loading && userLoaded && area === "judge" && !isJudge && !(pathname.startsWith("/judge") && typeof window !== "undefined" && window.location.search.includes("hackathonId="))) {
       router.replace(role === "organizer" ? "/organizer?denied=judge" : "/dashboard?denied=judge");
     }
-  }, [loading, firebaseUser, isAdmin, isSuperAdmin, area, pathname, router]);
+  }, [loading, userLoaded, firebaseUser, isAdmin, isSuperAdmin, isJudge, role, area, pathname, router]);
 
   const uid = firebaseUser?.uid;
   const { data: judgeData } = useQuery({
@@ -188,8 +188,8 @@ export function AppShell({ area, children }: { area: AppArea; children: React.Re
   return (
     <div className="min-h-screen bg-[#F8FAFC] flex flex-col">
       {/* Top Utility Header */}
-      <header className="sticky top-0 z-nav h-[60px] md:h-[64px] bg-white/95 backdrop-blur-xl border-b border-slate-200">
-        <div className="w-full max-w-7xl 3xl:max-w-[1600px] mx-auto h-full px-3 sm:px-6 lg:px-8 flex items-center justify-between gap-3">
+      <header className="sticky top-0 z-nav bg-white/95 backdrop-blur-xl border-b border-slate-200">
+        <div className="w-full max-w-7xl 3xl:max-w-[1600px] mx-auto h-[60px] md:h-[64px] px-3 sm:px-6 lg:px-8 flex items-center justify-between gap-2 sm:gap-3">
           {/* Brand + Public Links */}
           <div className="flex items-center gap-4 min-w-0">
             <Link href="/" className="flex items-center gap-2.5 shrink-0 group">
@@ -243,10 +243,12 @@ export function AppShell({ area, children }: { area: AppArea; children: React.Re
                   onClick={() => setSwitchOpen((v) => !v)}
                   aria-expanded={switchOpen}
                   aria-label="Switch workspace"
-                  className="h-10 px-3 rounded-xl border-2 border-[#1565D8]/45 hover:border-[#1565D8] bg-white hover:bg-[#EEF4FF]/60 flex items-center gap-2 text-xs font-bold text-slate-900 transition-colors"
+                  className="h-9 sm:h-10 px-2.5 sm:px-3 rounded-full border-2 border-[#1565D8]/45 hover:border-[#1565D8] bg-white hover:bg-[#EEF4FF]/60 flex items-center gap-1.5 text-[11px] sm:text-xs font-bold text-slate-900 transition-colors shrink-0"
                 >
-                  <ArrowLeftRight size={14} className="text-[#1565D8]" />
-                  <span className="hidden sm:inline">{meta.title}</span>
+                  <ArrowLeftRight size={13} className="text-[#1565D8] shrink-0" />
+                  <span className="whitespace-nowrap">
+                    {area === "organizer" ? "Organizer" : area === "participant" ? "Student" : area === "judge" ? "Judge" : "Admin"}
+                  </span>
                 </button>
 
                 <AnimatePresence>
@@ -307,6 +309,25 @@ export function AppShell({ area, children }: { area: AppArea; children: React.Re
               <span className="hidden xl:inline">Sign out</span>
             </button>
           </div>
+        </div>
+
+        {/* Mobile & Tablet quick public navigation pills */}
+        <div className="lg:hidden border-t border-slate-100/90 bg-white/95">
+          <nav
+            aria-label="Mobile quick public links"
+            className="w-full px-3 sm:px-6 py-1.5 flex items-center gap-1.5 overflow-x-auto scrollbar-none"
+          >
+            {PUBLIC_NAV.filter((item) => !(((isAdmin && !isSuperAdmin) || area === "participant" || area === "judge") && item.href === "/host")).map((item) => (
+              <Link
+                key={item.href}
+                href={item.href}
+                prefetch={true}
+                className="shrink-0 px-3 py-1 rounded-full border border-slate-200 bg-slate-50 hover:border-[#1565D8]/50 hover:bg-[#EEF4FF] hover:text-[#1565D8] text-xs font-bold text-slate-700 transition-colors"
+              >
+                {item.label}
+              </Link>
+            ))}
+          </nav>
         </div>
       </header>
 

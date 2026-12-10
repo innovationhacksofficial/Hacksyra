@@ -1,46 +1,44 @@
 "use client";
 
 import Link from "next/link";
-import { FileEdit, CreditCard, ShieldCheck, Rocket, ArrowRight } from "lucide-react";
+import { FileEdit, Trophy, Globe2, Wallet, ArrowRight } from "lucide-react";
 import { useAuth } from "@/components/providers/AuthProvider";
-import { DEFAULT_LISTING_FEE_PAISE, usePlatformSettings } from "@/lib/data/hooks";
-import { formatMoney } from "@/lib/domain/money";
 
 export function HowHostingWorks() {
   const { firebaseUser } = useAuth();
-  const { data: settings } = usePlatformSettings();
-  const feePaise = settings?.listingFeeInPaise ?? DEFAULT_LISTING_FEE_PAISE;
-  const feeText = feePaise === 0 ? "Free" : formatMoney(feePaise, "INR");
-
   const hostHref = firebaseUser ? "/organizer/create" : "/signup?role=organizer&next=/organizer/create";
 
   const steps = [
     {
       step: "01",
       title: "Create your event",
-      description: "Build tracks, prizes, judging rubrics, timelines and custom registration questions in our autosaved 9-step wizard.",
+      description:
+        "Configure basics, rules, schedules, starter kit emails, and custom registration questions in our interactive 8-step builder.",
       icon: FileEdit,
       tone: "bg-blue-50 text-[#1565D8]",
     },
     {
       step: "02",
-      title: `Pay ${feeText} listing fee`,
-      description: `Complete a tiny ${feeText} platform listing payment via Razorpay to verify your event and prevent spam.`,
-      icon: CreditCard,
+      title: "Add prizes & judges",
+      description:
+        "Set up 1st, 2nd & 3rd prize slots, weighted judging rubrics totaling 100%, and invite judges with instant Brevo email onboarding.",
+      icon: Trophy,
       tone: "bg-amber-50 text-amber-700",
     },
     {
       step: "03",
-      title: "Admin review",
-      description: "Our moderation team reviews your details, dates, and prize commitments, then notifies you immediately by email and in-app.",
-      icon: ShieldCheck,
+      title: "Publish & reach builders",
+      description:
+        "Launch live instantly—auto-notifying your followers and interest-matched students while enabling QR tickets, teams & WhatsApp updates.",
+      icon: Globe2,
       tone: "bg-indigo-50 text-indigo-700",
     },
     {
       step: "04",
-      title: "Go live in real time",
-      description: "Once approved, your hackathon goes live instantly—accepting registrations, teams, submissions, judging & certificates.",
-      icon: Rocket,
+      title: "Run judging & payouts",
+      description:
+        "Collect project showcases, auto-announce winners when judging finishes (or announce early), and settle 98% of ticket revenue to your bank.",
+      icon: Wallet,
       tone: "bg-emerald-50 text-emerald-700",
     },
   ];
@@ -56,7 +54,10 @@ export function HowHostingWorks() {
               Anyone with an account—colleges, startups, communities, or enterprises—can host on HACKSYRA.
             </p>
           </div>
-          <Link href={hostHref} className="btn-primary self-start md:self-auto">
+          <Link
+            href={hostHref}
+            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-gradient-to-r from-[#1565D8] to-[#0284C7] text-white font-bold text-sm shadow-[0_10px_24px_-6px_rgba(21,101,216,0.5)] hover:shadow-[0_14px_28px_-6px_rgba(21,101,216,0.65)] hover:-translate-y-0.5 active:scale-[0.97] transition-all self-start md:self-auto"
+          >
             Start hosting now <ArrowRight size={16} />
           </Link>
         </div>
@@ -81,4 +82,3 @@ export function HowHostingWorks() {
     </section>
   );
 }
-

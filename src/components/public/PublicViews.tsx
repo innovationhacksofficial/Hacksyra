@@ -289,12 +289,12 @@ export function PricingClient() {
 
 const FAQS = [
   {
-    q: "How does hackathon approval work on HACKSYRA?",
-    a: "Every user can build a hackathon draft across 9 autosaved steps. After completing the listing fee checkout via Razorpay, the event enters our Admin Review queue. Once approved, it goes live immediately on the public directory with real-time registrations.",
+    q: "How does hackathon hosting work on HACKSYRA?",
+    a: "Every organizer can build and launch a hackathon across 8 autosaved steps—covering dates, rules, prizes, judging rubrics, starter kit emails, and ticket pricing. Once published, it goes live immediately on the discovery feed with real-time registrations.",
   },
   {
-    q: "Why is there a small listing fee to publish an event?",
-    a: "A nominal listing verification fee helps prevent spam events and keeps prizes, deadlines, and organizers trustworthy for builders.",
+    q: "How do ticket fees and organizer payouts work?",
+    a: "Free hackathons are 100% free with ₹0 fee. For paid tickets via Razorpay, a ₹3 flat GST is added at checkout and 2% platform fee applies—settling 98% of ticket revenue directly to the organizer's bank account within 7 days after registration ends.",
   },
   {
     q: "How do participant tickets and QR check-ins work?",

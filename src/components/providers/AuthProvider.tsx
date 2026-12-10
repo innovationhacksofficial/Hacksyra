@@ -16,6 +16,7 @@ type AuthContextValue = {
   firebaseUser: FirebaseUser | null;
   /** Live users/{uid} document (null until created by /api/users/bootstrap). */
   user: (User & { id?: string }) | null;
+  userLoaded: boolean;
   role: UserRole;
   isAdmin: boolean;
   loading: boolean;
@@ -31,6 +32,7 @@ type AuthContextValue = {
 const AuthContext = createContext<AuthContextValue>({
   firebaseUser: null,
   user: null,
+  userLoaded: false,
   role: "participant",
   isAdmin: false,
   loading: true,
@@ -55,6 +57,7 @@ export async function createServerSession(fbUser: FirebaseUser, forceRefresh = f
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [firebaseUser, setFirebaseUser] = useState<FirebaseUser | null>(null);
   const [user, setUser] = useState<AuthContextValue["user"]>(null);
+  const [userLoaded, setUserLoaded] = useState(false);
   const [role, setRole] = useState<UserRole>("participant");
   const [loading, setLoading] = useState(true);
   const [notConfigured, setNotConfigured] = useState(false);
@@ -74,11 +77,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
       if (!fbUser) {
         setUser(null);
+        setUserLoaded(true);
         setRole("participant");
         setLoading(false);
         return;
       }
 
+      setUserLoaded(false);
       try {
         const token = await fbUser.getIdTokenResult();
         setRole(normalizeRole(token.claims.role));
@@ -94,9 +99,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         doc(clientDb(), COLLECTIONS.USERS, fbUser.uid),
         (snap) => {
           setUser(snap.exists() ? ({ id: snap.id, uid: snap.id, ...snap.data() } as AuthContextValue["user"]) : null);
+          setUserLoaded(true);
           setLoading(false);
         },
-        () => setLoading(false)
+        () => {
+          setUserLoaded(true);
+          setLoading(false);
+        }
       );
     });
     return () => {
@@ -131,6 +140,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     () => ({
       firebaseUser,
       user,
+      userLoaded,
       role,
       isAdmin: isAdminRole(role),
       loading,
@@ -141,7 +151,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         await refreshClaims();
       },
     }),
-    [firebaseUser, user, role, loading, notConfigured, signOut, refreshClaims]
+    [firebaseUser, user, userLoaded, role, loading, notConfigured, signOut, refreshClaims]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

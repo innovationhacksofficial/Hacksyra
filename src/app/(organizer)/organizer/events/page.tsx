@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Calendar, Edit3, Eye, Gavel, Megaphone, Plus, Users } from "lucide-react";
+import { Calendar, Edit3, Eye, Gavel, Megaphone, Plus, Sparkles, Trophy, Users } from "lucide-react";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { useMyHackathons } from "@/lib/data/hooks";
 import { formatInZone, toDate } from "@/lib/domain/dates";
@@ -33,8 +33,8 @@ export default function OrganizerEventsPage() {
         actions={
           <Button
             href="/organizer/create"
-            leftIcon={<Plus size={16} />}
-            className="!rounded-full !bg-gradient-to-r !from-[#1565D8] !to-[#0284C7] !text-white !font-bold !border-0 !shadow-md hover:!shadow-lg hover:!-translate-y-0.5 !transition-all"
+            leftIcon={<Sparkles size={16} />}
+            className="!rounded-full !bg-gradient-to-r !from-[#1565D8] !via-[#0EA5E9] !to-[#0284C7] !text-white !font-extrabold !border-0 !shadow-[0_12px_28px_-6px_rgba(21,101,216,0.55)] hover:!shadow-[0_16px_34px_-6px_rgba(21,101,216,0.7)] hover:!-translate-y-0.5 active:!scale-[0.97] !transition-all ring-1 ring-inset ring-white/25"
           >
             Host a Hackathon
           </Button>
@@ -62,7 +62,15 @@ export default function OrganizerEventsPage() {
           icon={<Calendar size={22} />}
           title="No hackathons match this filter"
           description="Start building your next hackathon event with our step-by-step launcher."
-          action={<Button href="/organizer/create">Create Hackathon</Button>}
+          action={
+            <Button
+              href="/organizer/create"
+              leftIcon={<Plus size={15} />}
+              className="!rounded-full !bg-gradient-to-r !from-[#1565D8] !to-[#0284C7] !text-white !font-bold !border-0 !shadow-md hover:!shadow-lg"
+            >
+              Create Hackathon
+            </Button>
+          }
         />
       ) : (
         <div className="space-y-4">
@@ -92,9 +100,9 @@ export default function OrganizerEventsPage() {
                         size="sm"
                         href={`/organizer/create?id=${h.id}`}
                         leftIcon={<Edit3 size={14} />}
-                        className="!rounded-full hover:!border-[#1565D8]/50 hover:!text-[#1565D8]"
+                        className="!rounded-full !border-[#DCE9FF] !bg-[#F8FBFF] !text-slate-800 !font-bold hover:!border-[#1565D8] hover:!bg-[#EEF4FF] hover:!text-[#1565D8] hover:!-translate-y-0.5 !transition-all"
                       >
-                        {h.status === "payment_pending" ? "Pay Fee" : isLive(h.status) ? "Edit" : "Resume"}
+                        {h.status === "payment_pending" ? "Pay Fee" : isLive(h.status) ? "Edit Event" : "Resume Setup"}
                       </Button>
                     )}
                     {h.isListed && h.slug && (
@@ -102,7 +110,7 @@ export default function OrganizerEventsPage() {
                         size="sm"
                         href={`/hackathons/${h.slug}`}
                         leftIcon={<Eye size={14} />}
-                        className="!rounded-full !bg-gradient-to-r !from-[#1565D8] !to-[#0284C7] !text-white !border-0 !shadow-xs hover:!shadow-md"
+                        className="!rounded-full !bg-gradient-to-r !from-[#1565D8] !to-[#0284C7] !text-white !font-bold !border-0 !shadow-[0_8px_20px_-6px_rgba(21,101,216,0.5)] hover:!shadow-[0_12px_24px_-6px_rgba(21,101,216,0.65)] hover:!-translate-y-0.5 !transition-all"
                       >
                         View Live
                       </Button>
@@ -118,14 +126,41 @@ export default function OrganizerEventsPage() {
 
                 {isLive(h.status) && (
                   <div className="flex flex-wrap items-center gap-2 pt-3 border-t border-slate-100">
-                    <Button variant="secondary" size="sm" href={`/organizer/participants?hackathonId=${h.id}`} leftIcon={<Users size={14} />} className="!rounded-full">
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      href={`/organizer/participants?hackathonId=${h.id}`}
+                      leftIcon={<Users size={14} />}
+                      className="!rounded-full !border-[#DCE9FF] !bg-[#F8FBFF] !text-slate-800 !font-bold hover:!border-[#1565D8] hover:!bg-[#EEF4FF] hover:!text-[#1565D8] hover:!-translate-y-0.5 !transition-all"
+                    >
                       Participants
                     </Button>
-                    <Button variant="secondary" size="sm" href={`/organizer/judging?hackathonId=${h.id}`} leftIcon={<Gavel size={14} />} className="!rounded-full">
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      href={`/organizer/judging?hackathonId=${h.id}`}
+                      leftIcon={<Gavel size={14} />}
+                      className="!rounded-full !border-[#DCE9FF] !bg-[#F8FBFF] !text-[#1565D8] !font-bold hover:!bg-gradient-to-r hover:!from-[#1565D8] hover:!to-[#0284C7] hover:!text-white hover:!border-transparent hover:!-translate-y-0.5 !transition-all"
+                    >
                       Judging &amp; Winners
                     </Button>
-                    <Button variant="secondary" size="sm" href={`/organizer/announcements?hackathonId=${h.id}`} leftIcon={<Megaphone size={14} />} className="!rounded-full">
-                      Announce
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      href={`/organizer/judging?hackathonId=${h.id}&tab=scores`}
+                      leftIcon={<Trophy size={14} />}
+                      className="!rounded-full !border-amber-200 !bg-amber-50 !text-amber-800 !font-bold hover:!bg-gradient-to-r hover:!from-amber-500 hover:!to-orange-500 hover:!text-white hover:!border-transparent hover:!-translate-y-0.5 !transition-all"
+                    >
+                      Announce Winners
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      href={`/organizer/announcements?hackathonId=${h.id}`}
+                      leftIcon={<Megaphone size={14} />}
+                      className="!rounded-full !border-emerald-200 !bg-emerald-50 !text-emerald-800 !font-bold hover:!bg-gradient-to-r hover:!from-emerald-600 hover:!to-teal-600 hover:!text-white hover:!border-transparent hover:!-translate-y-0.5 !transition-all"
+                    >
+                      Announce Update
                     </Button>
                   </div>
                 )}

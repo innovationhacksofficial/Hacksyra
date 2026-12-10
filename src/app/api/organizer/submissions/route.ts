@@ -2,11 +2,18 @@ import { adminAuth, adminDb } from "@/lib/firebase/admin";
 import { COLLECTIONS } from "@/lib/firebase/collections";
 import { isAdminRole } from "@/lib/auth/roles";
 import { route } from "@/lib/server/api";
+import { cleanupExpiredPostWinnerData } from "@/lib/server/retention-cleanup";
 import type { Hackathon, Project, SubmissionWithMeta, Team } from "@/types";
 
 export const GET = route(
   { auth: "required" },
-  async ({ user }) => {
+  async ({ user, req }) => {
+    // Automatically purge registrations & submissions 3+ days after winner announcement
+    const retention = await cleanupExpiredPostWinnerData().catch(() => null);
+    if (req.nextUrl.searchParams.get("sweepOnly") === "1") {
+      return { ok: true, retention };
+    }
+
     const db = adminDb();
     const uid = user!.uid;
     const isAdmin = isAdminRole(user!.role);

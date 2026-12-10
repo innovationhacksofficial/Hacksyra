@@ -30,7 +30,7 @@ function parseSender(raw: string, fallbackName: string): { name: string; email: 
 
 function resolveBrevoSender(): { name: string; email: string } {
   const explicitEmail = serverEnv.brevoSenderEmail.trim();
-  const name = serverEnv.brevoSenderName.trim() || "HACKSYRA";
+  const name = serverEnv.brevoSenderName.trim() || "Innovation Hacks (HACKSYRA)";
   if (explicitEmail) return { name, email: explicitEmail };
 
   const parsedFrom = parseSender(serverEnv.emailFrom, name);
@@ -39,7 +39,7 @@ function resolveBrevoSender(): { name: string; email: string } {
   }
   const resendFallback = process.env.RESEND_FROM_EMAIL?.trim();
   if (resendFallback) return { name, email: resendFallback };
-  return parsedFrom;
+  return { name, email: "support@innovationhacks.in" };
 }
 
 /**

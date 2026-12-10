@@ -95,10 +95,19 @@ export default function AdminReviewDetailPage() {
         </div>
 
         <div className="flex flex-wrap gap-2">
-          <Button variant={h.isFeatured ? "primary" : "secondary"} size="sm" onClick={() => toggleFlag("isFeatured")} leftIcon={<Star size={14} />}>
+          <Button variant="secondary" size="sm" href={`/organizer/create?id=${h.id}`} className="!rounded-full">
+            Edit Event
+          </Button>
+          <Button variant="secondary" size="sm" href={`/organizer/participants?hackathonId=${h.id}`} className="!rounded-full">
+            Participants
+          </Button>
+          <Button variant="secondary" size="sm" href={`/organizer/payments?hackathonId=${h.id}`} className="!rounded-full">
+            Payments &amp; Payouts
+          </Button>
+          <Button variant={h.isFeatured ? "primary" : "secondary"} size="sm" onClick={() => toggleFlag("isFeatured")} leftIcon={<Star size={14} />} className="!rounded-full">
             {h.isFeatured ? "Featured ✓" : "Feature"}
           </Button>
-          <Button variant={h.isStaffPick ? "aqua" : "secondary"} size="sm" onClick={() => toggleFlag("isStaffPick")}>
+          <Button variant={h.isStaffPick ? "aqua" : "secondary"} size="sm" onClick={() => toggleFlag("isStaffPick")} className="!rounded-full">
             {h.isStaffPick ? "Staff Pick ✓" : "Staff Pick"}
           </Button>
         </div>
@@ -170,11 +179,11 @@ export default function AdminReviewDetailPage() {
             <Markdown content={h.rules} />
           </div>
           <div className="pt-3 border-t border-slate-100">
-            <h3 className="font-display font-bold text-sm text-slate-900 mb-2">Tracks &amp; Prizes</h3>
+            <h3 className="font-display font-bold text-sm text-slate-900 mb-2">Prizes</h3>
             <p className="text-xs text-slate-600 mb-2">Total Cash Pool: <strong>{formatMajor((h.totalPrizeInPaise ?? 0) / 100)}</strong></p>
             <div className="flex flex-wrap gap-1.5">
-              {(h.tracks ?? []).map((t) => (
-                <span key={t.id} className="badge-violet">{t.name}</span>
+              {(h.prizes ?? []).map((p) => (
+                <span key={p.id} className="badge-violet">{p.name}</span>
               ))}
             </div>
           </div>

@@ -182,7 +182,7 @@ export const step6Schema = z.object({
         sponsorName: z.string().optional(),
       })
     )
-    .min(1, "Add at least one track."),
+    .default([]),
   prizes: z
     .array(
       z.object({
@@ -290,7 +290,7 @@ const STEP_TITLES = [
   "Location",
   "Dates & Timeline",
   "Judging Panel",
-  "Tracks & Prizes",
+  "Prizes & Sponsors",
   "Starter Kit",
   "Publish",
 ];

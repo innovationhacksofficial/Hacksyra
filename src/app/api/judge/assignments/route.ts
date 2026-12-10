@@ -2,6 +2,7 @@ import { adminDb, FieldValue } from "@/lib/firebase/admin";
 import { COLLECTIONS, SUB } from "@/lib/firebase/collections";
 import { LIVE_STATUSES } from "@/lib/domain/status";
 import { Errors, route } from "@/lib/server/api";
+import { triggerJudgingStartedNotificationsForHackathon } from "@/lib/server/judging-notify";
 import type { Hackathon, JudgeInvite, Project, SubmissionWithMeta } from "@/types";
 
 type HydratedSnapshot = {
@@ -48,15 +49,6 @@ export const GET = route({ auth: "required" }, async ({ user }) => {
   const uid = user!.uid;
   const email = (user!.email ?? "").trim().toLowerCase();
 
-  if (user!.role !== "judge" && user!.role !== "super_admin") {
-    const uDoc = await db.collection(COLLECTIONS.USERS).doc(uid).get().catch(() => null);
-    const uData = uDoc?.data() as { roles?: string[]; userType?: string } | undefined;
-    const hasJudgeRole = Boolean(uData?.roles?.includes("judge") || uData?.userType === "judge");
-    if (!hasJudgeRole) {
-      throw Errors.forbidden("Judging Panel is restricted to Judge accounts. Sign up as a Judge to access it.");
-    }
-  }
-
   // Query index-free top-level fields first; optionally fall back to collectionGroup only if an index exists.
   const [own, coOrg, byJudgeUid, byJudgeEmail, liveSnap, listedSnap, subAssigned, cgByUid, cgByEmail] = await Promise.all([
     db.collection(COLLECTIONS.HACKATHONS).where("organizerId", "==", uid).get(),
@@ -69,6 +61,34 @@ export const GET = route({ auth: "required" }, async ({ user }) => {
     db.collectionGroup(SUB.JUDGES).where("uid", "==", uid).get().catch(() => null),
     email ? db.collectionGroup(SUB.JUDGES).where("email", "==", email).get().catch(() => null) : Promise.resolve(null),
   ]);
+
+  const isInvitedAnywhere = Boolean(
+    byJudgeUid?.size ||
+      byJudgeEmail?.size ||
+      cgByUid?.size ||
+      cgByEmail?.size ||
+      liveSnap?.docs.some((d) =>
+        ((d.data() as Hackathon).judgeInvites ?? []).some(
+          (j) => j.uid === uid || (email !== "" && j.email?.trim().toLowerCase() === email)
+        )
+      )
+  );
+
+  if (user!.role !== "judge" && user!.role !== "super_admin") {
+    const uDoc = await db.collection(COLLECTIONS.USERS).doc(uid).get().catch(() => null);
+    const uData = uDoc?.data() as { roles?: string[]; userType?: string } | undefined;
+    const hasJudgeRole = Boolean(uData?.roles?.includes("judge") || uData?.userType === "judge");
+    if (!hasJudgeRole && !isInvitedAnywhere) {
+      throw Errors.forbidden("Judging Panel is restricted to Judge accounts or invited judges.");
+    }
+    if (!hasJudgeRole && isInvitedAnywhere) {
+      void db
+        .collection(COLLECTIONS.USERS)
+        .doc(uid)
+        .set({ roles: FieldValue.arrayUnion("judge") }, { merge: true })
+        .catch(() => {});
+    }
+  }
 
   const hackDocs = new Map<string, Hackathon>();
   const addDoc = (id: string, data: Hackathon) => {
@@ -134,6 +154,11 @@ export const GET = route({ auth: "required" }, async ({ user }) => {
           .catch(() => {});
       }
     }
+  }
+
+  // Ensure judging-started Brevo emails fire if a hackathon's judging window opened
+  for (const h of hackDocs.values()) {
+    void triggerJudgingStartedNotificationsForHackathon(h).catch(() => {});
   }
 
   const hackathons = await Promise.all(

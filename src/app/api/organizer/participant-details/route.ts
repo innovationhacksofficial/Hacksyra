@@ -26,6 +26,41 @@ export const GET = route(
     const regSnap = await db.collection(COLLECTIONS.REGISTRATIONS).doc(`${hackathonId}_${participantUid}`).get();
     const registration = regSnap.exists ? (regSnap.data() as Registration) : null;
 
+    const [userDocSnap, orderSnap] = await Promise.all([
+      db.collection(COLLECTIONS.USERS).doc(participantUid).get().catch(() => null),
+      registration?.orderId
+        ? db.collection(COLLECTIONS.ORDERS).doc(registration.orderId).get().catch(() => null)
+        : Promise.resolve(null),
+    ]);
+    const participantUser = userDocSnap?.exists
+      ? (() => {
+          const d = userDocSnap.data() as Record<string, unknown>;
+          return {
+            degree: (d.degree as string | undefined) ?? null,
+            graduationYear: (d.graduationYear as string | undefined) ?? null,
+            country: (d.country as string | undefined) ?? null,
+            bio: (d.bio as string | undefined) ?? null,
+            experienceLevel: (d.experienceLevel as string | undefined) ?? null,
+            githubUrl: (d.githubUrl as string | undefined) ?? null,
+            linkedinUrl: (d.linkedinUrl as string | undefined) ?? null,
+            websiteUrl: (d.websiteUrl as string | undefined) ?? null,
+          };
+        })()
+      : null;
+    const order = orderSnap?.exists
+      ? (() => {
+          const o = orderSnap.data() as Record<string, unknown>;
+          return {
+            orderNumber: (o.orderNumber as string | undefined) ?? null,
+            status: (o.status as string | undefined) ?? null,
+            total: Number(o.total ?? 0),
+            currency: (o.currency as string | undefined) ?? "INR",
+            tierName: (o.tierName as string | undefined) ?? null,
+            gstAmount: Number(o.gstAmount ?? 0),
+          };
+        })()
+      : null;
+
     let team: Team | null = null;
     if (registration?.teamId) {
       const tSnap = await db.collection(COLLECTIONS.TEAMS).doc(registration.teamId).get();
@@ -85,6 +120,6 @@ export const GET = route(
       if (matched) project = matched;
     }
 
-    return { registration, team, members, project, submission, snapshot };
+    return { registration, participantUser, order, team, members, project, submission, snapshot };
   }
 );

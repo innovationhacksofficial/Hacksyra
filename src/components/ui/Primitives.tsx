@@ -163,7 +163,7 @@ export function Countdown({ target, prefix, compact = true }: { target: DateLike
   const h = Math.floor((totalSec % 86400) / 3600);
   const m = Math.floor((totalSec % 3600) / 60);
   return (
-    <div className="flex items-center gap-2">
+    <div className="grid grid-cols-3 gap-2.5 w-full">
       {[
         { v: d, l: "Days" },
         { v: h, l: "Hrs" },

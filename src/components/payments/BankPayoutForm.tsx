@@ -132,7 +132,7 @@ export function BankPayoutForm({ org, user, compact = false, headerAction }: Ban
           <Clock size={18} />
         </div>
         <p className="text-xs sm:text-sm font-extrabold text-slate-900">
-          Your registration amount (+₹3 flat GST collected at checkout; 0% organizer fee) will be delivered within 7 days once registration has ended.
+          Your registration payout (98% after 2% platform fee; +₹3 flat GST collected at checkout) will be delivered within 7 days once registration has ended.
         </p>
       </div>
 

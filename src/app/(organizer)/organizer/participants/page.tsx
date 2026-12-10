@@ -4,7 +4,7 @@ import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { collection, query, where } from "firebase/firestore";
 import jsQR from "jsqr";
-import { Check, Crown, Download, Eye, ExternalLink, FileCode2, Github, Presentation, QrCode, Search, Sparkles, Users, X, Youtube } from "lucide-react";
+import { Check, Clock, Crown, Download, Eye, ExternalLink, FileCode2, Github, Presentation, QrCode, Search, Sparkles, Users, X, Youtube } from "lucide-react";
 import { clientDb, firebaseReady } from "@/lib/firebase/client";
 import { COLLECTIONS } from "@/lib/firebase/collections";
 import { useAuth } from "@/components/providers/AuthProvider";
@@ -12,6 +12,7 @@ import { useLiveQuery } from "@/lib/data/live";
 import { sortByTime, useMyHackathons } from "@/lib/data/hooks";
 import { api } from "@/lib/api-client";
 import { formatInZone, toDate } from "@/lib/domain/dates";
+import { formatMoney } from "@/lib/domain/money";
 import { Markdown } from "@/components/common/Markdown";
 import { YouTubePreviewPlayer } from "@/components/hackathons/ProjectSubmissionPreview";
 import {
@@ -30,6 +31,24 @@ import type { Project, Registration, Submission, Team } from "@/types";
 
 type ParticipantDetailsPayload = {
   team: Team | null;
+  participantUser?: {
+    degree: string | null;
+    graduationYear: string | null;
+    country: string | null;
+    bio: string | null;
+    experienceLevel: string | null;
+    githubUrl: string | null;
+    linkedinUrl: string | null;
+    websiteUrl: string | null;
+  } | null;
+  order?: {
+    orderNumber: string | null;
+    status: string | null;
+    total: number;
+    currency: string;
+    tierName: string | null;
+    gstAmount: number;
+  } | null;
   members: { uid: string; displayName: string; photoURL: string | null; email: string | null; isCaptain: boolean }[];
   project: Project | null;
   submission: Submission | null;
@@ -51,6 +70,11 @@ function ParticipantsInner() {
   const [selectedReg, setSelectedReg] = useState<Registration | null>(null);
   const [regDetails, setRegDetails] = useState<ParticipantDetailsPayload | null>(null);
   const [loadingDetails, setLoadingDetails] = useState(false);
+
+  useEffect(() => {
+    if (!uid) return;
+    void api("/api/organizer/submissions?sweepOnly=1").catch(() => {});
+  }, [uid]);
 
   useEffect(() => {
     if (!selectedReg) {
@@ -137,8 +161,12 @@ function ParticipantsInner() {
       "Hackathon",
       "Track",
       "Team",
+      "Mode",
+      "Registration Type",
+      "Ticket ID",
+      "Order ID",
       "Status",
-      "Type",
+      "Checked-In At",
       "Registered At",
       "Custom Answers",
     ];
@@ -154,8 +182,12 @@ function ParticipantsInner() {
         r.hackathonName ?? "",
         r.trackName ?? r.trackId ?? "",
         r.teamName ?? (r.teamId ? "In Team" : "Solo"),
-        r.status,
+        r.participationMode ?? "",
         r.registrationType,
+        r.ticketId ?? "",
+        r.orderId ?? "",
+        r.status,
+        r.checkedInAt ? formatInZone(toDate(r.checkedInAt)) : "",
         formatInZone(toDate(r.createdAt)),
         r.answers ? Object.entries(r.answers).map(([k, v]) => `${k}: ${v}`).join(" | ") : "",
       ]
@@ -271,6 +303,30 @@ function ParticipantsInner() {
           </div>
         }
       />
+
+      {/* Retention notice */}
+      {(() => {
+        const activeEvent = hackathonId !== "all" ? (events ?? []).find((e) => e.id === hackathonId) : null;
+        return (
+          <div className="p-3.5 rounded-2xl bg-[#EEF4FF]/70 border border-[#DCE9FF] flex items-start gap-2.5 text-xs text-slate-700">
+            <Clock size={15} className="text-[#1565D8] shrink-0 mt-0.5" />
+            <span>
+              {activeEvent?.dataPurgedAt ? (
+                <strong>Retention notice: Registration &amp; submission data for this hackathon was auto-deleted 3 days after winner announcement.</strong>
+              ) : activeEvent?.dataRetentionDeleteAt ? (
+                <>
+                  <strong>Auto-delete scheduled:</strong> Winners announced — all registration &amp; submission data will be automatically deleted on{" "}
+                  <strong className="text-[#1565D8]">{formatInZone(toDate(activeEvent.dataRetentionDeleteAt))}</strong> (3 days after announcement). Export CSV now to keep a copy.
+                </>
+              ) : (
+                <>
+                  <strong>Data retention policy:</strong> Registration and submission details are automatically deleted <strong>3 days after winners are announced</strong>. Click any participant for full details or Export CSV above.
+                </>
+              )}
+            </span>
+          </div>
+        );
+      })()}
 
       {/* Filters */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -412,6 +468,37 @@ function ParticipantsInner() {
                 <span className="text-slate-400 uppercase font-bold block">Ticket ID</span>
                 <span className="font-mono font-semibold text-[#1565D8]">{selectedReg.ticketId || "—"}</span>
               </div>
+              {selectedReg.checkedInAt && (
+                <div>
+                  <span className="text-slate-400 uppercase font-bold block">Checked-In At</span>
+                  <span className="font-semibold text-emerald-700">{formatInZone(toDate(selectedReg.checkedInAt))}</span>
+                </div>
+              )}
+              {regDetails?.participantUser?.country && (
+                <div>
+                  <span className="text-slate-400 uppercase font-bold block">Country</span>
+                  <span className="font-semibold text-slate-900">{regDetails.participantUser.country}</span>
+                </div>
+              )}
+              {regDetails?.participantUser?.degree && (
+                <div>
+                  <span className="text-slate-400 uppercase font-bold block">Degree / Year</span>
+                  <span className="font-semibold text-slate-900">
+                    {[regDetails.participantUser.degree, regDetails.participantUser.graduationYear].filter(Boolean).join(" · ")}
+                  </span>
+                </div>
+              )}
+              {regDetails?.order && (
+                <div className="sm:col-span-2">
+                  <span className="text-slate-400 uppercase font-bold block">Payment Order</span>
+                  <span className="font-semibold text-slate-900">
+                    {regDetails.order.tierName ? `${regDetails.order.tierName} · ` : ""}
+                    {formatMoney(regDetails.order.total, regDetails.order.currency)}
+                    {regDetails.order.gstAmount ? ` (incl. ${formatMoney(regDetails.order.gstAmount, regDetails.order.currency)} GST)` : ""} ·{" "}
+                    <span className="font-mono text-xs">{regDetails.order.orderNumber}</span> ({regDetails.order.status})
+                  </span>
+                </div>
+              )}
               {selectedReg.portfolioUrl && (
                 <div className="sm:col-span-2">
                   <span className="text-slate-400 uppercase font-bold block">GitHub / Portfolio</span>
