@@ -46,12 +46,43 @@ export function HomeHero() {
               <Sparkles size={13} /> Innovation Hacks · Global Innovation Platform
             </span>
 
-            <h1 className="font-display font-bold text-3xl xs:text-4xl sm:text-5xl 3xl:text-6xl text-slate-900 tracking-tight leading-[1.08] text-balance">
-              Discover <span className="gradient-text">global hackathons</span> — and anyone can host one.
+            <h1 className="font-display italic font-extrabold text-3xl xs:text-4xl sm:text-5xl 3xl:text-[54px] text-[#0A1A3A] tracking-tight leading-[1.08]">
+              <span className="block">Organize Your</span>
+              <span className="block">Hackathon at</span>
+              <span className="relative inline-flex flex-col items-start mt-2">
+                <span className="relative inline-flex items-center">
+                  <span className="inline-block rounded-full bg-gradient-to-r from-[#4C8DFF] via-[#1A5CFF] to-[#0B3FD9] px-7 sm:px-9 py-1.5 sm:py-2 text-white shadow-[0_14px_30px_-6px_rgba(26,92,255,0.48)] ring-1 ring-inset ring-white/30">
+                    Zero Cost
+                  </span>
+                  <svg
+                    aria-hidden
+                    viewBox="0 0 28 28"
+                    className="w-6 h-6 sm:w-7 sm:h-7 text-[#1A5CFF] -mt-9 sm:-mt-11 -ml-0.5 shrink-0"
+                    fill="none"
+                  >
+                    <path d="M5 17L9 6" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round" />
+                    <path d="M12 19L21 11" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round" />
+                    <path d="M15 24L25 20" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round" />
+                  </svg>
+                </span>
+                <svg
+                  aria-hidden
+                  viewBox="0 0 220 14"
+                  className="w-48 sm:w-60 h-3 text-[#1A5CFF]/70 mt-1 ml-3"
+                  fill="none"
+                >
+                  <path
+                    d="M4 10C62 2 158 2 216 9"
+                    stroke="currentColor"
+                    strokeWidth="3"
+                    strokeLinecap="round"
+                  />
+                </svg>
+              </span>
             </h1>
 
             <p className="text-slate-600 text-base sm:text-lg 3xl:text-xl leading-relaxed max-w-2xl">
-              Join the global 1st hackathon and innovation platform. Enter live coding sprints across India and the world, team up, ship projects, and launch your hackathon in minutes.
+              Discover global hackathons — join live coding sprints across India and the world, team up, ship projects, and launch your hackathon in minutes.
             </p>
 
             {/* Primary Dual CTAs */}
