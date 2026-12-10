@@ -1,7 +1,7 @@
 "use client";
 
 import { getDownloadURL, ref, uploadBytesResumable } from "firebase/storage";
-import { api } from "@/lib/api-client";
+import { api, ApiClientError } from "@/lib/api-client";
 import { isCloudinaryClientConfigured } from "@/lib/env";
 import { clientAuth, clientStorage, firebaseReady } from "@/lib/firebase/client";
 
@@ -104,19 +104,23 @@ async function uploadViaLocalApi(path: string, file: File, opts: UploadOpts): Pr
   return { url: json.url, path: json.path ?? path };
 }
 
-export function uploadToStorage(path: string, file: File, opts: UploadOpts = {}): Promise<{ url: string; path: string }> {
+export async function uploadToStorage(path: string, file: File, opts: UploadOpts = {}): Promise<{ url: string; path: string }> {
   const maxMb = opts.maxMb ?? 8;
   const accept = opts.accept ?? ["image/"];
 
   if (file.size > maxMb * 1024 * 1024) {
-    return Promise.reject(new Error(`File is too large. Max allowed size is ${maxMb} MB.`));
+    throw new Error(`File is too large. Max allowed size is ${maxMb} MB.`);
   }
   if (!accept.some((prefix) => file.type.startsWith(prefix))) {
-    return Promise.reject(new Error("Unsupported file type."));
+    throw new Error("Unsupported file type.");
   }
 
-  if (isCloudinaryClientConfigured) {
-    return uploadToCloudinary(path, file, opts);
+  try {
+    return await uploadToCloudinary(path, file, opts);
+  } catch (err) {
+    if (isCloudinaryClientConfigured || !(err instanceof ApiClientError && err.status === 503)) {
+      throw err;
+    }
   }
 
   if (!firebaseReady()) {
