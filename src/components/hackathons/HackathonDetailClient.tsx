@@ -1186,7 +1186,7 @@ export function HackathonDetailClient({ slug }: { slug: string }) {
                 <p className="text-xs sm:text-sm text-slate-600">
                   {winners.length > 0
                     ? "Congratulations to the winning builders! Click any project to view its full showcase."
-                    : "Official winners are reviewed and announced by the hackathon organizer right here."}
+                    : "Official winners are reviewed and announced by the hackathon organizer right here or on the WhatsApp channel."}
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2.5 shrink-0">
@@ -1307,7 +1307,7 @@ export function HackathonDetailClient({ slug }: { slug: string }) {
                     Winners will be announced by the organizer
                   </h3>
                   <p className="text-xs sm:text-sm text-slate-600">
-                    Once judging finishes, the hackathon organizer reviews evaluations and publishes official winners right here.
+                    Once judging finishes, the hackathon organizer reviews evaluations and publishes official winners right here or on the WhatsApp channel.
                   </p>
                 </div>
                 <div className="inline-flex flex-wrap items-center justify-center gap-3 pt-2">
@@ -1320,6 +1320,16 @@ export function HackathonDetailClient({ slug }: { slug: string }) {
                     <span className="px-3.5 py-2 rounded-2xl bg-amber-50 border border-amber-200 text-xs font-semibold text-amber-900">
                       Announcement date: <strong>{formatInZone(toDate(h.resultsAnnouncementDate), localTz)}</strong>
                     </span>
+                  )}
+                  {h.whatsappUrl && (
+                    <a
+                      href={h.whatsappUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-2xl bg-emerald-50 border border-emerald-200 text-xs font-bold text-emerald-800 hover:bg-emerald-100 transition-colors"
+                    >
+                      <MessageSquare size={13} /> Open WhatsApp Channel
+                    </a>
                   )}
                 </div>
               </div>
