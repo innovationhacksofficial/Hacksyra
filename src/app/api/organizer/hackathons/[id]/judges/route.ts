@@ -272,8 +272,8 @@ export const POST = route<z.infer<typeof Body>, { id: string }>(
         userId: activeUid,
         type: "judge_invitation",
         title: `Approved as judge: ${h.name || "Hackathon"}`,
-        message: "You have been added to the judging panel. Open the Judge Portal to view projects.",
-        linkUrl: judgePortalLink,
+        message: "You have been added to the judging panel. You'll receive direct Judge Portal access once judging opens.",
+        linkUrl: h.slug ? `/hackathons/${h.slug}` : "/",
         hackathonId: params.id,
       });
     }

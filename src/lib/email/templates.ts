@@ -248,7 +248,6 @@ export function judgeAddedEmail(opts: {
     opts.criteriaNames && opts.criteriaNames.length > 0
       ? `<p><strong>Judging Criteria:</strong> ${opts.criteriaNames.map(escapeHtml).join(", ")}</p>`
       : "";
-  const judgeUrl = opts.hackathonId ? `/judge?hackathonId=${encodeURIComponent(opts.hackathonId)}` : "/judge";
 
   return {
     subject: `Approved as Judge: ${opts.hackathonName || "HACKSYRA Hackathon"}`,
@@ -261,8 +260,8 @@ export function judgeAddedEmail(opts: {
       } to the official Judging Panel for <strong>${event}</strong> on HACKSYRA.</p>
 ${windowHtml}
 ${criteriaHtml}
-<p>Your Judge Portal is now unlocked — open it anytime to view submitted projects and evaluate entries using the judging rubric.</p>`,
-      cta: { label: "Open Judge Portal & View Submissions", url: judgeUrl },
+<p>Once the judging period starts, you will receive an email with your direct judging access link to review and score all submitted projects.</p>`,
+      cta: { label: "Open HACKSYRA", url: "/" },
     }),
   };
 }

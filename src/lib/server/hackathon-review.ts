@@ -117,8 +117,8 @@ export async function approveHackathon(hid: string, actor: AdminActor): Promise<
           tag: "judge_invitation",
           html: renderEmail({
             title: `You're invited to judge ${res.h.name}`,
-            bodyHtml: `<p>Hi ${escapeHtml(j.name || "Judge")},</p><p><strong>${escapeHtml(res.h.organizerName || "The organizer")}</strong> invited you to join the judging panel for <strong>${escapeHtml(res.h.name)}</strong> on HACKSYRA.</p>`,
-            cta: { label: "Open Judge Portal", url: "/judge" },
+            bodyHtml: `<p>Hi ${escapeHtml(j.name || "Judge")},</p><p><strong>${escapeHtml(res.h.organizerName || "The organizer")}</strong> invited you to join the judging panel for <strong>${escapeHtml(res.h.name)}</strong> on HACKSYRA.</p><p>Once the judging period starts, you will receive an email with your direct judging access link.</p>`,
+            cta: { label: "Open HACKSYRA", url: "/" },
           }),
         });
       }
