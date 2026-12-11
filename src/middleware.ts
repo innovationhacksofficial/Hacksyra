@@ -63,7 +63,7 @@ export async function middleware(req: NextRequest) {
 export const config = {
   matcher: [
     // Run on everything except static assets & API routes (API routes do their own auth)
-    "/((?!api|_next/static|_next/image|favicon.ico|icon.png|logos|images|robots.txt|sitemap.xml|.*\\.(?:png|jpg|jpeg|svg|webp|gif|ico)$).*)",
+    "/((?!api|_next/static|_next/image|favicon.ico|icon.png|logos|images|robots.txt|sitemap.xml|.*\\.(?:png|jpg|jpeg|svg|webp|gif|ico|html)$).*)",
   ],
 };
 
