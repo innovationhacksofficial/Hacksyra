@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { collection, orderBy, query } from "firebase/firestore";
-import { Award, Code2, Crown, Gavel, Medal, Sparkles, Trophy } from "lucide-react";
+import { Award, Code2, Crown, Gavel, Medal, Trophy } from "lucide-react";
 import { clientDb, firebaseReady } from "@/lib/firebase/client";
 import { COLLECTIONS } from "@/lib/firebase/collections";
 import { useLiveQuery } from "@/lib/data/live";
@@ -119,7 +119,7 @@ export default function LeaderboardPage() {
           { icon: Crown, label: "Hackathon Wins", value: "+200 to +500 pts", tone: "bg-amber-50 text-amber-700 border-amber-200" },
           { icon: Gavel, label: "Judge Evaluations", value: "Score × 2 pts", tone: "bg-[#EEF4FF] text-[#1565D8] border-[#B3D1FF]" },
           { icon: Code2, label: "Projects Shipped", value: "+150 pts / project", tone: "bg-emerald-50 text-emerald-700 border-emerald-200" },
-          { icon: Sparkles, label: "Hackathons Joined", value: "+100 pts / event", tone: "bg-indigo-50 text-indigo-700 border-indigo-200" },
+          { icon: Trophy, label: "Hackathons Joined", value: "+100 pts / event", tone: "bg-indigo-50 text-indigo-700 border-indigo-200" },
         ].map((item) => {
           const Icon = item.icon;
           return (

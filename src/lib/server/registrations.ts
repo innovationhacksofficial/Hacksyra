@@ -6,6 +6,7 @@ import { isRazorpayServerConfigured, serverEnv } from "@/lib/env";
 import { createGlobalRazorpayOrder, signTicket, verifyTicketCode } from "@/lib/payments/razorpay";
 import { normalizeCurrency } from "@/lib/payments/currencies";
 import { incrementShardedCounter, shouldRunProbabilisticSweep } from "@/lib/server/sharded-counters";
+import { runInBackground } from "@/lib/server/background";
 import { computeRegistrationPricing } from "@/lib/payments/pricing";
 import { isLive, isRegistrationOpenAt } from "@/lib/domain/status";
 import { toMillis } from "@/lib/domain/dates";
@@ -245,19 +246,24 @@ export async function createOrRetryRegistration(params: {
       /* optional */
     }
 
-    const finalStatus = await db.runTransaction(async (tx) => {
-      const freshH = await tx.get(hRef);
-      const hd = freshH.data() as Hackathon;
-      const cap = hd.registrationCapacity;
-      const count = hd.registrationCount ?? 0;
+    const hasFiniteHackCap = h.registrationCapacity != null;
+    const hasFiniteTierCap = Boolean(tierData && params.tierId && tierData.capacity != null);
 
-      let regStatus: "confirmed" | "pending_approval" | "waitlisted" = hd.requiresApproval ? "pending_approval" : "confirmed";
-      if (cap != null && count >= cap) {
-        if (hd.hasWaitlist) regStatus = "waitlisted";
-        else throw Errors.conflict("This hackathon has reached capacity.");
+    const finalStatus = await db.runTransaction(async (tx) => {
+      let regStatus: "confirmed" | "pending_approval" | "waitlisted" = h.requiresApproval ? "pending_approval" : "confirmed";
+
+      if (hasFiniteHackCap) {
+        const freshH = await tx.get(hRef);
+        const hd = freshH.data() as Hackathon;
+        const cap = hd.registrationCapacity;
+        const count = hd.registrationCount ?? 0;
+        if (cap != null && count >= cap) {
+          if (hd.hasWaitlist) regStatus = "waitlisted";
+          else throw Errors.conflict("This hackathon has reached capacity.");
+        }
       }
 
-      if (tierData && params.tierId) {
+      if (hasFiniteTierCap && params.tierId) {
         const tierRef = db.collection(COLLECTIONS.TICKET_TIERS).doc(params.tierId);
         const tFresh = await tx.get(tierRef);
         const td = tFresh.data()!;
@@ -271,9 +277,9 @@ export async function createOrRetryRegistration(params: {
       tx.set(regRef, {
         id: regId,
         hackathonId: params.hackathonId,
-        hackathonName: hd.name,
-        hackathonSlug: hd.slug,
-        organizerId: hd.organizerId,
+        hackathonName: h.name,
+        hackathonSlug: h.slug,
+        organizerId: h.organizerId,
         userId: params.uid,
         userName,
         userEmail,
@@ -300,9 +306,9 @@ export async function createOrRetryRegistration(params: {
           ticketNumber,
           registrationId: regId,
           hackathonId: params.hackathonId,
-          hackathonName: hd.name,
-          hackathonSlug: hd.slug,
-          organizerId: hd.organizerId,
+          hackathonName: h.name,
+          hackathonSlug: h.slug,
+          organizerId: h.organizerId,
           userId: params.uid,
           attendeeName: userName,
           attendeeEmail: userEmail,
@@ -313,7 +319,10 @@ export async function createOrRetryRegistration(params: {
           createdAt: now,
           updatedAt: now,
         });
-        tx.update(hRef, { registrationCount: FieldValue.increment(1), updatedAt: now });
+        // Track registrationCount outside tx via sharded counters unless a finite hackathon cap needs live count accuracy
+        if (hasFiniteHackCap) {
+          tx.update(hRef, { registrationCount: FieldValue.increment(1), updatedAt: now });
+        }
         tx.set(
           db.collection(COLLECTIONS.USERS).doc(params.uid),
           {
@@ -329,13 +338,6 @@ export async function createOrRetryRegistration(params: {
       }
       return regStatus;
     });
-
-    if (finalStatus === "confirmed") {
-      await Promise.allSettled([
-        incrementShardedCounter(COLLECTIONS.STATS, DOCS.PLATFORM_STATS, { totalRegistrations: 1 }),
-        incrementShardedCounter(COLLECTIONS.HACKATHONS, params.hackathonId, { registrationCount: 1 }),
-      ]);
-    }
 
     const useCustomStarterKit =
       finalStatus === "confirmed" &&
@@ -370,42 +372,62 @@ export async function createOrRetryRegistration(params: {
           status: finalStatus,
         });
 
-    await Promise.all([
-      notify({
-        userId: params.uid,
-        type: "registration_confirmed",
-        title: emailContent.title,
-        message:
-          finalStatus === "confirmed"
-            ? `Congratulations! Your QR ticket (${ticketNumber}) is ready. Next: form or invite your team and check live updates.`
-            : finalStatus === "waitlisted"
-              ? "Capacity is full — we'll notify you if a spot opens."
-              : "The organizer will review your application shortly.",
-        linkUrl: `/hackathons/${h.slug}/register`,
-        hackathonId: params.hackathonId,
-        email: {
-          subject: emailContent.subject,
-          ...(h.contactEmail ? { replyTo: h.contactEmail } : {}),
-          layout: {
-            title: emailContent.title,
-            bodyHtml: emailContent.bodyHtml,
-            cta: emailContent.cta,
+    // Non-blocking background dispatch keeps free registration response < 250ms under bursts
+    runInBackground("free-registration-side-effects", async () => {
+      const counterTasks: Promise<unknown>[] = [];
+      if (finalStatus === "confirmed") {
+        counterTasks.push(incrementShardedCounter(COLLECTIONS.STATS, DOCS.PLATFORM_STATS, { totalRegistrations: 1 }));
+        if (!hasFiniteHackCap) {
+          counterTasks.push(incrementShardedCounter(COLLECTIONS.HACKATHONS, params.hackathonId, { registrationCount: 1 }));
+        }
+        if (params.tierId && !hasFiniteTierCap) {
+          counterTasks.push(incrementShardedCounter(COLLECTIONS.TICKET_TIERS, params.tierId, { sold: 1 }));
+        }
+      }
+      await Promise.allSettled([
+        ...counterTasks,
+        notify({
+          userId: params.uid,
+          type: "registration_confirmed",
+          title: emailContent.title,
+          message:
+            finalStatus === "confirmed"
+              ? `Congratulations! Your QR ticket (${ticketNumber}) is ready. Next: form or invite your team and check live updates.`
+              : finalStatus === "waitlisted"
+                ? "Capacity is full — we'll notify you if a spot opens."
+                : "The organizer will review your application shortly.",
+          linkUrl: `/hackathons/${h.slug}/register`,
+          hackathonId: params.hackathonId,
+          email: {
+            subject: emailContent.subject,
+            ...(h.contactEmail ? { replyTo: h.contactEmail } : {}),
+            layout: {
+              title: emailContent.title,
+              bodyHtml: emailContent.bodyHtml,
+              cta: emailContent.cta,
+            },
           },
-        },
-      }),
-      h.organizerId && h.organizerId !== params.uid
-        ? notify({
-            userId: h.organizerId,
-            type: "system",
-            title: `New participant registered for ${h.name}`,
-            message: `${userName} (${userEmail}${college ? ` · ${college}` : ""}) joined as ${participationMode}.`,
-            linkUrl: `/organizer/participants?hackathonId=${params.hackathonId}`,
-            hackathonId: params.hackathonId,
-          })
-        : Promise.resolve(),
-    ]);
-
-    await audit({ actorId: params.uid, actorEmail: userEmail, action: "registration.created", resource: "registrations", resourceId: regId, metadata: { status: finalStatus, free: true } });
+        }),
+        h.organizerId && h.organizerId !== params.uid
+          ? notify({
+              userId: h.organizerId,
+              type: "system",
+              title: `New participant registered for ${h.name}`,
+              message: `${userName} (${userEmail}${college ? ` · ${college}` : ""}) joined as ${participationMode}.`,
+              linkUrl: `/organizer/participants?hackathonId=${params.hackathonId}`,
+              hackathonId: params.hackathonId,
+            })
+          : Promise.resolve(),
+        audit({
+          actorId: params.uid,
+          actorEmail: userEmail,
+          action: "registration.created",
+          resource: "registrations",
+          resourceId: regId,
+          metadata: { status: finalStatus, free: true },
+        }),
+      ]);
+    });
 
     return {
       requiresPayment: false,
@@ -442,26 +464,30 @@ export async function createOrRetryRegistration(params: {
   }
 
   const tierRef = db.collection(COLLECTIONS.TICKET_TIERS).doc(params.tierId!);
+  const hasFiniteTierCapacity = tierData?.capacity != null;
+
   await db.runTransaction(async (tx) => {
-    const tSnap = await tx.get(tierRef);
-    const td = tSnap.data()!;
-    if (td.capacity != null && (td.sold ?? 0) + (td.reserved ?? 0) >= td.capacity) {
-      throw Errors.conflict("This ticket tier just sold out.");
+    const td = tierData!;
+    if (hasFiniteTierCapacity) {
+      const tSnap = await tx.get(tierRef);
+      const tFresh = tSnap.data()!;
+      if (tFresh.capacity != null && (tFresh.sold ?? 0) + (tFresh.reserved ?? 0) >= tFresh.capacity) {
+        throw Errors.conflict("This ticket tier just sold out.");
+      }
+      tx.update(tierRef, { reserved: FieldValue.increment(1), updatedAt: FieldValue.serverTimestamp() });
+      tx.set(db.collection(COLLECTIONS.SEAT_RESERVATIONS).doc(reservationId), {
+        id: reservationId,
+        hackathonId: params.hackathonId,
+        tierId: params.tierId,
+        userId: params.uid,
+        orderId,
+        status: "active",
+        expiresAt: Timestamp.fromMillis(Date.now() + RESERVATION_MS),
+        createdAt: FieldValue.serverTimestamp(),
+      });
     }
     const now = FieldValue.serverTimestamp();
     const expiresAt = Timestamp.fromMillis(Date.now() + RESERVATION_MS);
-
-    tx.update(tierRef, { reserved: FieldValue.increment(1), updatedAt: now });
-    tx.set(db.collection(COLLECTIONS.SEAT_RESERVATIONS).doc(reservationId), {
-      id: reservationId,
-      hackathonId: params.hackathonId,
-      tierId: params.tierId,
-      userId: params.uid,
-      orderId,
-      status: "active",
-      expiresAt,
-      createdAt: now,
-    });
 
     tx.set(regRef, {
       id: regId,

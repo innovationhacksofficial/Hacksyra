@@ -1,17 +1,17 @@
 "use client";
 
 import Link from "next/link";
-import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { collection, query, where } from "firebase/firestore";
-import { AtSign, BellRing, Building2, CalendarClock, Check, Crown, ExternalLink, Gavel, Mail, MessageSquare, Pencil, Plus, Share2, Sparkles, Trash2, Trophy, UserCheck, X } from "lucide-react";
+import { AtSign, BellRing, Building2, CalendarClock, Check, Crown, ExternalLink, Gavel, Mail, MessageSquare, Pencil, Plus, Share2, Trash2, Trophy, UserCheck, X } from "lucide-react";
 import { clientDb, firebaseReady } from "@/lib/firebase/client";
 import { COLLECTIONS } from "@/lib/firebase/collections";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { useLiveQuery } from "@/lib/data/live";
 import { useMyHackathons } from "@/lib/data/hooks";
 import { api } from "@/lib/api-client";
-import { formatInZone, toDate, toMillis } from "@/lib/domain/dates";
+import { formatInZone, toDate } from "@/lib/domain/dates";
 import { buildWinnersWhatsAppText, triggerWhatsAppWinnerShare, type WhatsAppWinnerItem } from "@/lib/domain/whatsapp";
 import {
   Avatar,
@@ -81,7 +81,6 @@ function JudgingInner() {
 
   const [picks, setPicks] = useState<WinnerSelection[]>([]);
   const [publishing, setPublishing] = useState(false);
-  const autoCheckedIdsRef = useRef<Set<string>>(new Set());
 
   const { data: rawPublishedWinners } = useLiveQuery<WinnerDoc>(
     ["org-winners", hackathonId || null],
@@ -109,27 +108,6 @@ function JudgingInner() {
 
   const activeHackathon = (events ?? []).find((e) => e.id === hackathonId);
   const displayedJudges = enrichedJudges ?? activeHackathon?.judgeInvites ?? [];
-
-  // Trigger auto-winner publication when organizer inspects an event whose judging period ended
-  useEffect(() => {
-    if (!activeHackathon?.id || activeHackathon.resultsPublished) return;
-    if (autoCheckedIdsRef.current.has(activeHackathon.id)) return;
-    const endMs =
-      toMillis(activeHackathon.judgingEndDate) ??
-      toMillis(activeHackathon.resultsAnnouncementDate) ??
-      toMillis(activeHackathon.endDate) ??
-      toMillis(activeHackathon.submissionCloseDate);
-    if (!endMs || Date.now() < endMs) return;
-    autoCheckedIdsRef.current.add(activeHackathon.id);
-    void api(`/api/hackathons/${activeHackathon.id}/winners/check-auto`, { method: "POST" }).catch(() => {});
-  }, [
-    activeHackathon?.id,
-    activeHackathon?.resultsPublished,
-    activeHackathon?.judgingEndDate,
-    activeHackathon?.resultsAnnouncementDate,
-    activeHackathon?.endDate,
-    activeHackathon?.submissionCloseDate,
-  ]);
 
   const whatsappWinnerText = useMemo(() => {
     if (!activeHackathon || publishedWinners.length === 0) return "";
@@ -754,18 +732,16 @@ function JudgingInner() {
             </div>
           )}
 
-          {/* Early / Auto Announcement Control Banner */}
+          {/* Organizer Winner Announcement Control Banner */}
           <div className="rounded-2xl border border-[#B3D1FF] bg-gradient-to-r from-[#F8FBFF] via-white to-amber-50/60 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="space-y-1 text-xs sm:text-sm text-slate-700">
               <p className="font-display font-extrabold text-slate-900 flex items-center gap-2">
-                <Crown size={16} className="text-amber-500" /> Auto &amp; Early Winner Announcement
+                <Crown size={16} className="text-amber-500" /> Official Winner Announcement (Organizer Only)
               </p>
               <p className="text-xs text-slate-600">
                 {activeHackathon?.resultsPublished
                   ? "Winners are live on the hackathon page! Re-selecting and publishing updates the announcement."
-                  : activeHackathon?.judgingEndDate
-                    ? `Winners auto-announce once judging ends (${formatInZone(toDate(activeHackathon.judgingEndDate), activeHackathon.eventTimezone)}). You can also announce early below${activeHackathon?.resultsAnnouncementDate ? ` before ${formatInZone(toDate(activeHackathon.resultsAnnouncementDate), activeHackathon.eventTimezone)}` : ""}.`
-                    : "Select winners manually or auto-pick top judge-scored entries to announce winners immediately."}
+                  : "Winners are only announced when you publish them here. Select winners manually or click Auto-Pick Top Scored to pre-fill rankings before announcing."}
               </p>
               {(activeHackathon?.judgingEndDate || activeHackathon?.resultsAnnouncementDate) && (
                 <div className="flex flex-wrap items-center gap-2 pt-1 text-[11px] font-bold">
@@ -787,7 +763,7 @@ function JudgingInner() {
               size="sm"
               variant="secondary"
               onClick={autoPickTopScored}
-              leftIcon={<Sparkles size={14} />}
+              leftIcon={<Trophy size={14} />}
               className="shrink-0 !rounded-full !border-[#1565D8]/40 !bg-white !text-[#1565D8] !font-bold hover:!bg-gradient-to-r hover:!from-[#1565D8] hover:!to-[#0284C7] hover:!text-white hover:!border-transparent hover:!shadow-md hover:!-translate-y-0.5 !transition-all"
             >
               Auto-Pick Top Scored

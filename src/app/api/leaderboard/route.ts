@@ -2,9 +2,11 @@ import { NextResponse } from "next/server";
 import { adminDb } from "@/lib/firebase/admin";
 import { COLLECTIONS } from "@/lib/firebase/collections";
 import { aggregateScores } from "@/lib/domain/rubric";
+import { getOrComputeCached } from "@/lib/server/redis";
 import type { Project, Registration, SubmissionWithMeta, UserProfile } from "@/types";
 
 export const dynamic = "force-dynamic";
+const LEADERBOARD_CACHE_KEY = "hacksyra:cache:leaderboard:v1";
 
 type WinnerRow = {
   id: string;
@@ -36,16 +38,17 @@ type UserStatsAcc = {
 
 export async function GET() {
   try {
-    const db = adminDb();
-    const [uSnap, pSnap, regSnap, projSnap, subSnap, evalSnap, winSnap] = await Promise.all([
-      db.collection(COLLECTIONS.USERS).get(),
-      db.collection(COLLECTIONS.USER_PROFILES).get(),
-      db.collection(COLLECTIONS.REGISTRATIONS).get(),
-      db.collection(COLLECTIONS.PROJECTS).get(),
-      db.collection(COLLECTIONS.SUBMISSIONS).get(),
-      db.collection(COLLECTIONS.EVALUATIONS).get(),
-      db.collection(COLLECTIONS.WINNERS).get(),
-    ]);
+    const { data, hit } = await getOrComputeCached(LEADERBOARD_CACHE_KEY, 120, async () => {
+      const db = adminDb();
+      const [uSnap, pSnap, regSnap, projSnap, subSnap, evalSnap, winSnap] = await Promise.all([
+        db.collection(COLLECTIONS.USERS).limit(5000).get(),
+        db.collection(COLLECTIONS.USER_PROFILES).limit(5000).get(),
+        db.collection(COLLECTIONS.REGISTRATIONS).limit(10000).get(),
+        db.collection(COLLECTIONS.PROJECTS).limit(5000).get(),
+        db.collection(COLLECTIONS.SUBMISSIONS).limit(5000).get(),
+        db.collection(COLLECTIONS.EVALUATIONS).limit(5000).get(),
+        db.collection(COLLECTIONS.WINNERS).limit(2000).get(),
+      ]);
 
     const usersMap = new Map<string, UserStatsAcc>();
 
@@ -249,18 +252,19 @@ export async function GET() {
       )
       .map((b, idx) => ({ ...b, rank: idx + 1 }));
 
-    return NextResponse.json(
-      {
+      return {
         builders,
         winners: winners.slice(0, 20),
         updatedAt: new Date().toISOString(),
+      };
+    });
+
+    return NextResponse.json(data, {
+      headers: {
+        "Cache-Control": "public, s-maxage=60, stale-while-revalidate=300",
+        "X-Cache": hit ? "HIT" : "MISS",
       },
-      {
-        headers: {
-          "Cache-Control": "public, s-maxage=30, stale-while-revalidate=120",
-        },
-      }
-    );
+    });
   } catch (e) {
     return NextResponse.json(
       { error: e instanceof Error ? e.message : "Could not load leaderboard." },

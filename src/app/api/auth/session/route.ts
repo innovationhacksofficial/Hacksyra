@@ -15,7 +15,7 @@ const Body = z.object({ idToken: z.string().min(20) });
 
 /** POST /api/auth/session — exchange a fresh Firebase ID token for an httpOnly session cookie. */
 export const POST = route(
-  { auth: "none", body: Body, rateLimit: { limit: 20, windowSec: 60, name: "auth-session" } },
+  { auth: "none", body: Body, rateLimit: { limit: 300, windowSec: 60, name: "auth-session" } },
   async ({ body, req }) => {
     try {
       const { cookie, user } = await createSessionCookieFromIdToken(body.idToken);

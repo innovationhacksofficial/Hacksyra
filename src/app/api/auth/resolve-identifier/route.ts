@@ -8,7 +8,7 @@ const Body = z.object({
 });
 
 export const POST = route(
-  { auth: "none", body: Body, rateLimit: { limit: 25, windowSec: 60, name: "resolve-identifier" } },
+  { auth: "none", body: Body, rateLimit: { limit: 300, windowSec: 60, name: "resolve-identifier" } },
   async ({ body }) => {
     const raw = body.identifier.trim();
     // Direct email login

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import Image from "next/image";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import {
   collection,
@@ -22,6 +22,7 @@ import {
   CalendarPlus,
   CheckCircle2,
   Clock,
+  Compass,
   Crown,
   ExternalLink,
   Gavel,
@@ -30,8 +31,8 @@ import {
   MapPin,
   Medal,
   MessageSquare,
+  Rocket,
   Share2,
-  Sparkles,
   Ticket,
   Trophy,
   UserPlus,
@@ -45,7 +46,7 @@ import { sortByTime, useHackathonBySlug } from "@/lib/data/hooks";
 import { useLiveDoc, useLiveQuery } from "@/lib/data/live";
 import { api } from "@/lib/api-client";
 import { computeLiveStatus, isRegistrationOpenAt, isSubmissionOpenAt } from "@/lib/domain/status";
-import { formatInZone, toDate, toMillis, viewerTimeZone, zoneAbbr } from "@/lib/domain/dates";
+import { formatInZone, toDate, viewerTimeZone, zoneAbbr } from "@/lib/domain/dates";
 import { buildIcsContent, googleCalendarUrl } from "@/lib/domain/calendar";
 import { formatMajor, formatMoney } from "@/lib/domain/money";
 import { computeRegistrationFeeBreakdown } from "@/lib/payments/pricing";
@@ -300,7 +301,7 @@ function PodiumPrizeCard({
             : "SPECIAL PRIZE";
 
   const perkRows = parsePrizePerks(prize, currency);
-  const rowIcons = [Trophy, Sparkles, Gift, Award];
+  const rowIcons = [Trophy, Award, Gift, Award];
 
   return (
     <div className="flex flex-col items-center gap-3 w-full">
@@ -584,9 +585,6 @@ export function HackathonDetailClient({ slug }: { slug: string }) {
   const rawTab = sp.get("tab");
   const [tab, setTab] = useState(rawTab && rawTab !== "tracks" ? rawTab : "overview");
   const [hostLogoError, setHostLogoError] = useState(false);
-  const [checkingAutoWinners, setCheckingAutoWinners] = useState(false);
-  const [autoWinnerReason, setAutoWinnerReason] = useState<string | null>(null);
-  const autoWinnerCheckedRef = useRef<string | null>(null);
 
   const { data: rows, isLoading } = useHackathonBySlug(slug);
   const h = rows?.[0];
@@ -605,7 +603,7 @@ export function HackathonDetailClient({ slug }: { slug: string }) {
 
   const tabItems = useMemo(
     () => [
-      { id: "overview", label: "Overview", icon: <Sparkles size={14} /> },
+      { id: "overview", label: "Overview", icon: <Compass size={14} /> },
       { id: "prizes", label: "Prizes", icon: <Trophy size={14} /> },
       {
         id: "winners",
@@ -622,40 +620,11 @@ export function HackathonDetailClient({ slug }: { slug: string }) {
     [winners.length]
   );
 
-  // Automatically trigger winner finalization once the judging period ends (and schedule live trigger if imminent)
   useEffect(() => {
     if (!h?.id || h.resultsPublished) return;
-    const judgingEndMs =
-      toMillis(h.judgingEndDate) ??
-      toMillis(h.resultsAnnouncementDate) ??
-      toMillis(h.endDate) ??
-      toMillis(h.submissionCloseDate);
-    if (!judgingEndMs) return;
-
-    const runCheck = () => {
-      if (autoWinnerCheckedRef.current === h.id) return;
-      autoWinnerCheckedRef.current = h.id;
-      setCheckingAutoWinners(true);
-      void api<{ announced?: boolean; reason?: string }>(`/api/hackathons/${h.id}/winners/check-auto`, {
-        method: "POST",
-      })
-        .then((res) => {
-          if (res?.reason) setAutoWinnerReason(res.reason);
-        })
-        .catch(() => {})
-        .finally(() => setCheckingAutoWinners(false));
-    };
-
-    const delayMs = judgingEndMs - Date.now();
-    if (delayMs <= 0) {
-      runCheck();
-      return;
-    }
-    if (delayMs <= 86_400_000) {
-      const timer = window.setTimeout(runCheck, delayMs + 800);
-      return () => window.clearTimeout(timer);
-    }
-  }, [h?.id, h?.resultsPublished, h?.judgingEndDate, h?.resultsAnnouncementDate, h?.endDate, h?.submissionCloseDate]);
+    // Only keep persisted timeline status synced when a phase date has passed (winners remain manual-only).
+    void api(`/api/hackathons/${h.id}/winners/check-auto`, { method: "POST" }).catch(() => {});
+  }, [h?.id, h?.resultsPublished]);
 
   const { data: myBookmarks } = useLiveQuery<BookmarkDoc>(
     ["my-bookmarks", firebaseUser?.uid ?? null],
@@ -984,7 +953,7 @@ export function HackathonDetailClient({ slug }: { slug: string }) {
                   size="lg"
                   href={`/hackathons/${h.slug}/register`}
                   className="w-full !rounded-full !bg-gradient-to-r !from-[#1565D8] !via-[#0284C7] !to-[#2563EB] !text-white !font-extrabold !border-0 !shadow-[0_14px_30px_-6px_rgba(21,101,216,0.52)] hover:!shadow-[0_18px_36px_-6px_rgba(21,101,216,0.68)] hover:!-translate-y-0.5 active:!scale-[0.98] !transition-all !duration-200"
-                  leftIcon={<Sparkles size={17} />}
+                  leftIcon={<Rocket size={17} />}
                   rightIcon={<ArrowRight size={17} />}
                 >
                   {h.isFree || lowestTicketPaise === 0
@@ -1211,7 +1180,7 @@ export function HackathonDetailClient({ slug }: { slug: string }) {
                 <p className="text-xs sm:text-sm text-slate-600">
                   {winners.length > 0
                     ? "Congratulations to the winning builders! Click any project to view its full showcase."
-                    : "Winners are automatically ranked & announced right here once the judging period ends, or earlier by the organizer."}
+                    : "Official winners are reviewed and announced by the hackathon organizer right here."}
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2.5 shrink-0">
@@ -1263,7 +1232,7 @@ export function HackathonDetailClient({ slug }: { slug: string }) {
                     leftIcon={<Trophy size={15} />}
                     className="!rounded-full !bg-gradient-to-r !from-amber-500 !to-orange-500 !text-white !font-bold !border-0 !shadow-[0_10px_22px_-6px_rgba(245,158,11,0.5)] hover:!shadow-[0_14px_26px_-6px_rgba(245,158,11,0.65)] hover:!-translate-y-0.5 !transition-all"
                   >
-                    {winners.length > 0 ? "Manage Winners" : "Announce Winners Early"}
+                    {winners.length > 0 ? "Manage Winners" : "Announce Winners"}
                   </Button>
                 )}
               </div>
@@ -1322,10 +1291,6 @@ export function HackathonDetailClient({ slug }: { slug: string }) {
                   );
                 })}
               </div>
-            ) : checkingAutoWinners ? (
-              <div className="card p-8 flex justify-center border-[#DCE9FF]">
-                <OrbLoader size="md" label="Finalizing & publishing official winners..." />
-              </div>
             ) : (
               <div className="card p-6 sm:p-8 text-center space-y-4 border-[#DCE9FF]">
                 <div className="w-14 h-14 mx-auto rounded-2xl bg-gradient-to-br from-amber-50 to-[#EEF4FF] border border-amber-200 flex items-center justify-center text-amber-500">
@@ -1333,14 +1298,10 @@ export function HackathonDetailClient({ slug }: { slug: string }) {
                 </div>
                 <div className="space-y-1 max-w-lg mx-auto">
                   <h3 className="font-display font-bold text-lg text-slate-900">
-                    {autoWinnerReason === "no_submissions"
-                      ? "Judging ended — no submissions received"
-                      : "Winners will be announced soon"}
+                    Winners will be announced by the organizer
                   </h3>
                   <p className="text-xs sm:text-sm text-slate-600">
-                    {autoWinnerReason === "no_submissions"
-                      ? "The judging window has closed and no project submissions were recorded for this hackathon."
-                      : "Once the judging period finishes, top-scored projects are published here automatically."}
+                    Once judging finishes, the hackathon organizer reviews evaluations and publishes official winners right here.
                   </p>
                 </div>
                 <div className="inline-flex flex-wrap items-center justify-center gap-3 pt-2">

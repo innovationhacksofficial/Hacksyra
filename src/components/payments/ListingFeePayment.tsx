@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { CreditCard, ShieldCheck, AlertCircle, CheckCircle2, Sparkles, RefreshCw, Globe } from "lucide-react";
+import { CreditCard, ShieldCheck, AlertCircle, CheckCircle2, RefreshCw, Globe } from "lucide-react";
 import { api, ApiClientError } from "@/lib/api-client";
 import { openRazorpayCheckout } from "@/lib/payments/checkout";
 import {
@@ -188,7 +188,7 @@ export function ListingFeePayment({
             Razorpay test keys aren&apos;t entered yet, and emulator dev bypass is active. Simulate payment to continue testing:
           </p>
           <div className="flex flex-wrap gap-2">
-            <Button onClick={completeDevBypass} loading={stage === "verifying"} leftIcon={<Sparkles size={15} />} size="sm">
+            <Button onClick={completeDevBypass} loading={stage === "verifying"} leftIcon={<CheckCircle2 size={15} />} size="sm">
               Dev mode: simulate {formatMoney(devOrder.amount)} payment
             </Button>
             <Button variant="secondary" size="sm" onClick={() => { setDevOrder(null); setStage("idle"); }}>

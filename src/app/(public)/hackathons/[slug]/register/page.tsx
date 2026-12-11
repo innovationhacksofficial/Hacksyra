@@ -11,7 +11,6 @@ import {
   CreditCard,
   ShieldCheck,
   Tag,
-  Sparkles,
   Calendar,
   AlertCircle,
   UploadCloud,
@@ -94,7 +93,7 @@ const SUGGESTED_TECHS = [
   "Firebase",
   "Tailwind CSS",
   "Node.js",
-  "Gemini API",
+  "AI / ML",
   "OpenAI",
   "PostgreSQL",
   "MongoDB",
@@ -412,7 +411,7 @@ export default function RegisterHackathonPage() {
       <div className="w-full max-w-4xl mx-auto px-4 sm:px-6 py-12">
         <div className="card border-2 border-[#1565D8]/45 p-8 text-center space-y-4">
           <div className="w-12 h-12 rounded-2xl bg-[#EEF4FF] text-[#1565D8] flex items-center justify-center mx-auto">
-            <Sparkles size={24} />
+            <Rocket size={24} />
           </div>
           <h1 className="font-display font-bold text-2xl text-slate-900">Sign in to register</h1>
           <p className="text-sm text-slate-600">
@@ -1877,7 +1876,7 @@ export default function RegisterHackathonPage() {
             Seat reserved for 15 minutes. Amount: <strong>{formatMoney(devCheckout.amount ?? 0)}</strong>.
           </p>
           <div className="flex gap-3">
-            <Button onClick={completeDevPayment} loading={submitting} leftIcon={<Sparkles size={15} />}>
+            <Button onClick={completeDevPayment} loading={submitting} leftIcon={<CheckCircle2 size={15} />}>
               Complete Test Payment
             </Button>
             <Button variant="secondary" onClick={() => setDevCheckout(null)}>

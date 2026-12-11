@@ -3,7 +3,7 @@
 import Link from "next/link";
 import Image from "next/image";
 import { useMemo, useState } from "react";
-import { collection, limit, orderBy, query, where } from "firebase/firestore";
+import { collection, limit, query, where } from "firebase/firestore";
 import {
   Heart,
   Trophy,
@@ -12,7 +12,7 @@ import {
   ChevronDown,
   Quote,
   MapPin,
-  Sparkles,
+  Rocket,
   Code2,
 } from "lucide-react";
 import { clientDb } from "@/lib/firebase/client";
@@ -22,38 +22,48 @@ import { Avatar, CardSkeleton, EmptyState } from "@/components/ui";
 import { useAuth } from "@/components/providers/AuthProvider";
 import type { Project, UserProfile } from "@/types";
 
-const LOGOS = [
+const JUDGE_COMPANY_LOGOS = [
+  { name: "Google", src: "/logos/google.svg" },
   { name: "Meta", src: "/logos/meta.svg" },
   { name: "Microsoft", src: "/logos/microsoft.svg" },
   { name: "Amazon", src: "/logos/amazon.svg" },
   { name: "IBM", src: "/logos/ibm.svg" },
-  { name: "Google", src: "/logos/google.svg" },
-  { name: "Okta", src: "/logos/okta.svg" },
+  { name: "Apple", src: "/logos/apple.svg" },
+  { name: "LinkedIn", src: "/logos/linkedin.svg" },
+  { name: "Adobe", src: "/logos/adobe.svg" },
+  { name: "Samsung", src: "/logos/samsung.svg" },
+  { name: "Zoho", src: "/logos/zoho.svg" },
+  { name: "Visa", src: "/logos/visa.svg" },
+  { name: "Netflix", src: "/logos/netflix.svg" },
+  { name: "Deloitte", src: "/logos/deloitte.svg" },
+  { name: "TikTok", src: "/logos/tiktok.svg" },
+  { name: "ServiceNow", src: "/logos/servicenow.svg" },
+  { name: "Cloudera", src: "/logos/cloudera.svg" },
+  { name: "Cloudflare", src: "/logos/cloudflare.svg" },
 ];
 
 export function OrganizersMarquee() {
-  const { data: collabs } = useLiveQuery<{ companyName: string; logoUrl?: string }>(
-    ["collaborations"],
-    () => query(collection(clientDb(), "collaborations"), orderBy("order", "asc"), limit(16))
-  );
-
-  const items = useMemo(() => {
-    const list = collabs?.length ? collabs.map((c) => ({ name: c.companyName, src: c.logoUrl || "/logos/ih_logo.png" })) : LOGOS;
-    return [...list, ...list, ...list];
-  }, [collabs]);
+  const items = useMemo(() => [...JUDGE_COMPANY_LOGOS, ...JUDGE_COMPANY_LOGOS], []);
 
   return (
     <section className="py-6 sm:py-7 border-b border-slate-200/80 bg-white overflow-hidden">
-      <div className="container-app mb-3.5 text-center">
-        <p className="text-xs font-bold uppercase tracking-widest text-slate-400">
-          Ecosystem &amp; Technology Stacks Built For
+      <div className="container-app mb-4 text-center">
+        <p className="text-xs font-extrabold uppercase tracking-widest text-slate-500">
+          World &amp; First-Class Judges
         </p>
       </div>
       <div className="relative overflow-hidden">
         <div className="marquee-track items-center gap-12 sm:gap-16 px-6">
           {items.map((item, idx) => (
-            <div key={`${item.name}-${idx}`} className="flex items-center gap-2.5 opacity-75 hover:opacity-100 transition-opacity shrink-0">
-              <Image src={item.src} alt={item.name} width={100} height={28} className="h-6 sm:h-7 w-auto object-contain" />
+            <div key={`${item.name}-${idx}`} className="flex items-center justify-center opacity-85 hover:opacity-100 transition-opacity shrink-0">
+              <Image
+                src={item.src}
+                alt={item.name}
+                title={item.name}
+                width={120}
+                height={32}
+                className="h-6 sm:h-7 w-auto max-w-[130px] object-contain"
+              />
             </div>
           ))}
         </div>
@@ -316,11 +326,11 @@ export function FaqAndFinalCta() {
             </p>
           </div>
           <div className="flex flex-col sm:flex-row gap-3 w-full lg:w-auto">
-            <Link href="/hackathons" className="btn bg-white text-[#1565D8] hover:bg-blue-50 px-6 py-3 font-bold">
+            <Link href="/hackathons" className="btn bg-white text-[#1565D8] hover:bg-blue-50 px-6 py-3 font-bold rounded-full shadow-md hover:-translate-y-0.5 transition-all">
               Explore Hackathons
             </Link>
-            <Link href={hostHref} className="btn bg-[#0B3E86] text-white border border-white/25 hover:bg-[#082D62] px-6 py-3 font-bold">
-              <Sparkles size={16} /> Host a Hackathon
+            <Link href={hostHref} className="btn bg-[#0B3E86] text-white border border-white/30 hover:bg-[#082D62] px-6 py-3 font-bold rounded-full shadow-md hover:-translate-y-0.5 transition-all">
+              <Rocket size={16} /> Host a Hackathon
             </Link>
           </div>
         </div>

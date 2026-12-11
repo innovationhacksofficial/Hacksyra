@@ -9,8 +9,8 @@ import {
   Compass,
   FolderGit2,
   MailCheck,
+  Rocket,
   Send,
-  Sparkles,
   Ticket,
   Users,
 } from "lucide-react";
@@ -132,7 +132,7 @@ export default function ParticipantOverviewPage() {
       {user && (!user.skills?.length || !user.bio) && (
         <div className="rounded-2xl border border-[#B3D1FF] bg-[#EEF4FF] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-start gap-3">
-            <Sparkles size={20} className="text-[#1565D8] shrink-0 mt-0.5" />
+            <Rocket size={20} className="text-[#1565D8] shrink-0 mt-0.5" />
             <div>
               <p className="text-sm font-bold text-slate-900">Complete your builder profile</p>
               <p className="text-xs text-slate-600">Add your skills, bio, and GitHub link so teams can discover you.</p>

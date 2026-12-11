@@ -5,9 +5,10 @@ import Image from "next/image";
 import { useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { doc } from "firebase/firestore";
-import { ArrowLeft, CheckCircle2, XCircle, MessageSquareWarning, Star, ShieldAlert } from "lucide-react";
+import { ArrowLeft, CheckCircle2, XCircle, MessageSquareWarning, Star, ShieldAlert, Trash2 } from "lucide-react";
 import { clientDb } from "@/lib/firebase/client";
 import { COLLECTIONS } from "@/lib/firebase/collections";
+import { useAuth } from "@/components/providers/AuthProvider";
 import { useHackathon } from "@/lib/data/hooks";
 import { useLiveDoc } from "@/lib/data/live";
 import { api } from "@/lib/api-client";
@@ -22,6 +23,8 @@ export default function AdminReviewDetailPage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
   const toast = useToast();
+  const { role } = useAuth();
+  const isSuperAdmin = role === "super_admin";
 
   const { data: h, isLoading, error } = useHackathon(id);
   const { data: organizer } = useLiveDoc<User>(
@@ -30,7 +33,7 @@ export default function AdminReviewDetailPage() {
   );
 
   const [busy, setBusy] = useState(false);
-  const [modalKind, setModalKind] = useState<"approve" | "reject" | "info" | null>(null);
+  const [modalKind, setModalKind] = useState<"approve" | "reject" | "info" | "delete" | null>(null);
   const [note, setNote] = useState("");
 
   if (isLoading) return <Skeleton className="h-96 rounded-2xl" />;
@@ -55,6 +58,14 @@ export default function AdminReviewDetailPage() {
         await api(`/api/admin/hackathons/${h.id}/request-info`, { method: "POST", body: { message: note } });
         toast.success("Info requested", "Organizer has been emailed.");
         setModalKind(null);
+      } else if (modalKind === "delete") {
+        await api(`/api/admin/hackathons/${h.id}/delete`, {
+          method: "POST",
+          body: { reason: note.trim() || undefined },
+        });
+        toast.success("Hackathon permanently deleted");
+        setModalKind(null);
+        router.push("/admin/hackathons");
       }
     } catch (e) {
       toast.error("Action failed", e instanceof Error ? e.message : undefined);
@@ -110,6 +121,20 @@ export default function AdminReviewDetailPage() {
           <Button variant={h.isStaffPick ? "aqua" : "secondary"} size="sm" onClick={() => toggleFlag("isStaffPick")} className="!rounded-full">
             {h.isStaffPick ? "Staff Pick ✓" : "Staff Pick"}
           </Button>
+          {isSuperAdmin && (
+            <Button
+              variant="danger"
+              size="sm"
+              onClick={() => {
+                setNote("");
+                setModalKind("delete");
+              }}
+              leftIcon={<Trash2 size={14} />}
+              className="!rounded-full"
+            >
+              Delete Hackathon
+            </Button>
+          )}
         </div>
       </div>
 
@@ -249,6 +274,24 @@ export default function AdminReviewDetailPage() {
           label={modalKind === "reject" ? "Rejection Reason" : "Message to Organizer"}
           required
           rows={3}
+          value={note}
+          onChange={(e) => setNote(e.target.value)}
+        />
+      </ConfirmDialog>
+
+      <ConfirmDialog
+        open={modalKind === "delete"}
+        onClose={() => setModalKind(null)}
+        onConfirm={runAction}
+        loading={busy}
+        danger
+        title={`Permanently delete "${h.name || "Untitled hackathon"}"?`}
+        message="This permanently removes the hackathon, its URL slug, registrations, teams, judging scores, and submissions. Financial records and audit logs are preserved."
+        confirmLabel="Delete Permanently"
+      >
+        <Textarea
+          label="Deletion Reason (optional)"
+          rows={2}
           value={note}
           onChange={(e) => setNote(e.target.value)}
         />

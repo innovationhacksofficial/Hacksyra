@@ -3,14 +3,13 @@
 import Link from "next/link";
 import Image from "next/image";
 import { useEffect, useState } from "react";
-import { ArrowRight, Sparkles } from "lucide-react";
+import { ArrowRight, Rocket } from "lucide-react";
 
 const COLS = [
   {
     title: "Discover",
     links: [
       { label: "Browse Hackathons", href: "/hackathons" },
-      { label: "Project Gallery", href: "/projects" },
       { label: "Leaderboard", href: "/leaderboard" },
     ],
   },
@@ -77,9 +76,9 @@ export function SiteFooter() {
             </Link>
             <Link
               href="/organizer/create"
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-gradient-to-r from-[#1565D8] to-[#0284C7] text-white text-xs font-bold shadow-[0_8px_18px_-5px_rgba(21,101,216,0.45)] hover:shadow-[0_12px_24px_-6px_rgba(21,101,216,0.6)] hover:-translate-y-0.5 active:scale-[0.97] transition-all"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-gradient-to-r from-[#0B3FD9] via-[#1A5CFF] to-[#0EA5E9] text-white text-xs font-bold shadow-[0_8px_20px_-5px_rgba(21,101,216,0.5),inset_0_1px_0_rgba(255,255,255,0.25)] hover:shadow-[0_12px_26px_-6px_rgba(21,101,216,0.65)] hover:-translate-y-0.5 active:scale-[0.97] transition-all"
             >
-              <Sparkles size={13} /> Host a Hackathon <ArrowRight size={13} />
+              <Rocket size={13} /> Host a Hackathon <ArrowRight size={13} />
             </Link>
           </div>
         </div>

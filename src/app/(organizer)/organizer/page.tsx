@@ -14,7 +14,7 @@ import {
   Megaphone,
   Plus,
   QrCode,
-  Sparkles,
+  Rocket,
   Trophy,
   Users,
 } from "lucide-react";
@@ -108,8 +108,8 @@ export default function OrganizerOverviewPage() {
         actions={
           <Button
             href="/organizer/create"
-            leftIcon={<Sparkles size={16} />}
-            className="!rounded-full !bg-gradient-to-r !from-[#1565D8] !via-[#0EA5E9] !to-[#0284C7] !text-white !font-extrabold !border-0 !shadow-[0_12px_28px_-6px_rgba(21,101,216,0.55)] hover:!shadow-[0_16px_34px_-6px_rgba(21,101,216,0.7)] hover:!-translate-y-0.5 active:!scale-[0.97] !transition-all !duration-200 ring-1 ring-inset ring-white/25"
+            leftIcon={<Rocket size={16} />}
+            className="!rounded-full !bg-gradient-to-r !from-[#0B3FD9] !via-[#1A5CFF] !to-[#0EA5E9] !text-white !font-extrabold !border-0 !shadow-[0_12px_28px_-6px_rgba(21,101,216,0.55)] hover:!shadow-[0_16px_34px_-6px_rgba(21,101,216,0.7)] hover:!-translate-y-0.5 active:!scale-[0.97] !transition-all !duration-200 ring-1 ring-inset ring-white/25"
           >
             Host a Hackathon
           </Button>

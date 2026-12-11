@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { collection, query, where } from "firebase/firestore";
-import { Award, Download, ExternalLink, Sparkles } from "lucide-react";
+import { Award, Download, ExternalLink } from "lucide-react";
 import { clientDb, firebaseReady } from "@/lib/firebase/client";
 import { COLLECTIONS } from "@/lib/firebase/collections";
 import { useAuth } from "@/components/providers/AuthProvider";
@@ -96,7 +96,7 @@ export default function OrganizerCertificatesPage() {
           </select>
         </div>
 
-        <Button type="submit" loading={issuing} disabled={!hackathonId} leftIcon={<Sparkles size={15} />}>
+        <Button type="submit" loading={issuing} disabled={!hackathonId} leftIcon={<Award size={15} />}>
           Issue Certificates
         </Button>
       </form>

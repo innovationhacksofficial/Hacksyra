@@ -37,7 +37,7 @@ export function HowHostingWorks() {
       step: "04",
       title: "Run judging & payouts",
       description:
-        "Collect project showcases, auto-announce winners when judging finishes (or announce early), and settle 98% of ticket revenue to your bank.",
+        "Collect project showcases, review judge scores & announce official winners yourself, and settle 98% of ticket revenue to your bank.",
       icon: Wallet,
       tone: "bg-emerald-50 text-emerald-700",
     },

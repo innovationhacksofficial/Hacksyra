@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
-import { collection, doc, query, where } from "firebase/firestore";
+import { collection, doc, limit as firestoreLimit, query, where } from "firebase/firestore";
 import { clientDb } from "@/lib/firebase/client";
 import { COLLECTIONS, DOCS } from "@/lib/firebase/collections";
 import { useAuth } from "@/components/providers/AuthProvider";
@@ -36,8 +36,8 @@ export function useListedHackathons(
     featured,
   } = opts;
 
-  const res = useLiveQuery<Hackathon>(["hackathons", "listed-all"], () =>
-    query(collection(clientDb(), COLLECTIONS.HACKATHONS), where("isListed", "==", true))
+  const res = useLiveQuery<Hackathon>(["hackathons", "listed-all", Math.max(limit, 80)], () =>
+    query(collection(clientDb(), COLLECTIONS.HACKATHONS), where("isListed", "==", true), firestoreLimit(Math.max(limit, 80)))
   );
 
   const data = useMemo(() => {

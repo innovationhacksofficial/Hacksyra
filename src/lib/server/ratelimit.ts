@@ -1,7 +1,6 @@
 import "server-only";
 import { Ratelimit } from "@upstash/ratelimit";
-import { Redis } from "@upstash/redis";
-import { isRealValue, serverEnv } from "@/lib/env";
+import { getRedis } from "@/lib/server/redis";
 
 type Result = { ok: boolean; remaining: number; resetAt: number };
 
@@ -26,12 +25,11 @@ function memoryLimit(key: string, limit: number, windowSec: number): Result {
 }
 
 // ── Upstash (if configured) ──
-let redis: Redis | null = null;
 const limiters = new Map<string, Ratelimit>();
 
 function upstash(limit: number, windowSec: number): Ratelimit | null {
-  if (!isRealValue(serverEnv.upstashUrl) || !isRealValue(serverEnv.upstashToken)) return null;
-  redis ??= new Redis({ url: serverEnv.upstashUrl, token: serverEnv.upstashToken });
+  const redis = getRedis();
+  if (!redis) return null;
   const id = `${limit}:${windowSec}`;
   let l = limiters.get(id);
   if (!l) {
@@ -53,4 +51,3 @@ export async function rateLimit(key: string, limit: number, windowSec: number): 
   }
   return memoryLimit(key, limit, windowSec);
 }
-

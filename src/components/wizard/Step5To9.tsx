@@ -1325,7 +1325,7 @@ export function Step8Pricing({ data, patch }: StepProps) {
               <Trophy size={16} className="text-amber-500" /> Winner Announcement Date &amp; Time
             </h3>
             <p className="text-xs text-slate-600 mt-0.5">
-              Once judging ends, winners are automatically announced on HACKSYRA (or you can announce early anytime from Judging &amp; Winners).
+              Set your target winner announcement date. Winners are announced exclusively by you from Judging &amp; Winners when ready.
             </p>
           </div>
           <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#EEF4FF] border border-[#B3D1FF] text-[11px] font-bold text-[#1565D8] shrink-0">

@@ -20,7 +20,6 @@ import {
   Search,
   Send,
   Shield,
-  Sparkles,
   Trophy,
   Users,
   Zap,
@@ -495,7 +494,7 @@ export function HostClient() {
     <div className="container-app py-10 sm:py-16 space-y-16">
       <div className="text-center max-w-3xl mx-auto space-y-5">
         <span className="section-tag">
-          <Sparkles size={13} /> For Organizers
+          <Trophy size={13} /> For Organizers
         </span>
         <h1 className="font-display font-bold text-3xl sm:text-5xl text-slate-900 tracking-tight leading-tight">
           Host a Hackathon from Draft to Certificates in Minutes

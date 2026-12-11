@@ -3,20 +3,25 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { collection, limit, orderBy, query } from "firebase/firestore";
-import { Trophy, Search, Star, Ban, RotateCcw, Edit3, Users, Wallet, Gavel, FileCode2 } from "lucide-react";
+import { Trophy, Search, Star, Ban, RotateCcw, Edit3, Users, Wallet, Gavel, FileCode2, Trash2 } from "lucide-react";
 import { clientDb } from "@/lib/firebase/client";
 import { COLLECTIONS } from "@/lib/firebase/collections";
 import { useLiveQuery } from "@/lib/data/live";
+import { useAuth } from "@/components/providers/AuthProvider";
 import { api } from "@/lib/api-client";
 import { Button, ConfirmDialog, DataList, EmptyState, Input, ListSkeleton, PageHeader, StatusBadge, useToast } from "@/components/ui";
 import type { Hackathon } from "@/types";
 
 export default function AdminHackathonsPage() {
   const toast = useToast();
+  const { role } = useAuth();
+  const isSuperAdmin = role === "super_admin";
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [suspendTarget, setSuspendTarget] = useState<Hackathon | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<Hackathon | null>(null);
   const [reason, setReason] = useState("");
+  const [deleteReason, setDeleteReason] = useState("");
   const [busy, setBusy] = useState(false);
 
   const { data: list, isLoading } = useLiveQuery<Hackathon>(["admin", "all-hackathons"], () =>
@@ -62,6 +67,24 @@ export default function AdminHackathonsPage() {
       toast.success("Hackathon restored");
     } catch (e) {
       toast.error("Failed", e instanceof Error ? e.message : undefined);
+    }
+  }
+
+  async function handleDelete() {
+    if (!deleteTarget) return;
+    setBusy(true);
+    try {
+      await api(`/api/admin/hackathons/${deleteTarget.id}/delete`, {
+        method: "POST",
+        body: { reason: deleteReason.trim() || undefined },
+      });
+      toast.success("Hackathon permanently deleted");
+      setDeleteTarget(null);
+      setDeleteReason("");
+    } catch (e) {
+      toast.error("Delete failed", e instanceof Error ? e.message : undefined);
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -133,8 +156,22 @@ export default function AdminHackathonsPage() {
                       Restore
                     </Button>
                   ) : (
-                    <Button variant="ghost" size="sm" onClick={() => setSuspendTarget(h)} leftIcon={<Ban size={13} className="text-red-600" />} className="!rounded-full">
+                    <Button variant="ghost" size="sm" onClick={() => setSuspendTarget(h)} leftIcon={<Ban size={13} className="text-amber-600" />} className="!rounded-full">
                       Suspend
+                    </Button>
+                  )}
+                  {isSuperAdmin && (
+                    <Button
+                      variant="danger"
+                      size="sm"
+                      onClick={() => {
+                        setDeleteReason("");
+                        setDeleteTarget(h);
+                      }}
+                      leftIcon={<Trash2 size={13} />}
+                      className="!rounded-full"
+                    >
+                      Delete
                     </Button>
                   )}
                 </div>
@@ -155,6 +192,27 @@ export default function AdminHackathonsPage() {
         confirmLabel="Suspend"
       >
         <Input label="Reason" required value={reason} onChange={(e) => setReason(e.target.value)} />
+      </ConfirmDialog>
+
+      <ConfirmDialog
+        open={!!deleteTarget}
+        onClose={() => {
+          setDeleteTarget(null);
+          setDeleteReason("");
+        }}
+        onConfirm={handleDelete}
+        loading={busy}
+        danger
+        title={`Permanently delete "${deleteTarget?.name || "Untitled hackathon"}"?`}
+        message="This permanently removes the hackathon, its URL slug, registrations, teams, judging scores, and submissions. This cannot be undone."
+        confirmLabel="Delete Permanently"
+      >
+        <Input
+          label="Deletion reason (optional)"
+          placeholder="e.g. Duplicate event or requested by organizer"
+          value={deleteReason}
+          onChange={(e) => setDeleteReason(e.target.value)}
+        />
       </ConfirmDialog>
     </div>
   );

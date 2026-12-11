@@ -16,7 +16,7 @@ import {
   Settings,
   LogOut,
   UserCircle,
-  Sparkles,
+  UserPlus,
   ClipboardCheck,
   Users,
   SlidersHorizontal,
@@ -383,15 +383,15 @@ export function SiteHeader() {
               <div className="flex items-center gap-1.5 sm:gap-2">
                 <Link
                   href="/login"
-                  className="inline-flex items-center px-2.5 sm:px-3.5 h-9 sm:h-10 rounded-full border border-[#DCE9FF] bg-[#F8FBFF] hover:bg-[#EEF4FF] text-xs sm:text-sm font-bold text-[#1565D8] transition-colors whitespace-nowrap"
+                  className="inline-flex items-center px-3 sm:px-4 h-9 sm:h-10 rounded-full border-2 border-[#DCE9FF] bg-white hover:border-[#1565D8] hover:bg-[#EEF4FF] text-xs sm:text-sm font-bold text-[#1565D8] shadow-xs hover:-translate-y-0.5 transition-all whitespace-nowrap"
                 >
                   Log in
                 </Link>
                 <Link
                   href="/signup"
-                  className="inline-flex items-center gap-1 px-3 sm:px-4 h-9 sm:h-10 rounded-full bg-gradient-to-r from-[#1565D8] to-[#0284C7] hover:from-[#1252B3] hover:to-[#0369A1] text-white text-xs sm:text-sm font-bold shadow-sm transition-all whitespace-nowrap"
+                  className="inline-flex items-center gap-1.5 px-3.5 sm:px-4.5 h-9 sm:h-10 rounded-full bg-gradient-to-r from-[#0B3FD9] via-[#1A5CFF] to-[#0EA5E9] hover:from-[#0832B3] hover:to-[#0284C7] text-white text-xs sm:text-sm font-bold shadow-[0_8px_20px_-5px_rgba(26,92,255,0.5),inset_0_1px_0_rgba(255,255,255,0.28)] hover:shadow-[0_12px_26px_-5px_rgba(26,92,255,0.65)] hover:-translate-y-0.5 active:scale-[0.97] transition-all whitespace-nowrap"
                 >
-                  <Sparkles size={13} className="hidden xs:inline" />
+                  <UserPlus size={14} className="hidden xs:inline" />
                   <span>Sign up</span>
                 </Link>
               </div>

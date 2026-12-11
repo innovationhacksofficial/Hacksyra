@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Calendar, Edit3, Eye, Gavel, Megaphone, Plus, Sparkles, Trophy, Users } from "lucide-react";
+import { Calendar, Edit3, Eye, Gavel, Megaphone, Plus, Rocket, Trophy, Users } from "lucide-react";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { useMyHackathons } from "@/lib/data/hooks";
 import { formatInZone, toDate } from "@/lib/domain/dates";
@@ -33,7 +33,7 @@ export default function OrganizerEventsPage() {
         actions={
           <Button
             href="/organizer/create"
-            leftIcon={<Sparkles size={16} />}
+            leftIcon={<Rocket size={16} />}
             className="!rounded-full !bg-gradient-to-r !from-[#1565D8] !via-[#0EA5E9] !to-[#0284C7] !text-white !font-extrabold !border-0 !shadow-[0_12px_28px_-6px_rgba(21,101,216,0.55)] hover:!shadow-[0_16px_34px_-6px_rgba(21,101,216,0.7)] hover:!-translate-y-0.5 active:!scale-[0.97] !transition-all ring-1 ring-inset ring-white/25"
           >
             Host a Hackathon

@@ -12,7 +12,6 @@ import {
   Rocket,
   Search,
   SkipForward,
-  Sparkles,
   Target,
   Users,
 } from "lucide-react";
@@ -169,7 +168,7 @@ function OnboardingInner() {
         <div className="rounded-3xl border border-[#DCE9FF] bg-white p-6 sm:p-7 shadow-[0_12px_36px_-18px_rgba(21,101,216,0.22)] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="flex items-center gap-4">
             <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-[#1565D8] to-[#0284C7] text-white flex items-center justify-center shadow-[0_10px_22px_-6px_rgba(21,101,216,0.5)] shrink-0">
-              <Sparkles size={22} />
+              <Rocket size={22} />
             </div>
             <div>
               <h1 className="font-display font-extrabold text-xl sm:text-2xl text-slate-900">

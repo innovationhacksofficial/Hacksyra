@@ -7,6 +7,8 @@ import { audit } from "@/lib/server/audit";
 import { notify } from "@/lib/server/notify";
 import { route, Errors } from "@/lib/server/api";
 import { POST_WINNER_RETENTION_MS } from "@/lib/server/retention-cleanup";
+import { runInBackground } from "@/lib/server/background";
+import { cacheDel } from "@/lib/server/redis";
 import type { Hackathon } from "@/types";
 
 const Body = z.object({
@@ -101,23 +103,25 @@ export const POST = route<z.infer<typeof Body>, { id: string }>(
 
     await audit({ actorId: user!.uid, action: "hackathon.results_published", resource: "hackathons", resourceId: params.id, metadata: { count: body.winners.length }, req });
 
-    // Notify registrants via in-app bell + Brevo email
-    const regsSnap = await db.collection(COLLECTIONS.REGISTRATIONS).where("hackathonId", "==", params.id).limit(500).get();
-    const eligible = regsSnap.docs.filter((d) => ["confirmed", "checked_in"].includes(String(d.data().status ?? "")));
-    await Promise.allSettled(
-      eligible.map((r) => {
-        const uid = (r.data() as { userId: string }).userId;
-        return notify({
-          userId: uid,
-          type: "results_published",
-          title: winnerUserIds.has(uid) ? `🏆 Congratulations! You won at ${h.name}!` : `Results announced for ${h.name}`,
-          message: "Check out the winning projects and official podium.",
-          linkUrl: `/hackathons/${h.slug}?tab=winners`,
-          hackathonId: params.id,
-          email: { subject: `Results are out: ${h.name}`, replyTo: "support@innovationhacks.in" },
-        });
-      })
-    );
+    runInBackground("winners-notify-and-cache-clear", async () => {
+      await cacheDel("hacksyra:cache:leaderboard:v1");
+      const regsSnap = await db.collection(COLLECTIONS.REGISTRATIONS).where("hackathonId", "==", params.id).limit(500).get();
+      const eligible = regsSnap.docs.filter((d) => ["confirmed", "checked_in"].includes(String(d.data().status ?? "")));
+      await Promise.allSettled(
+        eligible.map((r) => {
+          const uid = (r.data() as { userId: string }).userId;
+          return notify({
+            userId: uid,
+            type: "results_published",
+            title: winnerUserIds.has(uid) ? `🏆 Congratulations! You won at ${h.name}!` : `Results announced for ${h.name}`,
+            message: "Check out the winning projects and official podium.",
+            linkUrl: `/hackathons/${h.slug}?tab=winners`,
+            hackathonId: params.id,
+            email: { subject: `Results are out: ${h.name}`, replyTo: "support@innovationhacks.in" },
+          });
+        })
+      );
+    });
 
     return { ok: true, count: body.winners.length };
   }

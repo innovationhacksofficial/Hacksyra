@@ -4,7 +4,7 @@ import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { collection, query, where } from "firebase/firestore";
 import jsQR from "jsqr";
-import { Check, Clock, Crown, Download, Eye, ExternalLink, FileCode2, Github, Presentation, QrCode, Search, Sparkles, Users, X, Youtube } from "lucide-react";
+import { Check, Clock, Crown, Download, Eye, ExternalLink, FileCode2, Github, Presentation, QrCode, Search, Users, X, Youtube } from "lucide-react";
 import { clientDb, firebaseReady } from "@/lib/firebase/client";
 import { COLLECTIONS } from "@/lib/firebase/collections";
 import { useAuth } from "@/components/providers/AuthProvider";
@@ -669,7 +669,7 @@ function ParticipantsInner() {
                     {(regDetails.project.technologies?.length ?? 0) > 0 && (
                       <div className="space-y-1.5">
                         <p className="text-xs font-bold text-slate-700 flex items-center gap-1">
-                          <Sparkles size={12} className="text-[#1565D8]" /> Technologies Used
+                          <FileCode2 size={12} className="text-[#1565D8]" /> Technologies Used
                         </p>
                         <div className="flex flex-wrap gap-1.5">
                           {regDetails.project.technologies.map((tech) => (

@@ -8,7 +8,6 @@ import { pickReminderWindow } from "@/lib/domain/reminders";
 import { releaseExpiredReservations } from "@/lib/server/registrations";
 import { rollupShardedCounterToParent } from "@/lib/server/sharded-counters";
 import { triggerJudgingStartedNotificationsForHackathon } from "@/lib/server/judging-notify";
-import { autoAnnounceWinnersIfReady } from "@/lib/server/auto-announce-winners";
 import { cleanupExpiredPostWinnerData } from "@/lib/server/retention-cleanup";
 import { notify } from "@/lib/server/notify";
 import { audit } from "@/lib/server/audit";
@@ -49,7 +48,6 @@ export async function GET(req: NextRequest) {
   let statusTransitions = 0;
   let remindersSent = 0;
   let judgingStartEmailsSent = 0;
-  let autoAnnouncedHackathons = 0;
 
   for (const doc of liveSnap.docs) {
     const h = doc.data() as Hackathon;
@@ -118,11 +116,30 @@ export async function GET(req: NextRequest) {
     // Automated Brevo email trigger when judging period starts (default ON)
     const jRes = await triggerJudgingStartedNotificationsForHackathon({ ...h, id: doc.id }, { now });
     judgingStartEmailsSent += jRes.emailSentCount;
-
-    // Automatically announce winners once the judging period ends
-    const wRes = await autoAnnounceWinnersIfReady(doc.id, now).catch(() => ({ announced: false, count: 0 }));
-    if (wRes.announced) autoAnnouncedHackathons += 1;
   }
+
+  // Roll up sharded hackathon registration counters and organizer payout ledgers in parallel
+  const orgIds = Array.from(
+    new Set(
+      liveSnap.docs
+        .map((d) => (d.data() as Hackathon).organizerId)
+        .filter((v): v is string => Boolean(v))
+    )
+  );
+  await Promise.allSettled([
+    ...liveSnap.docs.map((d) =>
+      rollupShardedCounterToParent(COLLECTIONS.HACKATHONS, d.id, ["registrationCount"])
+    ),
+    ...orgIds.map((orgId) =>
+      rollupShardedCounterToParent(COLLECTIONS.PAYOUTS, orgId, [
+        "grossRevenueInPaise",
+        "gstCollectedInPaise",
+        "platformFeeInPaise",
+        "netPayableInPaise",
+        "ticketsSold",
+      ])
+    ),
+  ]);
 
   return NextResponse.json({
     ok: true,
@@ -131,7 +148,7 @@ export async function GET(req: NextRequest) {
     statusTransitions,
     remindersSent,
     judgingStartEmailsSent,
-    autoAnnouncedHackathons,
+    autoAnnouncedHackathons: 0,
     retentionPurged,
   });
 }

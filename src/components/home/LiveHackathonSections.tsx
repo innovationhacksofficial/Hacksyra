@@ -7,8 +7,9 @@ import {
   ArrowRight,
   Flame,
   Clock,
-  Sparkles,
+  Star,
   Compass,
+  Globe2,
   Plus,
   Wifi,
   MapPin,
@@ -28,7 +29,7 @@ import type { WithId } from "@/lib/data/live";
 
 const FEED_TABS = [
   { id: "all", label: "All live", icon: Compass },
-  { id: "featured", label: "Featured", icon: Sparkles },
+  { id: "featured", label: "Featured", icon: Star },
   { id: "live_now", label: "Live now", icon: Flame },
   { id: "ending_soon", label: "Ending soon", icon: Clock },
   { id: "upcoming", label: "Upcoming", icon: Calendar },
@@ -291,7 +292,7 @@ export function LiveHackathonSections() {
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
           <div className="space-y-1.5">
             <span className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-white border border-[#1A5CFF]/35 text-[#1A5CFF] text-[11px] font-bold uppercase tracking-wider shadow-xs">
-              <Sparkles size={12} /> Real-Time Directory
+              <Globe2 size={12} /> Real-Time Directory
             </span>
             <h2 className="font-display font-extrabold text-2xl sm:text-3xl lg:text-4xl text-[#0A1A3A] tracking-tight">
               Explore live hackathons

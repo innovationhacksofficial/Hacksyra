@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { collection, doc, query, where } from "firebase/firestore";
-import { Clock, Download, ExternalLink, FileCode2, Github, Presentation, Search, Sparkles, Trophy, Users, Youtube } from "lucide-react";
+import { Clock, Download, ExternalLink, FileCode2, Github, Presentation, Search, Trophy, Users, Youtube } from "lucide-react";
 import { clientDb, firebaseReady } from "@/lib/firebase/client";
 import { COLLECTIONS } from "@/lib/firebase/collections";
 import { api } from "@/lib/api-client";
@@ -429,7 +429,7 @@ export default function OrganizerSubmissionsPage() {
                 {(selectedProject.technologies?.length ?? 0) > 0 && (
                   <div className="space-y-1.5">
                     <p className="text-xs font-bold text-slate-700 flex items-center gap-1">
-                      <Sparkles size={12} className="text-[#1565D8]" /> Technologies Used
+                      <FileCode2 size={12} className="text-[#1565D8]" /> Technologies Used
                     </p>
                     <div className="flex flex-wrap gap-1.5">
                       {selectedProject.technologies!.map((tech) => (

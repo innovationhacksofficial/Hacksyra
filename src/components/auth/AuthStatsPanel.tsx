@@ -3,7 +3,7 @@
 import type { CSSProperties } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { ShieldCheck, Users, Trophy, Sparkles, Rocket } from "lucide-react";
+import { ShieldCheck, Users, Trophy, Award, Rocket } from "lucide-react";
 import { usePlatformStats } from "@/lib/data/hooks";
 import { formatMoney } from "@/lib/domain/money";
 import { Skeleton } from "@/components/ui";
@@ -43,7 +43,7 @@ export function AuthStatsPanel({
         stats?.totalPrizePoolInPaise && stats.totalPrizePoolInPaise > 0
           ? formatMoney(stats.totalPrizePoolInPaise, "INR", { compact: true })
           : "—",
-      icon: Sparkles,
+      icon: Award,
     },
     {
       label: "Registrations",

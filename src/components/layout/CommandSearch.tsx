@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { collection, query, where, getDocs } from "firebase/firestore";
-import { Search, Trophy, Code2, Users, ArrowRight, X, Clock, Sparkles, ShieldCheck } from "lucide-react";
+import { Search, Trophy, Code2, Users, ArrowRight, X, Clock, Rocket, ShieldCheck } from "lucide-react";
 import { clientDb, firebaseReady } from "@/lib/firebase/client";
 import { COLLECTIONS } from "@/lib/firebase/collections";
 import { useAuth } from "@/components/providers/AuthProvider";
@@ -314,7 +314,7 @@ export function CommandSearch({ open, onClose }: { open: boolean; onClose: () =>
                         { label: "Leaderboard", sub: "Top ranked participants", href: "/leaderboard", icon: Users },
                         isAdmin
                           ? { label: "Admin Panel", sub: "Review events, users & settings", href: "/admin", icon: ShieldCheck }
-                          : { label: "Host a Hackathon", sub: "Create, pay fee & go live", href: "/organizer/create", icon: Sparkles },
+                          : { label: "Host a Hackathon", sub: "Create, pay fee & go live", href: "/organizer/create", icon: Rocket },
                       ].map((q) => (
                         <button
                           key={q.href}

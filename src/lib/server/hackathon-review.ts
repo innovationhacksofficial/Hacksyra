@@ -328,3 +328,142 @@ export async function unsuspendHackathon(hid: string, actor: AdminActor): Promis
   return { ok: true, changed: res.changed, status: res.status, isListed: res.isListed };
 }
 
+const HACKATHON_CHILD_COLLECTIONS = [
+  COLLECTIONS.REGISTRATIONS,
+  COLLECTIONS.REGISTRATION_ANSWERS,
+  COLLECTIONS.WAITLIST,
+  COLLECTIONS.TEAMS,
+  COLLECTIONS.TEAM_MEMBERSHIPS,
+  COLLECTIONS.TEAM_INVITATIONS,
+  COLLECTIONS.TEAM_INVITE_CODES,
+  COLLECTIONS.SUBMISSIONS,
+  COLLECTIONS.SUBMISSION_SNAPSHOTS,
+  COLLECTIONS.JUDGE_ASSIGNMENTS,
+  COLLECTIONS.EVALUATIONS,
+  COLLECTIONS.CRITERIA_SCORES,
+  COLLECTIONS.WINNERS,
+  COLLECTIONS.CERTIFICATES,
+  COLLECTIONS.TICKET_TIERS,
+  COLLECTIONS.TICKETS,
+  COLLECTIONS.SEAT_RESERVATIONS,
+  COLLECTIONS.COUPONS,
+  COLLECTIONS.COUPON_REDEMPTIONS,
+  COLLECTIONS.ANNOUNCEMENTS,
+  COLLECTIONS.DISCUSSIONS,
+  COLLECTIONS.DISCUSSION_REPLIES,
+  COLLECTIONS.BOOKMARKS,
+  COLLECTIONS.MENTORS,
+  COLLECTIONS.MENTOR_SESSIONS,
+  COLLECTIONS.HACKATHON_TRACKS,
+  COLLECTIONS.HACKATHON_PRIZES,
+  COLLECTIONS.HACKATHON_SCHEDULE,
+  COLLECTIONS.HACKATHON_SPONSORS,
+  COLLECTIONS.HACKATHON_RESOURCES,
+  COLLECTIONS.NOTIFICATIONS,
+] as const;
+
+async function deleteByHackathonId(db: FirebaseFirestore.Firestore, collectionName: string, hid: string): Promise<number> {
+  let deleted = 0;
+  while (true) {
+    const snap = await db.collection(collectionName).where("hackathonId", "==", hid).limit(400).get();
+    if (snap.empty) break;
+    const batch = db.batch();
+    snap.docs.forEach((d) => batch.delete(d.ref));
+    await batch.commit();
+    deleted += snap.size;
+    if (snap.size < 400) break;
+  }
+  return deleted;
+}
+
+/**
+ * Permanently deletes a hackathon, its nested subcollections, slug reservations,
+ * and participant/judging records (while preserving financial ledgers and audit logs).
+ * Restricted exclusively to `super_admin`.
+ */
+export async function deleteHackathon(
+  hid: string,
+  actor: AdminActor,
+  reason?: string
+): Promise<{ ok: true; deletedId: string; deletedChildren: number }> {
+  if (actor.role !== "super_admin") {
+    throw Errors.forbidden("Only super_admin can permanently delete a hackathon.");
+  }
+
+  const db = adminDb();
+  const hRef = db.collection(COLLECTIONS.HACKATHONS).doc(hid);
+  const statsRef = db.collection(COLLECTIONS.STATS).doc(DOCS.PLATFORM_STATS);
+
+  const meta = await db.runTransaction(async (tx) => {
+    const snap = await tx.get(hRef);
+    if (!snap.exists) throw Errors.notFound("Hackathon not found.");
+    const h = snap.data() as Hackathon & { reservedSlug?: string };
+
+    const slugKeys = Array.from(new Set([h.slug, h.reservedSlug].filter((v): v is string => Boolean(v && v.trim()))));
+    const slugRefs = slugKeys.map((slugKey) => db.collection(COLLECTIONS.SLUGS).doc(slugKey));
+    const slugSnaps = await Promise.all(slugRefs.map((ref) => tx.get(ref)));
+    const statsSnap = Boolean(h.isListed) ? await tx.get(statsRef) : null;
+
+    slugSnaps.forEach((slugSnap, idx) => {
+      if (slugSnap.exists && slugSnap.data()?.hackathonId === hid) {
+        tx.delete(slugRefs[idx]);
+      }
+    });
+
+    if (statsSnap) {
+      const curr = (statsSnap.data() ?? {}) as {
+        liveHackathons?: number;
+        totalHackathons?: number;
+        totalPrizePoolInPaise?: number;
+      };
+      tx.set(
+        statsRef,
+        {
+          liveHackathons: Math.max(0, (curr.liveHackathons ?? 0) - 1),
+          totalHackathons: Math.max(0, (curr.totalHackathons ?? 0) - 1),
+          totalPrizePoolInPaise: Math.max(0, (curr.totalPrizePoolInPaise ?? 0) - (h.totalPrizeInPaise ?? 0)),
+          updatedAt: FieldValue.serverTimestamp(),
+        },
+        { merge: true }
+      );
+    }
+
+    return { h };
+  });
+
+  const childCounts = await Promise.all(
+    HACKATHON_CHILD_COLLECTIONS.map((col) => deleteByHackathonId(db, col, hid))
+  );
+  const deletedChildren = childCounts.reduce((sum, n) => sum + n, 0);
+
+  await db.recursiveDelete(hRef);
+
+  await audit({
+    actorId: actor.uid,
+    actorEmail: actor.email ?? undefined,
+    action: "hackathon.deleted",
+    resource: "hackathons",
+    resourceId: hid,
+    notes: reason?.trim() || `Deleted hackathon "${meta.h.name || hid}"`,
+    metadata: {
+      name: meta.h.name,
+      slug: meta.h.slug,
+      organizerId: meta.h.organizerId,
+      previousStatus: meta.h.status,
+      deletedChildren,
+    },
+  });
+
+  if (meta.h.organizerId && meta.h.organizerId !== actor.uid) {
+    await notify({
+      userId: meta.h.organizerId,
+      type: "system",
+      title: `Hackathon removed: ${meta.h.name || "Untitled hackathon"}`,
+      message: reason?.trim() || "This hackathon was permanently deleted by a platform super admin.",
+      linkUrl: "/organizer/events",
+    }).catch(() => {});
+  }
+
+  return { ok: true, deletedId: hid, deletedChildren };
+}
+

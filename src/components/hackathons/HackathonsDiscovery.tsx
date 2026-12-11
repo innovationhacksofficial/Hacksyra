@@ -14,9 +14,10 @@ import {
   LayoutGrid,
   List,
   MapPin,
+  Rocket,
   Search,
   SlidersHorizontal,
-  Sparkles,
+  Star,
   Tag,
   Trophy,
   Users,
@@ -146,7 +147,7 @@ function HorizontalHackathonRow({
                 </Link>
                 {h.isFeatured && (
                   <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#EEF4FF] border border-[#B3D1FF] text-[#1565D8] text-[11px] font-bold">
-                    <Sparkles size={10} /> Featured
+                    <Star size={10} /> Featured
                   </span>
                 )}
               </div>
@@ -474,7 +475,7 @@ export function HackathonsDiscovery() {
         <div className="absolute -bottom-24 -left-24 w-72 h-72 rounded-full bg-cyan-400/15 blur-3xl pointer-events-none" />
         <div className="container-app relative text-center max-w-4xl space-y-3">
           <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/15 border border-white/20 text-xs font-bold tracking-wide text-blue-100">
-            <Sparkles size={12} /> HACKSYRA Opportunity Directory
+            <Globe size={12} /> HACKSYRA Opportunity Directory
           </span>
           <h1 className="font-display font-extrabold text-2xl sm:text-4xl tracking-tight leading-tight">
             Discover &amp; compete in online and in-person hackathons
@@ -596,9 +597,9 @@ export function HackathonsDiscovery() {
                 </Link>
                 <Link
                   href="/organizer/create"
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-gradient-to-r from-[#1565D8] to-[#0284C7] hover:from-[#1254B8] hover:to-[#0369A1] text-white text-xs font-bold shadow-sm hover:shadow-md transition-all"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-gradient-to-r from-[#0B3FD9] via-[#1A5CFF] to-[#0EA5E9] hover:from-[#0832B3] hover:to-[#0284C7] text-white text-xs font-bold shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-all"
                 >
-                  <Sparkles size={13} /> Host a Hackathon <ArrowRight size={13} />
+                  <Rocket size={13} /> Host a Hackathon <ArrowRight size={13} />
                 </Link>
               </div>
             </div>
