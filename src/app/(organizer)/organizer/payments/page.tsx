@@ -34,6 +34,37 @@ type PayoutSummaryDoc = {
   ticketsSold?: number;
 };
 
+function summarizeRegistrationOrders(orders: OrderDoc[]) {
+  const paidOrders = orders.filter((o) => o.status === "paid");
+  let grossInclGst = 0;
+  let gstCollected = 0;
+  let registrationAmount = 0;
+  let platformFee = 0;
+  let netPayout = 0;
+
+  for (const o of paidOrders) {
+    const gross = Number(o.baseInrPaise ?? o.total ?? 0);
+    const gst = Number(o.gstAmount ?? 0);
+    const ticketBase = Math.max(0, gross - gst);
+    const fee = typeof o.platformFeeAmount === "number" ? o.platformFeeAmount : Math.round(ticketBase * 0.02);
+    const net = typeof o.organizerNetAmount === "number" ? o.organizerNetAmount : Math.max(0, ticketBase - fee);
+    grossInclGst += gross;
+    gstCollected += gst;
+    registrationAmount += ticketBase;
+    platformFee += fee;
+    netPayout += net;
+  }
+
+  return {
+    paidCount: paidOrders.length,
+    grossInclGst,
+    gstCollected,
+    registrationAmount,
+    platformFee,
+    netPayout,
+  };
+}
+
 function OrganizerPaymentsInner() {
   const { firebaseUser, role } = useAuth();
   const isSuperAdmin = role === "super_admin";
@@ -109,20 +140,17 @@ function OrganizerPaymentsInner() {
     return eventsList.filter((e) => `${e.name ?? ""} ${e.slug ?? ""}`.toLowerCase().includes(q));
   }, [eventsList, eventSearch]);
 
-  const paidOrders = participantOrders.filter((o) => o.status === "paid");
-  const grossParticipantRevenue = paidOrders.reduce((sum, o) => sum + (o.baseInrPaise ?? o.total), 0);
-  const totalGstCollected = paidOrders.reduce((sum, o) => sum + (o.gstAmount ?? 0), 0);
-  const totalPlatformFee = paidOrders.reduce((sum, o) => {
-    if (typeof o.platformFeeAmount === "number") return sum + o.platformFeeAmount;
-    const ticketBase = Math.max(0, (o.baseInrPaise ?? o.total) - (o.gstAmount ?? 0));
-    return sum + Math.round(ticketBase * 0.02);
-  }, 0);
-  const organizerNetSettlement = paidOrders.reduce((sum, o) => {
-    if (typeof o.organizerNetAmount === "number") return sum + o.organizerNetAmount;
-    const ticketBase = Math.max(0, (o.baseInrPaise ?? o.total) - (o.gstAmount ?? 0));
-    return sum + Math.max(0, ticketBase - Math.round(ticketBase * 0.02));
-  }, 0);
-  const totalPaidCount = paidOrders.length;
+  const allSummary = useMemo(() => summarizeRegistrationOrders(participantOrders), [participantOrders]);
+  const selectedEventSummary = useMemo(
+    () => summarizeRegistrationOrders(selectedEventOrders),
+    [selectedEventOrders]
+  );
+  const grossParticipantRevenue = allSummary.grossInclGst;
+  const totalGstCollected = allSummary.gstCollected;
+  const totalRegistrationAmount = allSummary.registrationAmount;
+  const totalPlatformFee = allSummary.platformFee;
+  const organizerNetSettlement = allSummary.netPayout;
+  const totalPaidCount = allSummary.paidCount;
 
   function exportSelectedCsv() {
     if (!selectedEvent || !selectedEventOrders.length) return;
@@ -213,32 +241,32 @@ function OrganizerPaymentsInner() {
         <>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <StatCard
-              label="Total Collected (Incl. GST)"
-              value={formatMoney(grossParticipantRevenue)}
+              label="Overall Registration Amount"
+              value={formatMoney(totalRegistrationAmount)}
               icon={<Wallet size={18} />}
               tone="blue"
-              hint={`${totalPaidCount} paid participant(s)`}
+              hint={`${totalPaidCount} paid · +${formatMoney(totalGstCollected)} GST (₹3/ticket) = ${formatMoney(grossParticipantRevenue)}`}
             />
             <StatCard
-              label="Organizer Net Payout"
+              label="2% Platform Fee (Post-Event)"
+              value={formatMoney(totalPlatformFee)}
+              icon={<Receipt size={18} />}
+              tone="violet"
+              hint="2% deducted after event ends · Students never charged this fee"
+            />
+            <StatCard
+              label="Organizer Net Payout (98%)"
               value={formatMoney(organizerNetSettlement)}
               icon={<Landmark size={18} />}
               tone="green"
-              hint={`After 2% platform fee (${formatMoney(totalPlatformFee)}) · Settled within 7 days`}
-            />
-            <StatCard
-              label="GST Collected (₹3 / Ticket)"
-              value={formatMoney(totalGstCollected)}
-              icon={<Receipt size={18} />}
-              tone="violet"
-              hint="₹3 flat GST per paid ticket · 2% platform fee"
+              hint="Overall registrations minus 2% fee · Settled after event ends"
             />
             <StatCard
               label="Your Hosted Events"
               value={eventsList.length}
               icon={<Trophy size={18} />}
               tone="blue"
-              hint="Click any event below to open its participant payments"
+              hint="Click any event below to view its 2% fee & payouts"
             />
           </div>
 
@@ -263,7 +291,7 @@ function OrganizerPaymentsInner() {
                   </p>
                 )}
                 <p className="text-[11px] font-semibold text-[#1565D8]">
-                  Your registration payout (98% after 2% platform fee; +₹3 flat GST collected at checkout) will be delivered within 7 days once registration has ended.
+                  Students pay only the ticket fee + flat ₹3 GST (no 2% platform fee charged to students). After your event ends, we deduct the 2% platform fee from your overall registration amount and settle 98% net payout.
                 </p>
                 {payoutSummary?.ticketsSold ? (
                   <p className="text-emerald-700 font-semibold">
@@ -316,8 +344,7 @@ function OrganizerPaymentsInner() {
             <div className="space-y-3">
               {filteredEvents.map((ev) => {
                 const evOrders = ordersByEvent.get(ev.id) ?? [];
-                const paidOrders = evOrders.filter((o) => o.status === "paid");
-                const evRevenue = paidOrders.reduce((sum, o) => sum + o.total, 0);
+                const evSummary = summarizeRegistrationOrders(evOrders);
                 return (
                   <button
                     key={ev.id}
@@ -344,15 +371,29 @@ function OrganizerPaymentsInner() {
                         </span>
                         <span>·</span>
                         <span>{evOrders.length} participant payment record(s)</span>
+                        {evSummary.paidCount > 0 && (
+                          <>
+                            <span>·</span>
+                            <span className="text-slate-700 font-semibold">
+                              2% Fee: {formatMoney(evSummary.platformFee)}
+                            </span>
+                            <span>·</span>
+                            <span className="text-emerald-700 font-semibold">
+                              Net Payout: {formatMoney(evSummary.netPayout)}
+                            </span>
+                          </>
+                        )}
                       </p>
                     </div>
 
                     <div className="flex items-center gap-4 shrink-0">
                       <div className="text-right">
                         <p className="font-display font-bold text-lg text-[#1565D8] tabular-nums">
-                          {formatMoney(evRevenue, ev.currency || "INR")}
+                          {formatMoney(evSummary.registrationAmount, "INR")}
                         </p>
-                        <p className="text-[11px] text-slate-500">{paidOrders.length} paid</p>
+                        <p className="text-[11px] text-slate-500">
+                          {evSummary.paidCount} paid · + {formatMoney(evSummary.gstCollected)} GST
+                        </p>
                       </div>
                       <span className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[#EEF4FF] text-[#1565D8] text-xs font-bold">
                         View Payments <ChevronRight size={14} />
@@ -367,23 +408,39 @@ function OrganizerPaymentsInner() {
       ) : (
         <>
           {selectedEventOrders.length > 0 && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <StatCard
-                label="Collected for This Event"
-                value={formatMoney(
-                  selectedEventOrders.filter((o) => o.status === "paid").reduce((s, o) => s + o.total, 0),
-                  selectedEvent.currency || "INR"
-                )}
-                icon={<Wallet size={18} />}
-                tone="green"
-                hint={`${selectedEventOrders.filter((o) => o.status === "paid").length} paid participant(s)`}
-              />
-              <StatCard
-                label="Total Participant Payment Entries"
-                value={selectedEventOrders.length}
-                icon={<CreditCard size={18} />}
-                tone="blue"
-              />
+            <div className="space-y-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                <StatCard
+                  label="Overall Registration Amount"
+                  value={formatMoney(selectedEventSummary.registrationAmount)}
+                  icon={<Wallet size={18} />}
+                  tone="blue"
+                  hint={`${selectedEventSummary.paidCount} paid · +${formatMoney(selectedEventSummary.gstCollected)} GST = ${formatMoney(selectedEventSummary.grossInclGst)}`}
+                />
+                <StatCard
+                  label="2% Platform Fee (Post-Event)"
+                  value={formatMoney(selectedEventSummary.platformFee)}
+                  icon={<Receipt size={18} />}
+                  tone="violet"
+                  hint="Deducted after event ends · ₹0 fee charged to students"
+                />
+                <StatCard
+                  label="Organizer Net Payout (98%)"
+                  value={formatMoney(selectedEventSummary.netPayout)}
+                  icon={<Landmark size={18} />}
+                  tone="green"
+                  hint="Overall registration minus 2% platform fee"
+                />
+                <StatCard
+                  label="Participant Payment Entries"
+                  value={selectedEventOrders.length}
+                  icon={<CreditCard size={18} />}
+                  tone="blue"
+                />
+              </div>
+              <div className="rounded-xl border border-[#DCE9FF] bg-[#EEF4FF]/60 px-4 py-3 text-xs text-slate-700">
+                <strong>Fee Policy:</strong> Students do not pay the 2% / ₹2 fee at registration. After this event ends, a <strong>2% platform fee ({formatMoney(selectedEventSummary.platformFee)})</strong> is deducted from your overall registration amount (<strong>{formatMoney(selectedEventSummary.registrationAmount)}</strong>), giving you a <strong>{formatMoney(selectedEventSummary.netPayout)}</strong> net payout.
+              </div>
             </div>
           )}
 

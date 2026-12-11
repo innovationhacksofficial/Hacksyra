@@ -35,6 +35,8 @@ import {
   Rocket,
   Send,
   Globe,
+  Lock,
+  KeyRound,
 } from "lucide-react";
 import { clientDb } from "@/lib/firebase/client";
 import { COLLECTIONS } from "@/lib/firebase/collections";
@@ -222,6 +224,9 @@ export default function RegisterHackathonPage() {
 
   // Inline post-registration team setup, roster & project submission stepper states
   const [submissionStep, setSubmissionStep] = useState<"team" | "overview" | "details" | "submit">("team");
+  const [showTeamSetup, setShowTeamSetup] = useState(false);
+  const [directJoining, setDirectJoining] = useState(false);
+  const [nowMs, setNowMs] = useState(() => Date.now());
   const [newTeamName, setNewTeamName] = useState("");
   const [joinTeamCode, setJoinTeamCode] = useState("");
   const [inviteEmail, setInviteEmail] = useState("");
@@ -229,11 +234,17 @@ export default function RegisterHackathonPage() {
   const [teamBusy, setTeamBusy] = useState(false);
 
   useEffect(() => {
+    const id = window.setInterval(() => setNowMs(Date.now()), 15_000);
+    return () => window.clearInterval(id);
+  }, []);
+
+  useEffect(() => {
     if (typeof window === "undefined") return;
     const codeParam = new URLSearchParams(window.location.search).get("code");
     if (codeParam && codeParam.trim()) {
       setJoinTeamCode(codeParam.trim().toUpperCase());
       setParticipationMode("team");
+      setShowTeamSetup(true);
     }
   }, []);
   const [teamMembers, setTeamMembers] = useState<TeamMemberSummary[]>([]);
@@ -407,27 +418,75 @@ export default function RegisterHackathonPage() {
   }
 
   if (!firebaseUser) {
+    const nextPath = joinTeamCode
+      ? `/hackathons/${slug}/register?code=${encodeURIComponent(joinTeamCode)}`
+      : `/hackathons/${slug}/register`;
     return (
       <div className="w-full max-w-4xl mx-auto px-4 sm:px-6 py-12">
         <div className="card border-2 border-[#1565D8]/45 p-8 text-center space-y-4">
           <div className="w-12 h-12 rounded-2xl bg-[#EEF4FF] text-[#1565D8] flex items-center justify-center mx-auto">
             <Rocket size={24} />
           </div>
-          <h1 className="font-display font-bold text-2xl text-slate-900">Sign in to register</h1>
+          <h1 className="font-display font-bold text-2xl text-slate-900">
+            {joinTeamCode ? "Sign in to join your team" : "Sign in to register"}
+          </h1>
           <p className="text-sm text-slate-600">
-            Log in or create a free account to register for <strong>{hackathon.name}</strong> — you&apos;ll come right back to this registration form immediately after signing in.
+            {joinTeamCode
+              ? `Log in or create a free account to accept invite code ${joinTeamCode} for ${hackathon.name} — no separate registration needed.`
+              : (
+                <>
+                  Log in or create a free account to register for <strong>{hackathon.name}</strong> — you&apos;ll come right back to this registration form immediately after signing in.
+                </>
+              )}
           </p>
           <div className="flex flex-wrap justify-center gap-3 pt-2">
-            <Button size="lg" href={`/login?next=${encodeURIComponent(`/hackathons/${slug}/register`)}`}>
-              Log in &amp; Register
+            <Button size="lg" href={`/login?next=${encodeURIComponent(nextPath)}`}>
+              Log in &amp; Continue
             </Button>
-            <Button size="lg" variant="secondary" href={`/signup?next=${encodeURIComponent(`/hackathons/${slug}/register`)}`}>
+            <Button size="lg" variant="secondary" href={`/signup?next=${encodeURIComponent(nextPath)}`}>
               Create Account
             </Button>
           </div>
         </div>
       </div>
     );
+  }
+
+  async function handleDirectJoinTeam(codeRaw: string) {
+    const cleanCode = codeRaw.trim().toUpperCase();
+    if (!cleanCode || !hackathon) return;
+    setDirectJoining(true);
+    setError(null);
+    try {
+      const res = await api<{ ok: boolean; teamId?: string; autoRegistered?: boolean }>(
+        "/api/teams/join",
+        { method: "POST", body: { inviteCode: cleanCode } }
+      );
+      setConfirmedFallback({
+        id: regId ?? `${hackathon.id}_${firebaseUser!.uid}`,
+        hackathonId: hackathon.id,
+        userId: firebaseUser!.uid,
+        userEmail: firebaseUser!.email ?? undefined,
+        status: "confirmed",
+        participationMode: "team",
+        registrationType: "team_member",
+        teamId: res.teamId,
+      });
+      setShowTeamSetup(true);
+      setJoinTeamCode("");
+      toast.success(
+        "Joined team!",
+        res.autoRegistered
+          ? "Your hackathon pass was issued automatically via your team leader's invite."
+          : "Your team roster is now synced."
+      );
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Could not join team.";
+      setError(msg);
+      toast.error("Couldn't join team", msg);
+    } finally {
+      setDirectJoining(false);
+    }
   }
 
   async function handleQuickCreateTeam(e: React.FormEvent) {
@@ -517,6 +576,11 @@ export default function RegisterHackathonPage() {
   async function handleSaveProjectOverview(e: React.FormEvent) {
     e.preventDefault();
     if (!hackathon) return;
+    if (!isSubmissionOpenAt(hackathon)) {
+      toast.error("Submissions are locked", "You can edit and submit only while the submission window is open.");
+      setSubmissionStep("team");
+      return;
+    }
     const cleanTitle = projectName.trim();
     const cleanTagline = shortDescription.trim();
     if (cleanTitle.length < 2) {
@@ -574,6 +638,11 @@ export default function RegisterHackathonPage() {
   async function handleSaveProjectDetails(e: React.FormEvent) {
     e.preventDefault();
     if (!hackathon) return;
+    if (!isSubmissionOpenAt(hackathon)) {
+      toast.error("Submissions are locked", "You can edit and submit only while the submission window is open.");
+      setSubmissionStep("team");
+      return;
+    }
     if (!projectId) {
       toast.error("Save Project overview first");
       setSubmissionStep("overview");
@@ -659,6 +728,11 @@ export default function RegisterHackathonPage() {
   async function handleFinalSubmitProject(e: React.FormEvent) {
     e.preventDefault();
     if (!hackathon) return;
+    if (!isSubmissionOpenAt(hackathon)) {
+      toast.error("Submissions are locked", "Submissions are only accepted during the active submission window.");
+      setSubmissionStep("team");
+      return;
+    }
     if (!projectId) {
       toast.error("Complete Project overview & details first");
       setSubmissionStep("overview");
@@ -696,17 +770,18 @@ export default function RegisterHackathonPage() {
     ["confirmed", "checked_in", "pending_approval", "waitlisted"].includes(existingReg.status)
   ) {
     const isConfirmed = existingReg.status === "confirmed" || existingReg.status === "checked_in";
+    const allowsTeams = (hackathon.maxTeamSize ?? 4) > 1;
+    const isTeamParticipant =
+      allowsTeams &&
+      (Boolean(teamId) ||
+        existingReg.participationMode === "team" ||
+        showTeamSetup ||
+        Boolean(hackathon.requiresTeam) ||
+        hackathon.allowSolo === false);
     const inviteShareUrl =
       typeof window !== "undefined" && myTeamMeta?.inviteCode
-        ? `${window.location.origin}/dashboard/teams?code=${encodeURIComponent(myTeamMeta.inviteCode)}`
+        ? `${window.location.origin}/hackathons/${hackathon.slug}/register?code=${encodeURIComponent(myTeamMeta.inviteCode)}`
         : "";
-
-    const stepperItems = [
-      { id: "team" as const, label: "Manage team", unlocked: true },
-      { id: "overview" as const, label: "Project overview", unlocked: isConfirmed },
-      { id: "details" as const, label: "Project details", unlocked: isConfirmed && (overviewSaved || Boolean(projectId)) },
-      { id: "submit" as const, label: "Submit", unlocked: isConfirmed && (detailsSaved || existingSubmission?.status === "submitted") },
-    ];
 
     const filteredTechSuggestions = SUGGESTED_TECHS.filter(
       (t) =>
@@ -715,10 +790,30 @@ export default function RegisterHackathonPage() {
     ).slice(0, 8);
     const subOpenMs = toMillis(hackathon.submissionOpenDate) ?? toMillis(hackathon.startDate);
     const subCloseMs = toMillis(hackathon.submissionCloseDate) ?? toMillis(hackathon.endDate);
-    const nowMs = Date.now();
     const submissionNotStarted = Boolean(subOpenMs && nowMs < subOpenMs);
     const submissionClosed = Boolean(subCloseMs && nowMs >= subCloseMs);
     const submissionDeadlineOpen = isSubmissionOpenAt(hackathon, nowMs);
+
+    const stepperItems = [
+      { id: "team" as const, label: isTeamParticipant ? "Manage team" : "Registration", unlocked: true },
+      { id: "overview" as const, label: "Project overview", unlocked: isConfirmed && submissionDeadlineOpen },
+      {
+        id: "details" as const,
+        label: "Project details",
+        unlocked: isConfirmed && submissionDeadlineOpen && (overviewSaved || Boolean(projectId)),
+      },
+      {
+        id: "submit" as const,
+        label: "Submit",
+        unlocked: isConfirmed && submissionDeadlineOpen && (detailsSaved || existingSubmission?.status === "submitted"),
+      },
+    ];
+
+    const submissionLockedMessage = submissionNotStarted && subOpenMs
+      ? `Submissions open on ${formatInZone(new Date(subOpenMs), hackathon.eventTimezone)}. You can open Project overview, details, and submit once the submission window begins.`
+      : submissionClosed && subCloseMs
+        ? `Submissions closed on ${formatInZone(new Date(subCloseMs), hackathon.eventTimezone)}. The submission deadline has passed and forms are locked.`
+        : "Project submissions are currently locked outside the submission window.";
 
     if (previewOpen && isConfirmed) {
       return (
@@ -763,16 +858,23 @@ export default function RegisterHackathonPage() {
             window.scrollTo({ top: 0, behavior: "smooth" });
           }}
           backLabel="Back to Submission"
-          onEditProject={() => {
-            setPreviewOpen(false);
-            setSubmissionStep("overview");
-            window.scrollTo({ top: 0, behavior: "smooth" });
-          }}
+          onEditProject={
+            submissionDeadlineOpen
+              ? () => {
+                  setPreviewOpen(false);
+                  setSubmissionStep("overview");
+                  window.scrollTo({ top: 0, behavior: "smooth" });
+                }
+              : undefined
+          }
         />
       );
     }
 
     const deadlineLabel = (() => {
+      if (submissionNotStarted && subOpenMs) {
+        return `Opens ${formatInZone(new Date(subOpenMs), hackathon.eventTimezone)}`;
+      }
       if (!subCloseMs) return "Submissions open";
       const diff = subCloseMs - nowMs;
       if (diff <= 0) return "Submission closed";
@@ -867,7 +969,35 @@ export default function RegisterHackathonPage() {
           </nav>
         )}
 
-        {submissionStep === "details" && isConfirmed ? (
+        {submissionStep !== "team" && isConfirmed && !submissionDeadlineOpen ? (
+          <div className="max-w-2xl mx-auto card border-2 border-amber-200 bg-gradient-to-br from-amber-50 via-white to-orange-50/40 p-7 sm:p-8 text-center space-y-4">
+            <div className="w-14 h-14 rounded-2xl bg-amber-100 border border-amber-200 text-amber-700 flex items-center justify-center mx-auto">
+              <Lock size={26} />
+            </div>
+            <h1 className="font-display font-extrabold text-xl sm:text-2xl text-slate-900">
+              {submissionNotStarted ? "Submissions Haven't Opened Yet" : "Submissions Have Closed"}
+            </h1>
+            <p className="text-sm text-slate-600 leading-relaxed">{submissionLockedMessage}</p>
+            {submissionNotStarted && subOpenMs && (
+              <div className="flex justify-center pt-1">
+                <Countdown target={new Date(subOpenMs)} prefix="Submissions open in" />
+              </div>
+            )}
+            <div className="pt-2 flex justify-center gap-3">
+              <Button
+                type="button"
+                className={PRIMARY_BTN_CLS}
+                leftIcon={<ArrowLeft size={15} />}
+                onClick={() => {
+                  setSubmissionStep("team");
+                  window.scrollTo({ top: 0, behavior: "smooth" });
+                }}
+              >
+                Back to {isTeamParticipant ? "Manage Team" : "Registration"}
+              </Button>
+            </div>
+          </div>
+        ) : submissionStep === "details" && isConfirmed ? (
           <form onSubmit={handleSaveProjectDetails} className="space-y-6">
             <div className="space-y-1">
               <h1 className="font-display font-extrabold text-2xl sm:text-3xl text-slate-900">Project details</h1>
@@ -1397,23 +1527,36 @@ export default function RegisterHackathonPage() {
                 <Button className={PRIMARY_BTN_CLS} href={`/hackathons/${hackathon.slug}`}>
                   Open Hackathon Page
                 </Button>
-                <Button variant="secondary" className={SECONDARY_BTN_CLS} href="/dashboard/teams">
-                  Manage Teams
-                </Button>
+                {isTeamParticipant && (
+                  <Button variant="secondary" className={SECONDARY_BTN_CLS} href="/dashboard/teams">
+                    Manage Teams
+                  </Button>
+                )}
               </div>
             </div>
 
-            {/* Right Column: Team Setup, Live Members & Save & Next */}
+            {/* Right Column: Team Setup (only if Team mode selected) or Solo Card & Continue */}
             <div className="lg:col-span-7 space-y-6">
-              {isConfirmed && (hackathon.maxTeamSize ?? 4) > 1 && (
+              {isConfirmed && isTeamParticipant && (
                 <div className="card border-2 border-[#DCE9FF] bg-[#EEF4FF]/50 p-5 sm:p-6 space-y-4">
-                  <div className="flex items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <h2 className="font-display font-bold text-base text-slate-900 flex items-center gap-2">
                       <Users size={17} className="text-[#1565D8]" /> Team Setup &amp; Invites
                     </h2>
-                    <span className="text-xs font-semibold text-slate-500">
-                      Team size: {hackathon.minTeamSize ?? 1}–{hackathon.maxTeamSize ?? 4}
-                    </span>
+                    <div className="flex items-center gap-3">
+                      <span className="text-xs font-semibold text-slate-500">
+                        Team size: {hackathon.minTeamSize ?? 1}–{hackathon.maxTeamSize ?? 4}
+                      </span>
+                      {!teamId && existingReg.participationMode !== "team" && (
+                        <button
+                          type="button"
+                          onClick={() => setShowTeamSetup(false)}
+                          className="text-xs font-semibold text-[#1565D8] hover:underline cursor-pointer"
+                        >
+                          Continue Solo
+                        </button>
+                      )}
+                    </div>
                   </div>
 
                   {myTeam ? (
@@ -1575,41 +1718,77 @@ export default function RegisterHackathonPage() {
                     </div>
                   )}
 
+                  {!submissionDeadlineOpen && (
+                    <div className="rounded-xl border border-amber-200 bg-amber-50/90 px-4 py-3 text-xs font-semibold text-amber-900 flex items-start gap-2.5">
+                      <Lock size={15} className="text-amber-700 shrink-0 mt-0.5" />
+                      <span>{submissionLockedMessage}</span>
+                    </div>
+                  )}
+
                   <div className="flex justify-end pt-3 border-t border-[#DCE9FF]">
                     <Button
                       type="button"
                       size="lg"
+                      disabled={!submissionDeadlineOpen}
                       className={PRIMARY_BTN_CLS}
                       onClick={() => {
+                        if (!submissionDeadlineOpen) return;
                         setSubmissionStep("overview");
                         window.scrollTo({ top: 0, behavior: "smooth" });
                       }}
-                      rightIcon={<ArrowRight size={16} />}
+                      rightIcon={submissionDeadlineOpen ? <ArrowRight size={16} /> : <Lock size={15} />}
                     >
-                      Save &amp; Next
+                      {submissionDeadlineOpen ? "Save & Next" : submissionNotStarted ? "Submissions Locked Until Open" : "Submissions Closed"}
                     </Button>
                   </div>
                 </div>
               )}
 
-              {isConfirmed && (hackathon.maxTeamSize ?? 4) <= 1 && (
-                <div className="card border-2 border-[#DCE9FF] bg-[#EEF4FF]/50 p-5 flex items-center justify-between gap-4">
-                  <div>
-                    <p className="font-display font-bold text-base text-slate-900">Ready to start your project?</p>
-                    <p className="text-xs text-slate-600">Continue to enter your project name, short description, and thumbnail.</p>
+              {isConfirmed && !isTeamParticipant && (
+                <div className="card border-2 border-[#DCE9FF] bg-[#EEF4FF]/50 p-5 sm:p-6 space-y-4">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="space-y-1">
+                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white border border-[#B3D1FF] text-[11px] font-bold text-[#1565D8]">
+                        <User size={12} /> Solo Builder
+                      </span>
+                      <p className="font-display font-bold text-base text-slate-900 pt-1">
+                        Ready to submit your project?
+                      </p>
+                      <p className="text-xs text-slate-600">
+                        {submissionDeadlineOpen
+                          ? "Continue to Project overview when you are ready to build and submit your project."
+                          : submissionLockedMessage}
+                      </p>
+                    </div>
+                    {allowsTeams && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="secondary"
+                        className={SECONDARY_BTN_CLS}
+                        leftIcon={<Users size={14} />}
+                        onClick={() => setShowTeamSetup(true)}
+                      >
+                        Form / Join a Team Instead
+                      </Button>
+                    )}
                   </div>
-                  <Button
-                    type="button"
-                    size="lg"
-                    className={PRIMARY_BTN_CLS}
-                    onClick={() => {
-                      setSubmissionStep("overview");
-                      window.scrollTo({ top: 0, behavior: "smooth" });
-                    }}
-                    rightIcon={<ArrowRight size={16} />}
-                  >
-                    Save &amp; Next
-                  </Button>
+                  <div className="flex justify-end pt-3 border-t border-[#DCE9FF]">
+                    <Button
+                      type="button"
+                      size="lg"
+                      disabled={!submissionDeadlineOpen}
+                      className={PRIMARY_BTN_CLS}
+                      onClick={() => {
+                        if (!submissionDeadlineOpen) return;
+                        setSubmissionStep("overview");
+                        window.scrollTo({ top: 0, behavior: "smooth" });
+                      }}
+                      rightIcon={submissionDeadlineOpen ? <ArrowRight size={16} /> : <Lock size={15} />}
+                    >
+                      {submissionDeadlineOpen ? "Save & Next" : submissionNotStarted ? "Submissions Locked Until Open" : "Submissions Closed"}
+                    </Button>
+                  </div>
                 </div>
               )}
 
@@ -1617,13 +1796,21 @@ export default function RegisterHackathonPage() {
                 <h2 className="font-display font-bold text-base text-slate-900">What Happens Next</h2>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
                   {[
-                    {
-                      step: "1",
-                      title: "Form or Invite Teammates",
-                      desc: "Create a team above or manage invites & team chat anytime.",
-                      icon: Users,
-                      href: "/dashboard/teams",
-                    },
+                    isTeamParticipant
+                      ? {
+                          step: "1",
+                          title: "Form or Invite Teammates",
+                          desc: "Create a team above or share your link so teammates join directly without registering again.",
+                          icon: Users,
+                          href: "/dashboard/teams",
+                        }
+                      : {
+                          step: "1",
+                          title: "Solo Registration Confirmed",
+                          desc: "Your solo builder pass is active. You can submit directly once submissions open.",
+                          icon: User,
+                          href: `/hackathons/${hackathon.slug}`,
+                        },
                     {
                       step: "2",
                       title: "Follow Live Organizer Updates",
@@ -1744,6 +1931,7 @@ export default function RegisterHackathonPage() {
           ticketId: resp.ticketId,
           trackId: selectedTrackId || undefined,
           trackName: selectedTrackName,
+          participationMode,
           registrationType: "individual",
         });
         toast.success("🎉 Congratulations! You're registered!");
@@ -1784,6 +1972,7 @@ export default function RegisterHackathonPage() {
         userEmail: firebaseUser!.email ?? undefined,
         status: (verifyResp.status as Registration["status"]) || "confirmed",
         ticketId: verifyResp.ticketId ?? resp.ticketId,
+        participationMode,
         registrationType: "individual",
       });
       toast.success("🎉 Payment verified & ticket issued!");
@@ -1830,6 +2019,7 @@ export default function RegisterHackathonPage() {
         userEmail: firebaseUser!.email ?? undefined,
         status: (verifyResp.status as Registration["status"]) || "confirmed",
         ticketId: verifyResp.ticketId ?? devCheckout.ticketId,
+        participationMode,
         registrationType: "individual",
       });
       setDevCheckout(null);
@@ -1864,12 +2054,7 @@ export default function RegisterHackathonPage() {
         <Countdown target={hackathon.registrationCloseDate} prefix="Closes in" />
       </div>
 
-      {!regOpen ? (
-        <div className="card border-2 border-slate-200 p-8 text-center space-y-2">
-          <p className="font-display font-bold text-base text-slate-900">Registration has closed</p>
-          <p className="text-xs text-slate-600">The registration deadline for this hackathon has passed.</p>
-        </div>
-      ) : devCheckout ? (
+      {devCheckout ? (
         <div className="card border-2 border-amber-300 bg-amber-50 p-6 space-y-4">
           <p className="text-base font-bold text-amber-900">Test Payment Checkout (Dev Mode)</p>
           <p className="text-sm text-amber-800">
@@ -1885,6 +2070,39 @@ export default function RegisterHackathonPage() {
           </div>
         </div>
       ) : (
+        <div className="space-y-5">
+          {joinTeamCode && (
+            <div className="card border-2 border-[#1565D8] bg-gradient-to-br from-[#EEF4FF] via-white to-[#E0EDFF] p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-sm">
+              <div className="space-y-1">
+                <p className="text-xs font-extrabold uppercase tracking-wider text-[#1565D8] flex items-center gap-1.5">
+                  <KeyRound size={14} /> Team Leader Invite Code
+                </p>
+                <p className="font-display font-bold text-base sm:text-lg text-slate-900">
+                  Join directly with code <span className="font-mono text-[#1565D8]">{joinTeamCode}</span>
+                </p>
+                <p className="text-xs text-slate-600">
+                  Your team leader has already registered and created the team — no separate registration is needed.
+                </p>
+              </div>
+              <Button
+                type="button"
+                size="lg"
+                className={PRIMARY_BTN_CLS}
+                loading={directJoining}
+                onClick={() => void handleDirectJoinTeam(joinTeamCode)}
+                rightIcon={<ArrowRight size={16} />}
+              >
+                Accept Invite &amp; Join Team
+              </Button>
+            </div>
+          )}
+
+          {!regOpen ? (
+            <div className="card border-2 border-slate-200 p-8 text-center space-y-2">
+              <p className="font-display font-bold text-base text-slate-900">Registration has closed</p>
+              <p className="text-xs text-slate-600">The registration deadline for this hackathon has passed.</p>
+            </div>
+          ) : (
         <form onSubmit={handleSubmit} className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           {/* LEFT: Full Horizontal Multi-Column Participant Form */}
           <div className="lg:col-span-8 card border-2 border-slate-200 p-5 sm:p-7 space-y-6">
@@ -1969,6 +2187,38 @@ export default function RegisterHackathonPage() {
                     );
                   })}
                 </div>
+
+              {participationMode === "team" && (
+                <div className="rounded-2xl border border-[#DCE9FF] bg-[#EEF4FF]/60 p-4 space-y-2.5">
+                  <p className="text-xs font-bold text-slate-900">
+                    Already invited by a registered Team Leader?
+                  </p>
+                  <p className="text-[11px] text-slate-600">
+                    Paste your 8-character team invite code below to join directly without filling out registration again. (Or continue below if you are the Team Leader registering first.)
+                  </p>
+                  <div className="flex flex-col sm:flex-row gap-2">
+                    <div className="flex-1">
+                      <Input
+                        placeholder="Enter 8-char invite code (e.g. NYJJ8BJL)"
+                        leftAdornment={<KeyRound size={14} />}
+                        value={joinTeamCode}
+                        onChange={(e) => setJoinTeamCode(e.target.value.toUpperCase())}
+                      />
+                    </div>
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      className={SECONDARY_BTN_CLS}
+                      loading={directJoining}
+                      disabled={!joinTeamCode.trim()}
+                      onClick={() => void handleDirectJoinTeam(joinTeamCode)}
+                      leftIcon={<Users size={14} />}
+                    >
+                      Join Team Directly
+                    </Button>
+                  </div>
+                </div>
+              )}
               </div>
             )}
 
@@ -2199,6 +2449,8 @@ export default function RegisterHackathonPage() {
             </Button>
           </div>
         </form>
+          )}
+        </div>
       )}
     </div>
   );

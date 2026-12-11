@@ -2,6 +2,7 @@ import { z } from "zod";
 import { nanoid } from "nanoid";
 import { adminDb, FieldValue } from "@/lib/firebase/admin";
 import { COLLECTIONS, DOCS } from "@/lib/firebase/collections";
+import { toMillis } from "@/lib/domain/dates";
 import { isSubmissionOpenAt } from "@/lib/domain/status";
 import { route, Errors } from "@/lib/server/api";
 import { audit } from "@/lib/server/audit";
@@ -30,7 +31,12 @@ export const POST = route(
     }
 
     const h = hSnap.data() as Hackathon;
-    if (!isSubmissionOpenAt(h)) {
+    const nowMs = Date.now();
+    if (!isSubmissionOpenAt(h, nowMs)) {
+      const openMs = toMillis(h.submissionOpenDate) ?? toMillis(h.startDate);
+      if (openMs != null && nowMs < openMs) {
+        throw Errors.forbidden("Submissions have not opened yet for this hackathon.");
+      }
       throw Errors.gone("The submission deadline for this hackathon has passed.");
     }
 

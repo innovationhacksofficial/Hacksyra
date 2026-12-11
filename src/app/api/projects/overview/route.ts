@@ -3,8 +3,10 @@ import { nanoid } from "nanoid";
 import { adminDb, FieldValue } from "@/lib/firebase/admin";
 import { COLLECTIONS } from "@/lib/firebase/collections";
 import { slugify } from "@/lib/domain/slug";
+import { toMillis } from "@/lib/domain/dates";
+import { isSubmissionOpenAt } from "@/lib/domain/status";
 import { route, Errors } from "@/lib/server/api";
-import type { Project, Team } from "@/types";
+import type { Hackathon, Project, Team } from "@/types";
 
 const Body = z.object({
   hackathonId: z.string().min(4),
@@ -22,9 +24,22 @@ export const POST = route(
     const uid = user!.uid;
 
     const regRef = db.collection(COLLECTIONS.REGISTRATIONS).doc(`${body.hackathonId}_${uid}`);
-    const regSnap = await regRef.get();
+    const [hSnap, regSnap] = await Promise.all([
+      db.collection(COLLECTIONS.HACKATHONS).doc(body.hackathonId).get(),
+      regRef.get(),
+    ]);
+    if (!hSnap.exists) throw Errors.notFound("Hackathon not found.");
     if (!regSnap.exists || !["confirmed", "checked_in"].includes(regSnap.data()?.status)) {
       throw Errors.forbidden("You must have a confirmed registration for this hackathon.");
+    }
+    const h = hSnap.data() as Hackathon;
+    const nowMs = Date.now();
+    if (!isSubmissionOpenAt(h, nowMs)) {
+      const openMs = toMillis(h.submissionOpenDate) ?? toMillis(h.startDate);
+      if (openMs != null && nowMs < openMs) {
+        throw Errors.forbidden("Project submissions are locked until the submission window opens.");
+      }
+      throw Errors.gone("The submission deadline for this hackathon has passed.");
     }
 
     let team: Team | null = null;
