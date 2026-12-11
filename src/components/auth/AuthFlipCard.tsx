@@ -27,7 +27,6 @@ import {
   GoogleAuthProvider,
   GithubAuthProvider,
   updateProfile,
-  sendEmailVerification,
 } from "firebase/auth";
 import {
   Eye,
@@ -475,7 +474,6 @@ export function AuthFlipCard({ initialMode }: { initialMode: "login" | "signup" 
 
       const cred = await createUserWithEmailAndPassword(clientAuth(), values.email, values.password);
       await updateProfile(cred.user, { displayName: values.displayName });
-      sendEmailVerification(cred.user).catch(() => {});
       setRobotMood("happy");
       const { redirectTo } = await completeSignIn(cred.user, {
         requestedRole: requestedRoleForView(signupType),

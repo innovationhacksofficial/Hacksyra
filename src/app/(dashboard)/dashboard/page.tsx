@@ -8,15 +8,12 @@ import {
   Code2,
   Compass,
   FolderGit2,
-  MailCheck,
   Rocket,
   Send,
   Ticket,
   Users,
 } from "lucide-react";
-import { sendEmailVerification } from "firebase/auth";
-import { useState } from "react";
-import { clientAuth, clientDb, firebaseReady } from "@/lib/firebase/client";
+import { clientDb, firebaseReady } from "@/lib/firebase/client";
 import { COLLECTIONS } from "@/lib/firebase/collections";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { useLiveQuery } from "@/lib/data/live";
@@ -33,16 +30,13 @@ import {
   StatCard,
   StatSkeleton,
   StatusBadge,
-  useToast,
 } from "@/components/ui";
 import type { Certificate, Project, Registration, Submission, TeamWithEvent } from "@/types";
 
 export default function ParticipantOverviewPage() {
   const { firebaseUser, user, notConfigured } = useAuth();
-  const toast = useToast();
   const uid = firebaseUser?.uid;
   const ready = Boolean(uid && firebaseReady());
-  const [sendingVerify, setSendingVerify] = useState(false);
 
   const { data: rawRegistrations, isLoading: regsLoading } = useLiveQuery<Registration>(
     ["dash-regs", uid ?? null],
@@ -82,20 +76,6 @@ export default function ParticipantOverviewPage() {
   const activeRegs = (registrations ?? []).filter((r) => r.status !== "cancelled" && r.status !== "rejected");
   const unreadCount = (notifications ?? []).filter((n) => !n.isRead).length;
 
-  async function resendVerification() {
-    const fb = clientAuth().currentUser;
-    if (!fb) return;
-    setSendingVerify(true);
-    try {
-      await sendEmailVerification(fb);
-      toast.success("Verification email sent", "Check your inbox and click the link.");
-    } catch (e) {
-      toast.error("Couldn't send email", e instanceof Error ? e.message : undefined);
-    } finally {
-      setSendingVerify(false);
-    }
-  }
-
   return (
     <div className="space-y-6 pb-8">
       <PageHeader
@@ -113,22 +93,7 @@ export default function ParticipantOverviewPage() {
         }
       />
 
-      {/* Verification / Onboarding Banners */}
-      {firebaseUser && !firebaseUser.emailVerified && (
-        <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex items-start gap-3">
-            <MailCheck size={20} className="text-amber-700 shrink-0 mt-0.5" />
-            <div>
-              <p className="text-sm font-bold text-amber-900">Verify your email address</p>
-              <p className="text-xs text-amber-800">Verified accounts unlock instant registrations, team invites, and hosting.</p>
-            </div>
-          </div>
-          <Button size="sm" variant="secondary" loading={sendingVerify} onClick={() => void resendVerification()}>
-            Resend Verification
-          </Button>
-        </div>
-      )}
-
+      {/* Onboarding Banner */}
       {user && (!user.skills?.length || !user.bio) && (
         <div className="rounded-2xl border border-[#B3D1FF] bg-[#EEF4FF] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-start gap-3">
