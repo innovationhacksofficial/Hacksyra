@@ -3,18 +3,28 @@ import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
 import { adminDb } from "@/lib/firebase/admin";
 import { COLLECTIONS } from "@/lib/firebase/collections";
 import { toDate } from "@/lib/domain/dates";
+import { enforceRateLimit, errorResponse, Errors } from "@/lib/server/api";
 import type { Certificate } from "@/types";
 
-export async function GET(_req: NextRequest, context: { params: Promise<{ serial: string }> }) {
-  const { serial } = await context.params;
-  const snap = await adminDb().collection(COLLECTIONS.CERTIFICATES).doc(serial).get();
-  if (!snap.exists) {
-    return NextResponse.json({ error: { code: "not_found", message: "Certificate not found." } }, { status: 404 });
-  }
-  const cert = snap.data() as Certificate;
-  if (cert.isRevoked) {
-    return NextResponse.json({ error: { code: "revoked", message: "This certificate has been revoked." } }, { status: 410 });
-  }
+export async function GET(req: NextRequest, context: { params: Promise<{ serial: string }> }) {
+  try {
+    const rl = await enforceRateLimit(req, "cert-pdf", 30, 60);
+    if (!rl.ok) return rl.response;
+
+    const { serial } = await context.params;
+    const cleanSerial = (serial || "").trim();
+    if (!/^[a-zA-Z0-9_-]{4,64}$/.test(cleanSerial)) {
+      throw Errors.badRequest("Invalid certificate serial.");
+    }
+
+    const snap = await adminDb().collection(COLLECTIONS.CERTIFICATES).doc(cleanSerial).get();
+    if (!snap.exists) {
+      throw Errors.notFound("Certificate not found.");
+    }
+    const cert = snap.data() as Certificate;
+    if (cert.isRevoked) {
+      return NextResponse.json({ error: { code: "revoked", message: "This certificate has been revoked." } }, { status: 410 });
+    }
 
   const pdf = await PDFDocument.create();
   const page = pdf.addPage([842, 595]); // A4 landscape
@@ -56,9 +66,14 @@ export async function GET(_req: NextRequest, context: { params: Promise<{ serial
   const bytes = await pdf.save();
   return new NextResponse(Buffer.from(bytes), {
     headers: {
+      ...rl.headers,
       "Content-Type": "application/pdf",
       "Content-Disposition": `attachment; filename="HACKSYRA-${cert.serialNumber}.pdf"`,
+      "Cache-Control": "public, s-maxage=300, stale-while-revalidate=600",
     },
   });
+  } catch (err) {
+    return errorResponse(err);
+  }
 }
 

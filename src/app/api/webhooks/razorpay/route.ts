@@ -4,21 +4,31 @@ import { adminDb, FieldValue } from "@/lib/firebase/admin";
 import { COLLECTIONS } from "@/lib/firebase/collections";
 import { verifyWebhookSignature } from "@/lib/payments/razorpay";
 import { serverEnv } from "@/lib/env";
+import { enforceRateLimit, errorResponse } from "@/lib/server/api";
 import { finalizeCapturedPayment, finalizeWebhookRefund, markPaymentFailed } from "@/lib/server/payments";
 
 export const maxDuration = 60;
 export const dynamic = "force-dynamic";
+const MAX_WEBHOOK_BYTES = 262_144;
 
 export async function POST(req: NextRequest) {
-  const rawBody = await req.text();
-  const signature = req.headers.get("x-razorpay-signature");
+  try {
+    const rl = await enforceRateLimit(req, "webhook-razorpay", 300, 60);
+    if (!rl.ok) return rl.response;
 
-  if (!serverEnv.razorpayWebhookSecret) {
-    return NextResponse.json({ error: { code: "not_configured", message: "Webhook secret not set." } }, { status: 503 });
-  }
-  if (!verifyWebhookSignature(rawBody, signature)) {
-    return NextResponse.json({ error: { code: "invalid_signature", message: "Invalid webhook signature." } }, { status: 400 });
-  }
+    const rawBody = await req.text();
+    if (rawBody.length > MAX_WEBHOOK_BYTES) {
+      return NextResponse.json({ error: { code: "payload_too_large", message: "Webhook payload too large." } }, { status: 413 });
+    }
+    const signature = req.headers.get("x-razorpay-signature");
+
+    if (!serverEnv.razorpayWebhookSecret) {
+      const msg = process.env.NODE_ENV === "production" ? "Payment webhook unavailable." : "Webhook secret not set.";
+      return NextResponse.json({ error: { code: "not_configured", message: msg } }, { status: 503 });
+    }
+    if (!verifyWebhookSignature(rawBody, signature)) {
+      return NextResponse.json({ error: { code: "invalid_signature", message: "Invalid webhook signature." } }, { status: 400 });
+    }
 
   let payload: {
     event?: string;
@@ -78,11 +88,14 @@ export async function POST(req: NextRequest) {
     }
 
     await evRef.update({ status: "processed", processedAt: FieldValue.serverTimestamp() });
-    return NextResponse.json({ ok: true });
+    return NextResponse.json({ ok: true }, { headers: rl.headers });
   } catch (err) {
     await evRef.update({ status: "failed", error: err instanceof Error ? err.message : "error" }).catch(() => {});
     console.error("[webhook:razorpay]", err);
-    return NextResponse.json({ error: { code: "webhook_error", message: "Processing failed" } }, { status: 500 });
+    return NextResponse.json({ error: { code: "webhook_error", message: "Processing failed." } }, { status: 500 });
+  }
+  } catch (outerErr) {
+    return errorResponse(outerErr);
   }
 }
 

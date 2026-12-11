@@ -1,7 +1,8 @@
-import { NextResponse } from "next/server";
+import { NextResponse, type NextRequest } from "next/server";
 import { adminDb } from "@/lib/firebase/admin";
 import { COLLECTIONS } from "@/lib/firebase/collections";
 import { aggregateScores } from "@/lib/domain/rubric";
+import { enforceRateLimit, errorResponse } from "@/lib/server/api";
 import { getOrComputeCached } from "@/lib/server/redis";
 import type { Project, Registration, SubmissionWithMeta, UserProfile } from "@/types";
 
@@ -36,8 +37,11 @@ type UserStatsAcc = {
   judgeEvalBestBySubmission: Map<string, number>;
 };
 
-export async function GET() {
+export async function GET(req: NextRequest) {
   try {
+    const rl = await enforceRateLimit(req, "leaderboard", 60, 60);
+    if (!rl.ok) return rl.response;
+
     const { data, hit } = await getOrComputeCached(LEADERBOARD_CACHE_KEY, 120, async () => {
       const db = adminDb();
       const [uSnap, pSnap, regSnap, projSnap, subSnap, evalSnap, winSnap] = await Promise.all([
@@ -261,14 +265,12 @@ export async function GET() {
 
     return NextResponse.json(data, {
       headers: {
+        ...rl.headers,
         "Cache-Control": "public, s-maxage=60, stale-while-revalidate=300",
         "X-Cache": hit ? "HIT" : "MISS",
       },
     });
   } catch (e) {
-    return NextResponse.json(
-      { error: e instanceof Error ? e.message : "Could not load leaderboard." },
-      { status: 500 }
-    );
+    return errorResponse(e);
   }
 }

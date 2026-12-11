@@ -12,6 +12,7 @@ import { triggerJudgingStartedNotificationsForHackathon } from "@/lib/server/jud
 import { cleanupExpiredPostWinnerData } from "@/lib/server/retention-cleanup";
 import { notify } from "@/lib/server/notify";
 import { audit } from "@/lib/server/audit";
+import { createRequestId, enforceRateLimit, errorResponse } from "@/lib/server/api";
 import type { Hackathon } from "@/types";
 
 export const dynamic = "force-dynamic";
@@ -38,9 +39,17 @@ function isAuthorizedCron(req: NextRequest): boolean {
 }
 
 export async function GET(req: NextRequest) {
-  if (!isAuthorizedCron(req)) {
-    return NextResponse.json({ error: { code: "unauthorized", message: "Invalid cron secret." } }, { status: 401 });
-  }
+  const requestId = createRequestId();
+  try {
+    const rl = await enforceRateLimit(req, "cron-tick", 30, 60, undefined, requestId);
+    if (!rl.ok) return rl.response;
+
+    if (!isAuthorizedCron(req)) {
+      return NextResponse.json(
+        { error: { code: "unauthorized", message: "Invalid cron secret.", requestId } },
+        { status: 401, headers: { "X-Request-Id": requestId } }
+      );
+    }
 
   const db = adminDb();
   const now = Date.now();
@@ -162,15 +171,22 @@ export async function GET(req: NextRequest) {
     ),
   ]);
 
-  return NextResponse.json({
-    ok: true,
-    checked: liveSnap.size,
-    releasedReservations,
-    statusTransitions,
-    remindersSent,
-    judgingStartEmailsSent,
-    autoAnnouncedHackathons: 0,
-    retentionPurged,
-  });
+    return NextResponse.json(
+      {
+        ok: true,
+        requestId,
+        checked: liveSnap.size,
+        releasedReservations,
+        statusTransitions,
+        remindersSent,
+        judgingStartEmailsSent,
+        autoAnnouncedHackathons: 0,
+        retentionPurged,
+      },
+      { headers: rl.headers }
+    );
+  } catch (err) {
+    return errorResponse(err, requestId);
+  }
 }
 

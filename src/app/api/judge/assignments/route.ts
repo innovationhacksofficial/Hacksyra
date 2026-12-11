@@ -44,7 +44,9 @@ type JudgeDiscoverHackathon = Pick<
   organizerEmail?: string;
 };
 
-export const GET = route({ auth: "required" }, async ({ user }) => {
+export const GET = route(
+  { auth: "required", rateLimit: { limit: 30, windowSec: 60, name: "judge-assignments" } },
+  async ({ user }) => {
   const db = adminDb();
   const uid = user!.uid;
   const email = (user!.email ?? "").trim().toLowerCase();

@@ -18,7 +18,7 @@ export type TeamInviteSummary = {
 };
 
 export const GET = route<undefined, { id: string }>(
-  { auth: "required" },
+  { auth: "required", rateLimit: { limit: 60, windowSec: 60, name: "team-members" } },
   async ({ user, params }) => {
     const db = adminDb();
     const tSnap = await db.collection(COLLECTIONS.TEAMS).doc(params.id).get();

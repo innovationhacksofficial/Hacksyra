@@ -1,4 +1,5 @@
 import "server-only";
+import crypto from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
 import { ZodError, type ZodType, type ZodTypeDef } from "zod";
 import { cookies } from "next/headers";
@@ -36,34 +37,115 @@ export const Errors = {
   internal: (message = "Something went wrong. Please try again.") => new ApiError(500, "internal", message),
 };
 
-export function errorResponse(err: unknown): NextResponse {
+export function createRequestId(): string {
+  return `req_${crypto.randomBytes(6).toString("hex")}`;
+}
+
+export type RateLimitMeta = { limit: number; remaining: number; resetAt: number };
+
+export function buildRateLimitHeaders(meta: RateLimitMeta, requestId?: string): Record<string, string> {
+  const headers: Record<string, string> = {
+    "X-RateLimit-Limit": String(meta.limit),
+    "X-RateLimit-Remaining": String(meta.remaining),
+    "X-RateLimit-Reset": String(Math.ceil(meta.resetAt / 1000)),
+  };
+  if (requestId) headers["X-Request-Id"] = requestId;
+  return headers;
+}
+
+export async function enforceRateLimit(
+  req: NextRequest,
+  name: string,
+  limit: number,
+  windowSec: number,
+  identifier?: string,
+  requestId?: string
+): Promise<
+  | { ok: true; meta: RateLimitMeta; headers: Record<string, string> }
+  | { ok: false; response: NextResponse }
+> {
+  const rid = requestId ?? createRequestId();
+  const key = `${name}:${identifier ?? clientIp(req)}`;
+  const r = await rateLimit(key, limit, windowSec);
+  const meta: RateLimitMeta = { limit, remaining: r.remaining, resetAt: r.resetAt };
+  const baseHeaders = buildRateLimitHeaders(meta, rid);
+
+  if (!r.ok) {
+    const retryAfterSec = Math.max(1, Math.ceil((r.resetAt - Date.now()) / 1000));
+    return {
+      ok: false,
+      response: NextResponse.json(
+        {
+          error: {
+            code: "rate_limited",
+            message: "Too many requests. Please slow down and try again shortly.",
+            requestId: rid,
+          },
+        },
+        {
+          status: 429,
+          headers: { ...baseHeaders, "Retry-After": String(retryAfterSec) },
+        }
+      ),
+    };
+  }
+  return { ok: true, meta, headers: baseHeaders };
+}
+
+export function errorResponse(err: unknown, requestId?: string): NextResponse {
+  const rid = requestId ?? createRequestId();
+  const resHeaders: Record<string, string> = { "X-Request-Id": rid };
+
   if (err instanceof ApiError) {
+    if (err.status >= 500) {
+      console.error(`[api:${rid}] ${err.code}:`, err.message);
+    }
     return NextResponse.json(
-      { error: { code: err.code, message: err.message, ...(err.details ? { details: err.details } : {}) } },
-      { status: err.status }
+      {
+        error: {
+          code: err.code,
+          message: err.message,
+          ...(err.details ? { details: err.details } : {}),
+          ...(err.status >= 500 ? { requestId: rid } : {}),
+        },
+      },
+      { status: err.status, headers: resHeaders }
     );
   }
   if (err instanceof ZodError) {
     return NextResponse.json(
-      { error: { code: "validation_error", message: err.issues[0]?.message ?? "Invalid input.", details: err.flatten() } },
-      { status: 422 }
+      {
+        error: {
+          code: "validation_error",
+          message: err.issues[0]?.message ?? "Invalid input.",
+          details: err.flatten().fieldErrors,
+        },
+      },
+      { status: 422, headers: resHeaders }
     );
   }
   if (err instanceof AdminNotConfiguredError) {
-    console.error(err.message);
+    console.error(`[api:${rid}] AdminNotConfiguredError:`, err.message);
+    const safeMsg =
+      process.env.NODE_ENV === "production"
+        ? "Platform service is temporarily unavailable. Please try again shortly."
+        : "Firebase Admin SDK is not configured on the server yet. Add FIREBASE_ADMIN_CLIENT_EMAIL and FIREBASE_ADMIN_PRIVATE_KEY to .env.local.";
     return NextResponse.json(
-      {
-        error: {
-          code: "not_configured",
-          message:
-            "Firebase Admin SDK is not configured on the server yet. Add FIREBASE_ADMIN_CLIENT_EMAIL and FIREBASE_ADMIN_PRIVATE_KEY to .env.local.",
-        },
-      },
-      { status: 503 }
+      { error: { code: "not_configured", message: safeMsg, requestId: rid } },
+      { status: 503, headers: resHeaders }
     );
   }
-  console.error("[api] unhandled error", err);
-  return NextResponse.json({ error: { code: "internal", message: "Something went wrong. Please try again." } }, { status: 500 });
+  console.error(`[api:${rid}] unhandled error:`, err);
+  return NextResponse.json(
+    {
+      error: {
+        code: "internal",
+        message: "Something went wrong. Please try again.",
+        requestId: rid,
+      },
+    },
+    { status: 500, headers: resHeaders }
+  );
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -148,8 +230,8 @@ export type RouteCtx<B, P> = {
 type Options<B> = {
   auth?: AuthMode;
   body?: ZodType<B, ZodTypeDef, unknown>;
-  /** e.g. { limit: 10, windowSec: 60 }. Keyed by user (if signed in) else IP. */
-  rateLimit?: { limit: number; windowSec: number; name?: string };
+  /** e.g. { limit: 10, windowSec: 60 }. Defaults to baseline 90 req / 60s; pass `false` to disable. */
+  rateLimit?: { limit: number; windowSec: number; name?: string } | false;
   /** Skip same-origin check (webhooks, cron). */
   skipOriginCheck?: boolean;
 };
@@ -159,6 +241,7 @@ export function route<B = undefined, P = Record<string, string>>(
   fn: (ctx: RouteCtx<B, P>) => Promise<unknown>
 ) {
   return async (req: NextRequest, context: { params: Promise<P> }) => {
+    const requestId = req.headers.get("x-request-id")?.trim() || createRequestId();
     try {
       if (!opts.skipOriginCheck) assertSameOrigin(req);
       const ip = clientIp(req);
@@ -178,16 +261,19 @@ export function route<B = undefined, P = Record<string, string>>(
         }
       }
 
-      if (opts.rateLimit) {
-        const key = `${opts.rateLimit.name ?? req.nextUrl.pathname}:${user?.uid ?? ip}`;
-        const r = await rateLimit(key, opts.rateLimit.limit, opts.rateLimit.windowSec);
-        if (!r.ok) {
-          const retryAfterSec = Math.max(1, Math.ceil((r.resetAt - Date.now()) / 1000));
-          return NextResponse.json(
-            { error: { code: "rate_limited", message: "Too many requests. Please slow down and try again shortly." } },
-            { status: 429, headers: { "Retry-After": String(retryAfterSec) } }
-          );
-        }
+      let rlHeaders: Record<string, string> = { "X-Request-Id": requestId };
+      if (opts.rateLimit !== false) {
+        const cfg = opts.rateLimit ?? { limit: 90, windowSec: 60, name: req.nextUrl.pathname };
+        const rl = await enforceRateLimit(
+          req,
+          cfg.name ?? req.nextUrl.pathname,
+          cfg.limit,
+          cfg.windowSec,
+          user?.uid ?? ip,
+          requestId
+        );
+        if (!rl.ok) return rl.response;
+        rlHeaders = rl.headers;
       }
 
       let body = undefined as B;
@@ -207,10 +293,19 @@ export function route<B = undefined, P = Record<string, string>>(
 
       const params = (await context?.params) ?? ({} as P);
       const result = await fn({ req, user, body, params, ip });
-      if (result instanceof Response) return result;
-      return NextResponse.json(result ?? { ok: true });
+      if (result instanceof Response) {
+        try {
+          for (const [hk, hv] of Object.entries(rlHeaders)) {
+            if (!result.headers.has(hk)) result.headers.set(hk, hv);
+          }
+        } catch {
+          /* immutable response headers */
+        }
+        return result;
+      }
+      return NextResponse.json(result ?? { ok: true }, { headers: rlHeaders });
     } catch (err) {
-      return errorResponse(err);
+      return errorResponse(err, requestId);
     }
   };
 }

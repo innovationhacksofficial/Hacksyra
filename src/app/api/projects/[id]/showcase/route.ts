@@ -1,13 +1,15 @@
 import { adminAuth, adminDb } from "@/lib/firebase/admin";
 import { COLLECTIONS } from "@/lib/firebase/collections";
 import { isAdminRole } from "@/lib/auth/roles";
-import { Errors, errorResponse, resolveUser } from "@/lib/server/api";
+import { enforceRateLimit, Errors, errorResponse, resolveUser } from "@/lib/server/api";
 import type { Hackathon, Project, SubmissionWithMeta, Team } from "@/types";
 import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
 
 export async function GET(req: NextRequest, context: { params: Promise<{ id: string }> }) {
   try {
+    const rl = await enforceRateLimit(req, "project-showcase", 60, 60);
+    if (!rl.ok) return rl.response;
     const { id } = await context.params;
     const db = adminDb();
     const pSnap = await db.collection(COLLECTIONS.PROJECTS).doc(id).get();
@@ -132,7 +134,7 @@ export async function GET(req: NextRequest, context: { params: Promise<{ id: str
       members,
       submittedHackathons,
       canEdit: isMember || isAdmin,
-    });
+    }, { headers: rl.headers });
   } catch (err) {
     return errorResponse(err);
   }

@@ -2,11 +2,13 @@ import { NextResponse, type NextRequest } from "next/server";
 import { adminDb } from "@/lib/firebase/admin";
 import { COLLECTIONS } from "@/lib/firebase/collections";
 import { isAdminRole } from "@/lib/auth/roles";
-import { errorResponse, Errors, resolveUser } from "@/lib/server/api";
+import { enforceRateLimit, errorResponse, Errors, resolveUser } from "@/lib/server/api";
 import type { Project, SubmissionWithMeta } from "@/types";
 
 export async function GET(req: NextRequest, context: { params: Promise<{ username: string }> }) {
   try {
+    const rl = await enforceRateLimit(req, "profile-projects", 60, 60);
+    if (!rl.ok) return rl.response;
     const { username } = await context.params;
     const clean = (username || "").trim().toLowerCase();
     if (!clean) throw Errors.badRequest("Username is required.");
@@ -80,7 +82,7 @@ export async function GET(req: NextRequest, context: { params: Promise<{ usernam
       })
       .sort((a, b) => b.updatedMs - a.updatedMs);
 
-    return NextResponse.json({ projects });
+    return NextResponse.json({ projects }, { headers: rl.headers });
   } catch (err) {
     return errorResponse(err);
   }

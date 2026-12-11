@@ -6,7 +6,7 @@ import { cleanupExpiredPostWinnerData } from "@/lib/server/retention-cleanup";
 import type { Hackathon, Project, SubmissionWithMeta, Team } from "@/types";
 
 export const GET = route(
-  { auth: "required" },
+  { auth: "required", rateLimit: { limit: 30, windowSec: 60, name: "org-submissions" } },
   async ({ user, req }) => {
     // Automatically purge registrations & submissions 3+ days after winner announcement
     const retention = await cleanupExpiredPostWinnerData().catch(() => null);

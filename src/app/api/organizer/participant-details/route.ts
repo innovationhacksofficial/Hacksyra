@@ -5,7 +5,7 @@ import { route, Errors } from "@/lib/server/api";
 import type { Hackathon, Project, Registration, Submission, Team } from "@/types";
 
 export const GET = route(
-  { auth: "required" },
+  { auth: "required", rateLimit: { limit: 60, windowSec: 60, name: "org-participant-details" } },
   async ({ user, req }) => {
     const hackathonId = req.nextUrl.searchParams.get("hackathonId")?.trim() || "";
     const participantUid = req.nextUrl.searchParams.get("userId")?.trim() || "";
