@@ -2,6 +2,7 @@ import { z } from "zod";
 import { adminDb, FieldValue } from "@/lib/firebase/admin";
 import { COLLECTIONS, SUB } from "@/lib/firebase/collections";
 import { aggregateScores, weightedScore } from "@/lib/domain/rubric";
+import { toMillis } from "@/lib/domain/dates";
 import { isAdminRole } from "@/lib/auth/roles";
 import { route, Errors } from "@/lib/server/api";
 import { audit } from "@/lib/server/audit";
@@ -27,6 +28,16 @@ export const POST = route(
     if (!hSnap.exists || !subSnap.exists) throw Errors.notFound("Hackathon or submission not found.");
     const h = hSnap.data() as Hackathon;
     const sub = subSnap.data()!;
+
+    const judgingEndMs = toMillis(h.judgingEndDate);
+    if (
+      (judgingEndMs != null && Date.now() >= judgingEndMs) ||
+      h.resultsPublished ||
+      h.status === "results_announced" ||
+      h.status === "completed"
+    ) {
+      throw Errors.gone("Judging has ended for this hackathon. Scores are now locked.");
+    }
 
     // Verify caller is assigned judge, organizer, or admin
     const email = (user!.email ?? "").trim().toLowerCase();

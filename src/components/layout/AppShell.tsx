@@ -7,13 +7,11 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { collection, query, where } from "firebase/firestore";
-import { sendEmailVerification } from "firebase/auth";
 import {
   Search,
   MoreHorizontal,
   ExternalLink,
   LogOut,
-  MailWarning,
   ArrowLeftRight,
   Check,
   LayoutDashboard,
@@ -53,8 +51,6 @@ export function AppShell({ area, children }: { area: AppArea; children: React.Re
   const [searchOpen, setSearchOpen] = useState(false);
   const [switchOpen, setSwitchOpen] = useState(false);
   const [pendingHref, setPendingHref] = useState<string | null>(null);
-  const [resending, setResending] = useState(false);
-  const [resendCooldown, setResendCooldown] = useState(0);
   const switchRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -82,12 +78,6 @@ export function AppShell({ area, children }: { area: AppArea; children: React.Re
     document.addEventListener("mousedown", onDown);
     return () => document.removeEventListener("mousedown", onDown);
   }, [switchOpen]);
-
-  useEffect(() => {
-    if (resendCooldown <= 0) return;
-    const id = window.setTimeout(() => setResendCooldown((c) => c - 1), 1000);
-    return () => window.clearTimeout(id);
-  }, [resendCooldown]);
 
   // Client-side guard fallback (middleware protects routes on navigation, this catches expired sessions).
   useEffect(() => {
@@ -156,20 +146,6 @@ export function AppShell({ area, children }: { area: AppArea; children: React.Re
 
   const activeItem = items.find((i) => isActive(i.href, i.exact)) ?? items[0];
   const displayName = user?.displayName || firebaseUser?.displayName || "Builder";
-
-  async function handleResendVerification() {
-    if (!firebaseUser || resending || resendCooldown > 0) return;
-    setResending(true);
-    try {
-      await sendEmailVerification(firebaseUser);
-      toast.success("Verification email sent", "Check your inbox and click the verification link.");
-      setResendCooldown(60);
-    } catch {
-      toast.error("Couldn't send email", "Please wait a moment and try again.");
-    } finally {
-      setResending(false);
-    }
-  }
 
   async function handleSignOut() {
     await signOut();
@@ -386,30 +362,6 @@ export function AppShell({ area, children }: { area: AppArea; children: React.Re
           </nav>
         </div>
       </div>
-
-      {/* Unverified email slim banner */}
-      {firebaseUser && !firebaseUser.emailVerified && (
-        <div className="bg-amber-50 border-b border-amber-200 px-4 py-2 text-xs text-amber-900 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <MailWarning size={15} className="text-amber-600 shrink-0" />
-            <span>Verify your email address ({firebaseUser.email}) to unlock all organizer &amp; team invites.</span>
-          </div>
-          <div className="flex items-center gap-2">
-            <Button
-              variant="secondary"
-              size="sm"
-              loading={resending}
-              disabled={resendCooldown > 0}
-              onClick={handleResendVerification}
-            >
-              {resendCooldown > 0 ? `Resent (${resendCooldown}s)` : "Resend verification"}
-            </Button>
-            <Link href="/verify-email" className="font-semibold text-[#1565D8] hover:underline">
-              Check status
-            </Link>
-          </div>
-        </div>
-      )}
 
       {/* Content */}
       <main className="flex-1 w-full max-w-7xl 3xl:max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 py-6 pb-24 md:pb-10">

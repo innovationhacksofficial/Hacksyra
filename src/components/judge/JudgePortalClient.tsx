@@ -16,6 +16,7 @@ import {
   Github,
   Globe,
   HelpCircle,
+  Lock,
   Mail,
   Play,
   Save,
@@ -31,7 +32,7 @@ import { useAuth } from "@/components/providers/AuthProvider";
 import { useLiveQuery } from "@/lib/data/live";
 import { api } from "@/lib/api-client";
 import { weightedScore } from "@/lib/domain/rubric";
-import { formatInZone, toDate } from "@/lib/domain/dates";
+import { formatInZone, toDate, toMillis } from "@/lib/domain/dates";
 import { formatMoney } from "@/lib/domain/money";
 import { Markdown } from "@/components/common/Markdown";
 import {
@@ -311,6 +312,10 @@ export function JudgePortalClient({ filter = "all" }: { filter?: "all" | "pendin
 
   async function saveEvaluation(submit: boolean, advanceNext = false) {
     if (!activeHackathon || !activeSub) return;
+    if (isJudgingEnded) {
+      toast.error("Judging has ended", "Scores are locked now.");
+      return;
+    }
     if (submit && !hasConflict && criteria.some((c) => !(starsMap[c.id] > 0))) {
       toast.error(
         "Rate every criterion (1–5 stars)",
@@ -436,6 +441,14 @@ export function JudgePortalClient({ filter = "all" }: { filter?: "all" | "pendin
     return Boolean(ev && !ev.isDraft);
   }).length;
   const pendingCount = Math.max(0, totalHackSubs - evaluatedCount);
+  const judgingEndMs = activeHackathon ? toMillis(activeHackathon.judgingEndDate) : null;
+  const isJudgingEnded = Boolean(
+    activeHackathon &&
+      ((judgingEndMs != null && Date.now() >= judgingEndMs) ||
+        activeHackathon.resultsPublished ||
+        activeHackathon.status === "results_announced" ||
+        activeHackathon.status === "completed")
+  );
 
   return (
     <div className="space-y-6 pb-10">
@@ -761,6 +774,15 @@ export function JudgePortalClient({ filter = "all" }: { filter?: "all" | "pendin
                   </div>
                 </div>
 
+                {isJudgingEnded && (
+                  <div className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-semibold text-red-700 flex items-start gap-2">
+                    <Lock size={14} className="shrink-0 mt-0.5" />
+                    <span>
+                      Judging has ended{judgingEndMs ? ` (${formatInZone(new Date(judgingEndMs), activeHackathon?.eventTimezone)})` : ""}. Evaluations are locked and can no longer be edited or submitted.
+                    </span>
+                  </div>
+                )}
+
                 {!hasConflict && (
                   <div className="divide-y divide-slate-200">
                     {criteria.map((c) => {
@@ -783,10 +805,11 @@ export function JudgePortalClient({ filter = "all" }: { filter?: "all" | "pendin
                                   <button
                                     key={starVal}
                                     type="button"
-                                    onMouseEnter={() => setHoverStarsMap((prev) => ({ ...prev, [c.id]: starVal }))}
-                                    onClick={() => setStarsMap((prev) => ({ ...prev, [c.id]: starVal }))}
+                                    disabled={isJudgingEnded}
+                                    onMouseEnter={() => !isJudgingEnded && setHoverStarsMap((prev) => ({ ...prev, [c.id]: starVal }))}
+                                    onClick={() => !isJudgingEnded && setStarsMap((prev) => ({ ...prev, [c.id]: starVal }))}
                                     aria-label={`Rate ${c.name} ${starVal} out of 5 stars`}
-                                    className="p-0.5 rounded-lg hover:scale-110 transition-transform focus-visible:outline-2 focus-visible:outline-[#1565D8] cursor-pointer"
+                                    className="p-0.5 rounded-lg hover:scale-110 transition-transform focus-visible:outline-2 focus-visible:outline-[#1565D8] cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed disabled:hover:scale-100"
                                   >
                                     <Star
                                       size={28}
@@ -835,6 +858,7 @@ export function JudgePortalClient({ filter = "all" }: { filter?: "all" | "pendin
                 <label className="flex items-start gap-2.5 p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs sm:text-sm text-slate-800 font-medium cursor-pointer hover:border-amber-300">
                   <input
                     type="checkbox"
+                    disabled={isJudgingEnded}
                     checked={hasConflict}
                     onChange={(e) => setHasConflict(e.target.checked)}
                     className="mt-0.5 rounded border-slate-400"
@@ -845,6 +869,7 @@ export function JudgePortalClient({ filter = "all" }: { filter?: "all" | "pendin
                 <Textarea
                   label="Feedback for Team (Optional)"
                   rows={2}
+                  disabled={isJudgingEnded}
                   value={comments}
                   onChange={(e) => setComments(e.target.value)}
                   placeholder="Share strengths, technical feedback, and suggestions..."
@@ -853,16 +878,22 @@ export function JudgePortalClient({ filter = "all" }: { filter?: "all" | "pendin
                 <div className="flex flex-wrap items-center gap-2.5 pt-1">
                   <Button
                     loading={saving}
+                    disabled={isJudgingEnded}
                     onClick={() => void saveEvaluation(true, true)}
-                    rightIcon={<ArrowRight size={15} />}
+                    rightIcon={isJudgingEnded ? <Lock size={15} /> : <ArrowRight size={15} />}
                     className="flex-1 !rounded-full !bg-gradient-to-r !from-[#1565D8] !via-[#0284C7] !to-[#2563EB] !text-white !font-bold !border-0 !shadow-[0_10px_24px_-6px_rgba(21,101,216,0.45)] hover:!shadow-[0_14px_28px_-6px_rgba(21,101,216,0.58)] hover:!-translate-y-0.5 active:!scale-[0.98]"
                   >
-                    {activeSubIndex + 1 < filteredSubmissions.length ? "Save and continue" : "Save and finish"}
+                    {isJudgingEnded
+                      ? "Judging Ended (Locked)"
+                      : activeSubIndex + 1 < filteredSubmissions.length
+                        ? "Save and continue"
+                        : "Save and finish"}
                   </Button>
                   <Button
                     variant="secondary"
                     size="sm"
                     loading={saving}
+                    disabled={isJudgingEnded}
                     onClick={() => void saveEvaluation(false)}
                     leftIcon={<Save size={14} />}
                     className="!rounded-full"
@@ -895,6 +926,11 @@ export function JudgePortalClient({ filter = "all" }: { filter?: "all" | "pendin
                   ))}
                 </select>
                 {activeHackathon?.isBlindJudging && <span className="badge-violet">Blind Judging Mode</span>}
+                {isJudgingEnded && (
+                  <span className="badge-red inline-flex items-center gap-1">
+                    <Lock size={11} /> Judging Ended (Locked)
+                  </span>
+                )}
               </div>
 
               <div className="flex items-center gap-2.5 flex-wrap">

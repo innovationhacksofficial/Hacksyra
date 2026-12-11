@@ -181,12 +181,7 @@ export function AuthFlipCard({ initialMode }: { initialMode: "login" | "signup" 
   const { firebaseUser, role: currentRole, loading, notConfigured } = useAuth();
 
   const nextParam = params.get("next");
-  const urlRole: AuthViewType =
-    params.get("role") === "judge" || nextParam?.startsWith("/judge")
-      ? "judge"
-      : params.get("role") === "organizer" || nextParam?.startsWith("/organizer")
-        ? "organizer"
-        : "student";
+  const urlRole: AuthViewType = params.get("role") === "judge" ? "judge" : "student";
 
   const [theme, setTheme] = useState<"light" | "dark">("light");
   const [mode, setMode] = useState<"login" | "signup">(initialMode);
@@ -361,11 +356,19 @@ export function AuthFlipCard({ initialMode }: { initialMode: "login" | "signup" 
         const sessRes = await fetch("/api/auth/session", { credentials: "same-origin" });
         const sess = (await sessRes.json().catch(() => ({}))) as { authenticated?: boolean; role?: string };
         if (sess.authenticated) {
-          const dest = resolvePostSignInPath(normalizeRole(sess.role ?? currentRole), nextParam, false);
+          const resolvedRole = normalizeRole(sess.role ?? currentRole);
+          const safeNextForRole =
+            resolvedRole === "participant" && nextParam?.startsWith("/organizer") ? null : nextParam;
+          const dest = resolvePostSignInPath(resolvedRole, safeNextForRole, false);
           window.location.assign(dest);
           return;
         }
-        const { redirectTo } = await completeSignIn(firebaseUser, { next: nextParam });
+        const safeNextForView =
+          loginUserType === "student" && nextParam?.startsWith("/organizer") ? null : nextParam;
+        const { redirectTo } = await completeSignIn(firebaseUser, {
+          loginView: loginUserType,
+          next: safeNextForView,
+        });
         window.location.assign(redirectTo);
       } catch (err) {
         await fbSignOut(clientAuth()).catch(() => {});

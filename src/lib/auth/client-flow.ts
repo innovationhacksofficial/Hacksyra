@@ -46,14 +46,23 @@ export async function completeSignIn(
   const safe = safeNext(opts.next);
   // Admins always go directly to /admin (never onboarding or user workspaces).
   let redirectTo = resolvePostSignInPath(role, safe, isNewUser);
-  const defaultWorkspaceNext = safe === "/dashboard" || safe === "/organizer" || safe === "/judge";
-  if (!isAdminRole(role) && opts.loginView && (!safe || defaultWorkspaceNext)) {
-    if (opts.loginView === "judge") {
-      redirectTo = role === "judge" ? "/judge" : `${homeForRole(role)}?denied=judge`;
-    } else if (opts.loginView === "organizer") {
-      redirectTo = "/organizer";
-    } else {
+  const workspaceOnlyNext =
+    !safe ||
+    safe === "/dashboard" ||
+    safe === "/organizer" ||
+    safe.startsWith("/organizer/") ||
+    safe === "/judge" ||
+    safe.startsWith("/judge/") ||
+    safe === "/admin" ||
+    safe.startsWith("/admin/");
+
+  if (!isAdminRole(role) && opts.loginView) {
+    if (opts.loginView === "student" && workspaceOnlyNext) {
       redirectTo = "/";
+    } else if (opts.loginView === "organizer" && (!safe || safe === "/dashboard" || safe === "/organizer")) {
+      redirectTo = "/organizer";
+    } else if (opts.loginView === "judge" && (!safe || safe === "/dashboard" || safe === "/judge")) {
+      redirectTo = role === "judge" ? "/judge" : `${homeForRole(role)}?denied=judge`;
     }
   }
   return { role, redirectTo, isNewUser };
