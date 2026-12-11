@@ -3,7 +3,6 @@
 import Image from "next/image";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Check, Copy } from "lucide-react";
-import { useReducedMotion } from "framer-motion";
 import { STATUS_LABELS } from "@/lib/domain/status";
 import { timeLeft, type DateLike } from "@/lib/domain/dates";
 import type { HackathonStatus } from "@/types";
@@ -79,7 +78,7 @@ export function StatusBadge({ status, label, className = "" }: { status: string;
   const pulse = status === "ongoing" || status === "registration_open";
   return (
     <span className={`${tone} ${className}`}>
-      {pulse && <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" aria-hidden />}
+      {pulse && <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 ring-2 ring-emerald-500/25" aria-hidden />}
       {text}
     </span>
   );
@@ -180,12 +179,12 @@ export function Countdown({ target, prefix, compact = true }: { target: DateLike
 }
 
 export function AnimatedNumber({ value, formatter }: { value: number; formatter?: (n: number) => string }) {
-  const reduced = useReducedMotion();
   const [display, setDisplay] = useState(value);
   const ref = useRef<HTMLSpanElement>(null);
   const last = useRef(0);
 
   useEffect(() => {
+    const reduced = typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     if (reduced) {
       setDisplay(value);
       return;
@@ -195,7 +194,7 @@ export function AnimatedNumber({ value, formatter }: { value: number; formatter?
     last.current = value;
     if (start === end) return;
     const t0 = performance.now();
-    const dur = 500;
+    const dur = 350;
     let raf = 0;
     const step = (now: number) => {
       const p = Math.min(1, (now - t0) / dur);
@@ -205,7 +204,7 @@ export function AnimatedNumber({ value, formatter }: { value: number; formatter?
     };
     raf = requestAnimationFrame(step);
     return () => cancelAnimationFrame(raf);
-  }, [value, reduced]);
+  }, [value]);
 
   return (
     <span ref={ref} className="tabular-nums">

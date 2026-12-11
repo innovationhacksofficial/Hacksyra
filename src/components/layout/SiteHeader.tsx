@@ -2,9 +2,9 @@
 
 import Link from "next/link";
 import Image from "next/image";
+import dynamic from "next/dynamic";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import {
   Search,
   Plus,
@@ -27,7 +27,11 @@ import { PUBLIC_NAV } from "@/components/layout/nav-config";
 import { NotificationBell } from "@/components/ui/NotificationBell";
 import { Avatar } from "@/components/ui/Primitives";
 import { OrbLoader } from "@/components/ui/OrbLoader";
-import { CommandSearch } from "@/components/layout/CommandSearch";
+
+const CommandSearch = dynamic(
+  () => import("@/components/layout/CommandSearch").then((m) => m.CommandSearch),
+  { ssr: false }
+);
 
 export function SiteHeader() {
   const pathname = usePathname();
@@ -39,7 +43,6 @@ export function SiteHeader() {
     Boolean(user?.roles?.includes("judge")) ||
     user?.userType === "judge" ||
     isSuperAdmin;
-  const reduced = useReducedMotion();
 
   const [scrolled, setScrolled] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -49,7 +52,16 @@ export function SiteHeader() {
   const switchRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    const onScroll = () => setScrolled(window.scrollY > 8);
+    let ticking = false;
+    const onScroll = () => {
+      if (ticking) return;
+      ticking = true;
+      window.requestAnimationFrame(() => {
+        const next = window.scrollY > 8;
+        setScrolled((prev) => (prev === next ? prev : next));
+        ticking = false;
+      });
+    };
     onScroll();
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => window.removeEventListener("scroll", onScroll);
@@ -102,10 +114,10 @@ export function SiteHeader() {
   return (
     <>
       <header
-        className={`fixed top-0 inset-x-0 z-nav transition-all duration-200 safe-top ${
+        className={`fixed top-0 inset-x-0 z-nav transition-colors duration-150 safe-top ${
           scrolled
-            ? "bg-white/95 backdrop-blur-xl border-b border-slate-200/90 shadow-sm"
-            : "bg-white/85 backdrop-blur-md border-b border-slate-200/60"
+            ? "bg-white/[0.98] border-b border-slate-200/90 shadow-sm"
+            : "bg-white/[0.98] border-b border-slate-200/60"
         }`}
       >
         <div className="container-app h-[60px] md:h-[68px] flex items-center justify-between gap-2 sm:gap-3">
@@ -134,16 +146,9 @@ export function SiteHeader() {
                   href={item.href}
                   prefetch={true}
                   className={`relative px-3.5 py-2 rounded-xl text-sm font-bold transition-colors ${
-                    active ? "text-[#1565D8]" : "text-slate-700 hover:text-slate-900 hover:bg-[#EEF4FF]/60"
+                    active ? "text-[#1565D8] bg-[#EEF4FF]" : "text-slate-700 hover:text-slate-900 hover:bg-[#EEF4FF]/60"
                   }`}
                 >
-                  {active && (
-                    <motion.span
-                      layoutId="site-nav-active"
-                      transition={{ duration: reduced ? 0.01 : 0.22, ease: [0.22, 1, 0.36, 1] }}
-                      className="absolute inset-0 bg-[#EEF4FF] rounded-xl -z-10"
-                    />
-                  )}
                   {item.label}
                 </Link>
               );
@@ -206,15 +211,10 @@ export function SiteHeader() {
                       </span>
                     </button>
 
-                    <AnimatePresence>
-                      {switchOpen && (
-                        <motion.div
-                          initial={reduced ? { opacity: 0 } : { opacity: 0, y: 6, scale: 0.97 }}
-                          animate={{ opacity: 1, y: 0, scale: 1 }}
-                          exit={reduced ? { opacity: 0 } : { opacity: 0, y: 6, scale: 0.97 }}
-                          transition={{ duration: reduced ? 0.01 : 0.15 }}
-                          className="absolute right-0 top-full mt-2 w-56 bg-white rounded-2xl border-2 border-slate-200 shadow-2xl p-1.5 z-modal"
-                        >
+                    {switchOpen && (
+                      <div
+                        className="ui-fade-in absolute right-0 top-full mt-2 w-56 bg-white rounded-2xl border-2 border-slate-200 shadow-2xl p-1.5 z-modal"
+                      >
                           <p className="px-3 py-1.5 text-[10px] font-bold text-slate-400 uppercase tracking-wider">
                             Switch workspace
                           </p>
@@ -234,9 +234,8 @@ export function SiteHeader() {
                               <ws.icon size={15} /> {ws.label}
                             </Link>
                           ))}
-                        </motion.div>
-                      )}
-                    </AnimatePresence>
+                      </div>
+                    )}
                   </div>
                 )}
                 <NotificationBell />
@@ -255,14 +254,9 @@ export function SiteHeader() {
                     <ChevronDown size={14} className={`text-slate-400 transition-transform ${menuOpen ? "rotate-180" : ""}`} />
                   </button>
 
-                  <AnimatePresence>
-                    {menuOpen && (
-                      <motion.div
-                        initial={reduced ? { opacity: 0 } : { opacity: 0, y: 8, scale: 0.97 }}
-                        animate={{ opacity: 1, y: 0, scale: 1 }}
-                        exit={reduced ? { opacity: 0 } : { opacity: 0, y: 8, scale: 0.97 }}
-                        transition={{ duration: reduced ? 0.01 : 0.16 }}
-                        className="absolute right-0 top-full mt-2 w-60 bg-white rounded-2xl border border-slate-200 shadow-2xl overflow-hidden z-modal"
+                  {menuOpen && (
+                    <div
+                      className="ui-fade-in absolute right-0 top-full mt-2 w-60 bg-white rounded-2xl border border-slate-200 shadow-2xl overflow-hidden z-modal"
                       >
                         <div className="px-4 py-3 border-b border-slate-100 bg-slate-50/60">
                           <p className="text-sm font-bold text-slate-900 truncate">{displayName}</p>
@@ -374,9 +368,8 @@ export function SiteHeader() {
                             <LogOut size={15} /> Sign out
                           </button>
                         </div>
-                      </motion.div>
-                    )}
-                  </AnimatePresence>
+                    </div>
+                  )}
                 </div>
               </div>
             ) : (
@@ -443,7 +436,7 @@ export function SiteHeader() {
         </div>
       </header>
 
-      <CommandSearch open={searchOpen} onClose={() => setSearchOpen(false)} />
+      {searchOpen && <CommandSearch open={searchOpen} onClose={() => setSearchOpen(false)} />}
     </>
   );
 }

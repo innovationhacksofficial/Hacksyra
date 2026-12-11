@@ -20,7 +20,7 @@ const VARIANT: Record<Variant, string> = {
     "hover:-translate-y-0.5 hover:from-[#EEF4FF] hover:to-white hover:border-[#1565D8] hover:text-[#1565D8] " +
     "hover:shadow-[0_10px_22px_-6px_rgba(21,101,216,0.24)] focus-visible:ring-[#1565D8]",
   outline:
-    "border-2 border-[#1A5CFF] text-[#1565D8] bg-white/95 backdrop-blur-xs " +
+    "border-2 border-[#1A5CFF] text-[#1565D8] bg-white " +
     "shadow-[0_4px_14px_-4px_rgba(21,101,216,0.16)] " +
     "hover:-translate-y-0.5 hover:bg-gradient-to-r hover:from-[#EEF4FF] hover:to-white hover:border-[#0B3FD9] hover:text-[#0B3FD9] " +
     "hover:shadow-[0_10px_22px_-6px_rgba(21,101,216,0.28)] focus-visible:ring-[#1565D8]",
@@ -43,8 +43,8 @@ const SIZE: Record<Size, string> = {
 };
 
 const BASE =
-  "inline-flex items-center justify-center gap-2 font-extrabold transition-all duration-200 select-none cursor-pointer " +
-  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 active:translate-y-0 active:scale-[0.97] " +
+  "inline-flex items-center justify-center gap-2 font-extrabold transition-[transform,background-color,border-color,color] duration-150 ease-out select-none cursor-pointer " +
+  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 active:translate-y-0 active:scale-[0.98] " +
   "disabled:opacity-50 disabled:pointer-events-none";
 
 export type ButtonProps = React.ButtonHTMLAttributes<HTMLButtonElement> & {

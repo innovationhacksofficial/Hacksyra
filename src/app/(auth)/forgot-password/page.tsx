@@ -3,7 +3,6 @@
 import { useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
-import { motion, useReducedMotion } from "framer-motion";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -21,7 +20,6 @@ type FormData = z.infer<typeof schema>;
 
 export default function ForgotPasswordPage() {
   const { notConfigured } = useAuth();
-  const reduced = useReducedMotion();
   const [sent, setSent] = useState(false);
 
   const {
@@ -50,12 +48,7 @@ export default function ForgotPasswordPage() {
   }
 
   return (
-    <motion.div
-      initial={reduced ? false : { opacity: 0, y: 12 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: reduced ? 0.01 : 0.25 }}
-      className="max-w-md mx-auto"
-    >
+    <div className="max-w-md mx-auto">
       <div className="text-center mb-6">
         <Link href="/" className="inline-flex items-center gap-2.5 mb-3">
           <div className="w-10 h-10 rounded-2xl bg-white border border-slate-200 p-1.5 shadow-sm">
@@ -112,6 +105,6 @@ export default function ForgotPasswordPage() {
           )}
         </div>
       )}
-    </motion.div>
+    </div>
   );
 }

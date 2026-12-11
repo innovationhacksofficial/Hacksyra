@@ -2,11 +2,11 @@
 
 import Link from "next/link";
 import Image from "next/image";
+import dynamic from "next/dynamic";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { collection, query, where } from "firebase/firestore";
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { sendEmailVerification } from "firebase/auth";
 import {
   Search,
@@ -30,8 +30,12 @@ import { AREA_META, AREA_NAV, PUBLIC_NAV, type AppArea } from "@/components/layo
 import { Avatar, Button, OrbLoader } from "@/components/ui";
 import { NotificationBell } from "@/components/ui/NotificationBell";
 import { Sheet } from "@/components/ui/Modal";
-import { CommandSearch } from "@/components/layout/CommandSearch";
 import { useToast } from "@/components/ui/Toaster";
+
+const CommandSearch = dynamic(
+  () => import("@/components/layout/CommandSearch").then((m) => m.CommandSearch),
+  { ssr: false }
+);
 
 export function AppShell({ area, children }: { area: AppArea; children: React.ReactNode }) {
   const pathname = usePathname();
@@ -43,7 +47,6 @@ export function AppShell({ area, children }: { area: AppArea; children: React.Re
     Boolean(user?.roles?.includes("judge")) ||
     user?.userType === "judge" ||
     isSuperAdmin;
-  const reduced = useReducedMotion();
   const toast = useToast();
 
   const [moreOpen, setMoreOpen] = useState(false);
@@ -188,7 +191,7 @@ export function AppShell({ area, children }: { area: AppArea; children: React.Re
   return (
     <div className="min-h-screen bg-[#F8FAFC] flex flex-col">
       {/* Top Utility Header */}
-      <header className="sticky top-0 z-nav bg-white/95 backdrop-blur-xl border-b border-slate-200">
+      <header className="sticky top-0 z-nav bg-white/[0.98] border-b border-slate-200">
         <div className="w-full max-w-7xl 3xl:max-w-[1600px] mx-auto h-[60px] md:h-[64px] px-3 sm:px-6 lg:px-8 flex items-center justify-between gap-2 sm:gap-3">
           {/* Brand + Public Links */}
           <div className="flex items-center gap-4 min-w-0">
@@ -251,15 +254,10 @@ export function AppShell({ area, children }: { area: AppArea; children: React.Re
                   </span>
                 </button>
 
-                <AnimatePresence>
-                  {switchOpen && (
-                    <motion.div
-                      initial={reduced ? { opacity: 0 } : { opacity: 0, y: 6, scale: 0.97 }}
-                      animate={{ opacity: 1, y: 0, scale: 1 }}
-                      exit={reduced ? { opacity: 0 } : { opacity: 0, y: 6, scale: 0.97 }}
-                      transition={{ duration: reduced ? 0.01 : 0.15 }}
-                      className="absolute right-0 top-full mt-2 w-56 bg-white rounded-2xl border-2 border-slate-200 shadow-2xl p-1.5 z-modal"
-                    >
+                {switchOpen && (
+                  <div
+                    className="ui-fade-in absolute right-0 top-full mt-2 w-56 bg-white rounded-2xl border-2 border-slate-200 shadow-2xl p-1.5 z-modal"
+                  >
                       <p className="px-3 py-1.5 text-[10px] font-bold text-slate-400 uppercase tracking-wider">Switch workspace</p>
                       {visibleAreas.map((a) => (
                         <Link
@@ -277,9 +275,8 @@ export function AppShell({ area, children }: { area: AppArea; children: React.Re
                           {a.id === area && <Check size={14} />}
                         </Link>
                       ))}
-                    </motion.div>
-                  )}
-                </AnimatePresence>
+                  </div>
+                )}
               </div>
             ) : (
               <span className="hidden sm:inline-flex items-center gap-1.5 h-10 px-3 rounded-xl border border-[#B3D1FF] bg-[#EEF4FF] text-xs font-semibold text-[#1565D8]">
@@ -422,7 +419,7 @@ export function AppShell({ area, children }: { area: AppArea; children: React.Re
       {/* Mobile Bottom Navigation Bar */}
       <nav
         aria-label={`${meta.title} mobile navigation`}
-        className="md:hidden fixed bottom-0 inset-x-0 z-nav bg-white/95 backdrop-blur-xl border-t border-slate-200 shadow-bar-top safe-bottom"
+        className="md:hidden fixed bottom-0 inset-x-0 z-nav bg-white/[0.98] border-t border-slate-200 shadow-bar-top safe-bottom"
       >
         <div className="grid grid-cols-5 h-[62px] px-1">
           {primaryMobile.map((item) => {
@@ -435,13 +432,7 @@ export function AppShell({ area, children }: { area: AppArea; children: React.Re
                   active ? "text-[#1565D8]" : "text-slate-500"
                 }`}
               >
-                {active && (
-                  <motion.span
-                    layoutId={`mobile-tab-${area}`}
-                    transition={{ duration: reduced ? 0.01 : 0.2 }}
-                    className="absolute top-0.5 w-8 h-1 rounded-full bg-[#1565D8]"
-                  />
-                )}
+                {active && <span className="absolute top-0.5 w-8 h-1 rounded-full bg-[#1565D8]" />}
                 <div className="relative">
                   <item.icon size={19} strokeWidth={active ? 2.4 : 2} />
                   {item.badge !== undefined && (
@@ -537,7 +528,7 @@ export function AppShell({ area, children }: { area: AppArea; children: React.Re
         </div>
       </Sheet>
 
-      <CommandSearch open={searchOpen} onClose={() => setSearchOpen(false)} />
+      {searchOpen && <CommandSearch open={searchOpen} onClose={() => setSearchOpen(false)} />}
     </div>
   );
 }

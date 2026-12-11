@@ -135,7 +135,7 @@ function OnboardingInner() {
   return (
     <div className="min-h-screen w-full bg-gradient-to-b from-[#EEF4FF] via-[#F7FAFF] to-white flex flex-col">
       {/* Clean Single-Page Header */}
-      <header className="w-full bg-white/95 backdrop-blur-md border-b border-[#DCE9FF] sticky top-0 z-20 shadow-[0_6px_24px_-14px_rgba(21,101,216,0.22)]">
+      <header className="w-full bg-white/[0.98] border-b border-[#DCE9FF] sticky top-0 z-20 shadow-[0_6px_20px_-14px_rgba(21,101,216,0.18)]">
         <div className="w-full max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-3.5 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3 shrink-0">
             <div className="w-9 h-9 rounded-xl bg-white border border-[#B3D1FF] p-1 shadow-xs">
@@ -412,7 +412,7 @@ function OnboardingInner() {
       </main>
 
       {/* Sticky mobile bottom action bar */}
-      <div className="sm:hidden fixed bottom-0 inset-x-0 bg-white/95 backdrop-blur-xl border-t border-[#DCE9FF] p-3 flex items-center gap-3 z-nav safe-bottom">
+      <div className="sm:hidden fixed bottom-0 inset-x-0 bg-white/[0.98] border-t border-[#DCE9FF] p-3 flex items-center gap-3 z-nav safe-bottom">
         <Button
           variant="secondary"
           disabled={saving}

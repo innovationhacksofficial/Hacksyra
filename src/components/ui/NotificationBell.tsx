@@ -4,7 +4,6 @@ import Link from "next/link";
 import { useState, useRef, useEffect } from "react";
 import { Bell, CheckCheck, ExternalLink } from "lucide-react";
 import { doc, serverTimestamp, updateDoc, writeBatch } from "firebase/firestore";
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { useNotifications } from "@/lib/data/hooks";
 import { clientDb, firebaseReady } from "@/lib/firebase/client";
@@ -29,7 +28,6 @@ export function NotificationBell({ notificationsHref = "/dashboard/notifications
   const [open, setOpen] = useState(false);
   const [isMobile, setIsMobile] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
-  const reduced = useReducedMotion();
 
   useEffect(() => {
     const mq = window.matchMedia("(max-width: 767px)");
@@ -132,38 +130,32 @@ export function NotificationBell({ notificationsHref = "/dashboard/notifications
       </button>
 
       {/* Desktop / Tablet dropdown */}
-      <AnimatePresence>
-        {open && !isMobile && (
-          <motion.div
-            initial={reduced ? { opacity: 0 } : { opacity: 0, y: 8, scale: 0.97 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={reduced ? { opacity: 0 } : { opacity: 0, y: 8, scale: 0.97 }}
-            transition={{ duration: reduced ? 0.01 : 0.16 }}
-            className="absolute right-0 top-full mt-2 w-80 sm:w-96 bg-white rounded-2xl border border-slate-200 shadow-2xl overflow-hidden z-modal"
+      {open && !isMobile && (
+        <div
+          className="ui-fade-in absolute right-0 top-full mt-2 w-80 sm:w-96 bg-white rounded-2xl border border-slate-200 shadow-2xl overflow-hidden z-modal"
+        >
+          <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between">
+            <span className="font-display font-bold text-sm text-slate-900">Notifications</span>
+            {unread.length > 0 && (
+              <button
+                type="button"
+                onClick={markAllRead}
+                className="inline-flex items-center gap-1 text-xs font-semibold text-[#1565D8] hover:underline"
+              >
+                <CheckCheck size={13} /> Mark all read
+              </button>
+            )}
+          </div>
+          <div className="max-h-96 overflow-y-auto">{listBody}</div>
+          <Link
+            href={notificationsHref}
+            onClick={() => setOpen(false)}
+            className="flex items-center justify-center gap-1.5 py-2.5 text-xs font-semibold text-[#1565D8] bg-slate-50 border-t border-slate-100 hover:bg-[#EEF4FF] transition-colors"
           >
-            <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between">
-              <span className="font-display font-bold text-sm text-slate-900">Notifications</span>
-              {unread.length > 0 && (
-                <button
-                  type="button"
-                  onClick={markAllRead}
-                  className="inline-flex items-center gap-1 text-xs font-semibold text-[#1565D8] hover:underline"
-                >
-                  <CheckCheck size={13} /> Mark all read
-                </button>
-              )}
-            </div>
-            <div className="max-h-96 overflow-y-auto">{listBody}</div>
-            <Link
-              href={notificationsHref}
-              onClick={() => setOpen(false)}
-              className="flex items-center justify-center gap-1.5 py-2.5 text-xs font-semibold text-[#1565D8] bg-slate-50 border-t border-slate-100 hover:bg-[#EEF4FF] transition-colors"
-            >
-              View all notifications <ExternalLink size={12} />
-            </Link>
-          </motion.div>
-        )}
-      </AnimatePresence>
+            View all notifications <ExternalLink size={12} />
+          </Link>
+        </div>
+      )}
 
       {/* Mobile bottom sheet */}
       {isMobile && (

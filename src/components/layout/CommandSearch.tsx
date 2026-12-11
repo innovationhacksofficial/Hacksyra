@@ -2,7 +2,6 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { collection, query, where, getDocs } from "firebase/firestore";
 import { Search, Trophy, Code2, Users, ArrowRight, X, Clock, Rocket, ShieldCheck } from "lucide-react";
 import { clientDb, firebaseReady } from "@/lib/firebase/client";
@@ -21,7 +20,6 @@ const RECENT_KEY = "hacksyra_recent_searches";
 export function CommandSearch({ open, onClose }: { open: boolean; onClose: () => void }) {
   const router = useRouter();
   const { firebaseUser, isAdmin } = useAuth();
-  const reduced = useReducedMotion();
   const inputRef = useRef<HTMLInputElement>(null);
 
   const [term, setTerm] = useState("");
@@ -179,31 +177,23 @@ export function CommandSearch({ open, onClose }: { open: boolean; onClose: () =>
     }
   }
 
-  return (
-    <AnimatePresence>
-      {open && (
-        <div
-          className="fixed inset-0 z-modal flex items-start justify-center sm:pt-20 sm:px-4"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Global search"
-        >
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: reduced ? 0.01 : 0.15 }}
-            onClick={onClose}
-            className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs"
-          />
+  if (!open) return null;
 
-          <motion.div
-            initial={reduced ? { opacity: 0 } : { opacity: 0, y: -12, scale: 0.98 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={reduced ? { opacity: 0 } : { opacity: 0, y: -12, scale: 0.98 }}
-            transition={{ duration: reduced ? 0.01 : 0.18, ease: [0.22, 1, 0.36, 1] }}
-            className="relative z-10 w-full h-full sm:h-auto sm:max-w-2xl bg-white sm:rounded-2xl border border-slate-200 shadow-2xl overflow-hidden flex flex-col"
-          >
+  return (
+    <div
+      className="fixed inset-0 z-modal flex items-start justify-center sm:pt-20 sm:px-4"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Global search"
+    >
+      <div
+        onClick={onClose}
+        className="fixed inset-0 bg-slate-900/55"
+      />
+
+      <div
+        className="ui-fade-in relative z-10 w-full h-full sm:h-auto sm:max-w-2xl bg-white sm:rounded-2xl border border-slate-200 shadow-2xl overflow-hidden flex flex-col"
+      >
             {/* Input row */}
             <div className="flex items-center gap-3 px-4 py-3.5 border-b border-slate-100">
               <Search size={19} className="text-[#1565D8] shrink-0" />
@@ -336,10 +326,8 @@ export function CommandSearch({ open, onClose }: { open: boolean; onClose: () =>
                 </div>
               )}
             </div>
-          </motion.div>
-        </div>
-      )}
-    </AnimatePresence>
+      </div>
+    </div>
   );
 }
 

@@ -87,10 +87,10 @@ export default async function HomePage() {
       ))}
       <HomeHero />
       <OrganizersMarquee />
-      <LiveHackathonSections />
-      <HowHostingWorks />
-      <LiveTestimonials />
-      <FaqAndFinalCta />
+      <div className="cv-auto"><LiveHackathonSections /></div>
+      <div className="cv-auto"><HowHostingWorks /></div>
+      <div className="cv-auto"><LiveTestimonials /></div>
+      <div className="cv-auto"><FaqAndFinalCta /></div>
     </div>
   );
 }

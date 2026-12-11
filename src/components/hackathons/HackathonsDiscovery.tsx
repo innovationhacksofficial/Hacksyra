@@ -470,9 +470,13 @@ export function HackathonsDiscovery() {
   return (
     <div className="min-h-screen bg-[#F8FAFC] pb-14">
       {/* Hero Banner */}
-      <section className="relative overflow-hidden bg-gradient-to-r from-[#0A2540] via-[#0F3C70] to-[#1565D8] text-white py-10 sm:py-14">
-        <div className="absolute -top-24 -right-24 w-72 h-72 rounded-full bg-white/10 blur-3xl pointer-events-none" />
-        <div className="absolute -bottom-24 -left-24 w-72 h-72 rounded-full bg-cyan-400/15 blur-3xl pointer-events-none" />
+      <section
+        className="relative overflow-hidden text-white py-10 sm:py-14"
+        style={{
+          background:
+            "radial-gradient(420px circle at 95% 5%, rgba(255,255,255,0.12), transparent 65%), radial-gradient(420px circle at 5% 95%, rgba(34,211,238,0.16), transparent 65%), linear-gradient(90deg, #0A2540 0%, #0F3C70 50%, #1565D8 100%)",
+        }}
+      >
         <div className="container-app relative text-center max-w-4xl space-y-3">
           <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/15 border border-white/20 text-xs font-bold tracking-wide text-blue-100">
             <Globe size={12} /> HACKSYRA Opportunity Directory

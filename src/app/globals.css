@@ -67,6 +67,10 @@
     overflow-x: hidden;
   }
 
+  button, a, summary, [role="button"], select, input {
+    touch-action: manipulation;
+  }
+
   h1, h2, h3, h4, h5, h6 {
     font-family: var(--font-space-grotesk), 'Poppins', 'Plus Jakarta Sans Variable', system-ui, sans-serif;
     font-weight: 700;
@@ -115,8 +119,8 @@
   /* === BUTTONS === */
   .btn {
     @apply inline-flex items-center justify-center gap-2 font-extrabold rounded-full
-           min-h-[42px] transition-all duration-200 cursor-pointer select-none
-           disabled:opacity-50 disabled:cursor-not-allowed active:translate-y-0 active:scale-[0.97];
+           min-h-[42px] transition-[transform,background-color,border-color,color] duration-150 ease-out cursor-pointer select-none
+           disabled:opacity-50 disabled:cursor-not-allowed active:translate-y-0 active:scale-[0.98];
   }
 
   .btn-primary {
@@ -174,17 +178,17 @@
   /* === CARDS === */
   .card {
     @apply bg-white border-2 border-[#1565D8]/45 rounded-2xl overflow-hidden
-           shadow-card-dark transition-all duration-200;
+           shadow-card-dark transition-colors duration-150;
   }
 
   .card-hover {
     @apply card hover:border-[#1565D8] hover:shadow-card-hover
-           hover:-translate-y-0.5 cursor-pointer;
+           hover:-translate-y-0.5 transition-[transform,border-color] duration-150 cursor-pointer;
   }
 
   .card-glass {
-    @apply bg-white/95 rounded-2xl border-2 border-[#1565D8]/40 overflow-hidden
-           backdrop-blur-xl shadow-sm;
+    @apply bg-white/[0.98] rounded-2xl border-2 border-[#1565D8]/40 overflow-hidden
+           shadow-sm;
   }
 
   /* === INPUTS & FORMS === */
@@ -193,7 +197,7 @@
            placeholder:text-slate-400 placeholder:font-semibold text-sm
            focus:outline-none focus:border-[#1565D8] focus:ring-2 focus:ring-[#1565D8]/20
            disabled:bg-slate-50 disabled:text-slate-500 disabled:cursor-not-allowed
-           transition-all duration-150;
+           transition-colors duration-150;
   }
 
   .input-error {
@@ -255,7 +259,7 @@
   .sidebar-link {
     @apply flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium
            text-slate-600 hover:text-slate-900 hover:bg-slate-100/80
-           transition-all duration-150 w-full min-h-[42px];
+           transition-colors duration-150 w-full min-h-[42px];
   }
 
   .sidebar-link-active {
@@ -380,7 +384,7 @@
     @apply inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium
            bg-slate-100 text-slate-700 border border-slate-200
            hover:bg-[#EEF4FF] hover:text-[#1565D8] hover:border-blue-200
-           transition-all duration-150 cursor-pointer;
+           transition-colors duration-150 cursor-pointer;
   }
 
   /* === PROGRESS BAR === */
@@ -388,7 +392,7 @@
     @apply w-full h-2 bg-slate-100 rounded-full overflow-hidden;
   }
   .progress-fill {
-    @apply h-full rounded-full bg-gradient-to-r from-[#1565D8] to-[#0EA5E9] transition-all duration-500;
+    @apply h-full rounded-full bg-gradient-to-r from-[#1565D8] to-[#0EA5E9] transition-[width] duration-300;
   }
 
   /* === STEP INDICATOR === */
@@ -446,6 +450,27 @@
   .scrollbar-hide::-webkit-scrollbar {
     display: none;
   }
+
+  /* Skip layout & paint for below-the-fold sections until scrolled into view */
+  .cv-auto {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 480px;
+  }
+}
+
+@keyframes uiFadeIn {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 6px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.ui-fade-in {
+  animation: uiFadeIn 0.14s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 @media (prefers-reduced-motion: reduce) {

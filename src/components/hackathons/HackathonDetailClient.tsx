@@ -156,7 +156,10 @@ function PodiumTrophyArt({ tone, elevated = false }: { tone: "gold" | "silver" |
           elevated ? "w-48 h-44 sm:w-52 sm:h-48" : "w-40 h-36 sm:w-44 sm:h-40"
         }`}
       >
-        <div className="absolute inset-4 rounded-full blur-2xl pointer-events-none" style={{ background: trophyImg.glow }} />
+        <div
+          className="absolute inset-4 rounded-full pointer-events-none"
+          style={{ background: `radial-gradient(circle, ${trophyImg.glow} 0%, transparent 70%)` }}
+        />
         <img
           src={trophyImg.src}
           alt={trophyImg.alt}
@@ -174,7 +177,10 @@ function PodiumTrophyArt({ tone, elevated = false }: { tone: "gold" | "silver" |
   const gid = `trophy-${tone}`;
   return (
     <div className="relative flex items-center justify-center w-28 h-24 mx-auto">
-      <div className="absolute inset-2 rounded-full blur-xl pointer-events-none" style={{ background: palette.glow }} />
+      <div
+        className="absolute inset-2 rounded-full pointer-events-none"
+        style={{ background: `radial-gradient(circle, ${palette.glow} 0%, transparent 70%)` }}
+      />
       <svg viewBox="0 0 120 100" className="relative w-28 h-24 drop-shadow-[0_10px_18px_rgba(0,0,0,0.65)]" aria-hidden="true">
         <defs>
           <linearGradient id={gid} x1="0%" y1="0%" x2="100%" y2="100%">
@@ -347,7 +353,7 @@ function PodiumPrizeCard({
         </div>
 
         {/* Crisp White Stacked Prize Details Box */}
-        <div className={`relative rounded-2xl border p-2.5 space-y-2 backdrop-blur-md ${styles.boxBorder}`}>
+        <div className={`relative rounded-2xl border p-2.5 space-y-2 ${styles.boxBorder}`}>
           {perkRows.map((row, idx) => {
             const Icon = rowIcons[idx % rowIcons.length];
             return (

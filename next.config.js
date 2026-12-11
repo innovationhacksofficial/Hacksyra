@@ -7,7 +7,7 @@ const nextConfig = {
   compress: true,
   poweredByHeader: false,
   experimental: {
-    optimizePackageImports: ["lucide-react", "framer-motion", "recharts", "date-fns"],
+    optimizePackageImports: ["lucide-react", "recharts", "date-fns"],
   },
   images: {
     remotePatterns: [

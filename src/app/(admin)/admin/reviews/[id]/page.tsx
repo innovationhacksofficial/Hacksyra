@@ -232,7 +232,7 @@ export default function AdminReviewDetailPage() {
       )}
 
       {/* Action Bar */}
-      <div className="sticky bottom-16 md:bottom-4 z-20 card p-4 bg-white/95 backdrop-blur-xl shadow-2xl border-[#B3D1FF] flex flex-wrap items-center justify-between gap-3">
+      <div className="sticky bottom-16 md:bottom-4 z-20 card p-4 bg-white/[0.98] shadow-xl border-[#B3D1FF] flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2 text-xs text-slate-600">
           <ShieldAlert size={16} className="text-[#1565D8]" />
           <span>Every review decision triggers an audit log + instant notification + email.</span>

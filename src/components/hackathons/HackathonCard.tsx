@@ -90,7 +90,7 @@ export function HackathonCard({
             alt={h.name}
             fill
             sizes="(max-width: 768px) 100vw, (max-width: 1280px) 50vw, 33vw"
-            className="object-cover group-hover:scale-105 transition-transform duration-500"
+            className="object-cover"
           />
         ) : (
           <div className="absolute inset-0 flex flex-col justify-end p-4 text-white/95">
@@ -106,19 +106,19 @@ export function HackathonCard({
         {/* Top badges */}
         <div className="absolute top-3 left-3 right-3 flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5 flex-wrap">
-            <StatusBadge status={liveStatus} className="shadow-xs backdrop-blur-md" />
+            <StatusBadge status={liveStatus} className="shadow-xs" />
             {h.isFeatured && (
-              <span className="badge bg-white/95 text-[#1565D8] border-white shadow-xs">Featured</span>
+              <span className="badge bg-white text-[#1565D8] border-white shadow-xs">Featured</span>
             )}
           </div>
           <button
             type="button"
             onClick={toggleBookmark}
             aria-label={saved ? "Remove bookmark" : "Save hackathon"}
-            className={`w-9 h-9 rounded-xl flex items-center justify-center backdrop-blur-md transition-all ${
+            className={`w-9 h-9 rounded-xl flex items-center justify-center transition-colors duration-150 ${
               saved
                 ? "bg-[#1565D8] text-white shadow-sm"
-                : "bg-white/90 text-slate-700 hover:bg-white hover:text-[#1565D8]"
+                : "bg-white/95 text-slate-700 hover:bg-white hover:text-[#1565D8]"
             }`}
           >
             <Bookmark size={15} className={saved ? "fill-white" : ""} />
@@ -127,7 +127,7 @@ export function HackathonCard({
 
         {/* Bottom mode chip */}
         <div className="absolute bottom-2.5 left-3 right-3 flex items-center justify-between gap-2 text-white text-xs">
-          <span className="inline-flex items-center gap-1 font-semibold bg-slate-900/60 backdrop-blur-md px-2.5 py-1 rounded-lg">
+          <span className="inline-flex items-center gap-1 font-semibold bg-slate-900/80 px-2.5 py-1 rounded-lg">
             {h.mode === "online" ? <Wifi size={12} /> : <MapPin size={12} />}
             <span className="capitalize">{h.mode}</span>
             {h.city ? ` · ${h.city}` : ""}

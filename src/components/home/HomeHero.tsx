@@ -2,7 +2,6 @@
 
 import Link from "next/link";
 import Image from "next/image";
-import { motion, useReducedMotion } from "framer-motion";
 import { ArrowRight, Plus, Compass, Globe2, Trophy, Users, Rocket, Award } from "lucide-react";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { usePlatformStats } from "@/lib/data/hooks";
@@ -12,7 +11,6 @@ import { AnimatedNumber, Skeleton } from "@/components/ui";
 export function HomeHero() {
   const { firebaseUser } = useAuth();
   const { data: stats, isLoading: statsLoading } = usePlatformStats();
-  const reduced = useReducedMotion();
 
   const hostHref = firebaseUser ? "/organizer/create" : "/signup?role=organizer&next=/organizer/create";
 
@@ -52,19 +50,17 @@ export function HomeHero() {
   ];
 
   return (
-    <section className="relative overflow-hidden bg-gradient-to-b from-[#EEF4FF] via-[#F7FAFF] to-white border-b border-slate-200/80 pt-10 sm:pt-14 pb-12 sm:pb-16">
-      <div aria-hidden className="absolute -top-32 right-0 w-[520px] h-[520px] rounded-full bg-[#1565D8]/10 blur-3xl pointer-events-none" />
-      <div aria-hidden className="absolute -bottom-32 -left-20 w-[420px] h-[420px] rounded-full bg-sky-400/10 blur-3xl pointer-events-none" />
-
+    <section
+      className="relative overflow-hidden border-b border-slate-200/80 pt-10 sm:pt-14 pb-12 sm:pb-16"
+      style={{
+        background:
+          "radial-gradient(600px circle at 92% 0%, rgba(21,101,216,0.08), transparent 65%), radial-gradient(500px circle at 5% 100%, rgba(14,165,233,0.08), transparent 65%), linear-gradient(180deg, #EEF4FF 0%, #F7FAFF 55%, #FFFFFF 100%)",
+      }}
+    >
       <div className="container-app relative z-10">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
           {/* Left Copy & Dual CTAs */}
-          <motion.div
-            initial={reduced ? false : { opacity: 0, y: 12 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: reduced ? 0.01 : 0.4, ease: [0.22, 1, 0.36, 1] }}
-            className="lg:col-span-7 space-y-6"
-          >
+          <div className="lg:col-span-7 space-y-6">
             <div className="space-y-3">
               <span className="section-tag">
                 <Globe2 size={13} /> Innovation Hacks · Global Innovation Platform
@@ -120,7 +116,7 @@ export function HomeHero() {
                 <Link
                   key={s.label}
                   href={s.href}
-                  className="group relative rounded-2xl bg-gradient-to-b from-white via-white to-[#F4F8FF] border-2 border-[#DCE9FF] hover:border-[#1A5CFF] p-3.5 shadow-[0_10px_24px_-10px_rgba(26,92,255,0.22)] hover:shadow-[0_16px_32px_-8px_rgba(26,92,255,0.38)] hover:-translate-y-1 active:scale-[0.98] transition-all duration-200 overflow-hidden"
+                  className="group relative rounded-2xl bg-gradient-to-b from-white via-white to-[#F4F8FF] border-2 border-[#DCE9FF] hover:border-[#1A5CFF] p-3.5 shadow-[0_8px_18px_-10px_rgba(26,92,255,0.2)] hover:-translate-y-0.5 active:scale-[0.98] transition-[transform,border-color] duration-150 overflow-hidden"
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-[11px] font-bold text-[#4A5675] group-hover:text-[#0A1A3A] truncate transition-colors">
@@ -148,37 +144,26 @@ export function HomeHero() {
                 </Link>
               ))}
             </div>
-          </motion.div>
+          </div>
 
           {/* Right Hero Showcase Frame */}
-          <motion.div
-            initial={reduced ? false : { opacity: 0, scale: 0.97 }}
-            animate={{ opacity: 1, scale: 1 }}
-            transition={{ duration: reduced ? 0.01 : 0.45, delay: 0.08, ease: [0.22, 1, 0.36, 1] }}
-            className="lg:col-span-5 relative group"
-          >
-            {/* Soft blue-cyan ambient glow */}
-            <div
-              aria-hidden
-              className="absolute -inset-2.5 rounded-[34px] bg-gradient-to-tr from-[#0B3FD9]/30 via-[#0EA5E9]/25 to-[#6366F1]/25 blur-xl opacity-80 group-hover:opacity-100 transition-opacity duration-300 pointer-events-none"
-            />
+          <div className="lg:col-span-5 relative group">
             {/* Layered electric-blue gradient border & crisp white hairline mat */}
-            <div className="relative p-[3px] rounded-[28px] bg-gradient-to-br from-[#60A5FA] via-[#1A5CFF] to-[#0284C7] shadow-[0_24px_60px_-14px_rgba(26,92,255,0.48),0_10px_28px_-8px_rgba(10,26,58,0.28)] transition-transform duration-300 group-hover:scale-[1.012]">
-              <div className="p-[3px] rounded-[25px] bg-white/95">
+            <div className="relative p-[3px] rounded-[28px] bg-gradient-to-br from-[#60A5FA] via-[#1A5CFF] to-[#0284C7] shadow-[0_18px_42px_-14px_rgba(26,92,255,0.38),0_8px_20px_-8px_rgba(10,26,58,0.22)]">
+              <div className="p-[3px] rounded-[25px] bg-white">
                 <div className="relative rounded-[22px] overflow-hidden bg-slate-900 ring-1 ring-[#1565D8]/20 aspect-[16/10] sm:aspect-[16/9]">
                   <Image
                     src="/images/hacksyra_welcome_2026.png"
                     alt="WELCOME HACKERS — HACKSYRA 2026 Global Hackathon Platform"
                     fill
                     priority
-                    unoptimized
                     sizes="(max-width: 1024px) 100vw, 45vw"
                     className="object-cover object-top"
                   />
                 </div>
               </div>
             </div>
-          </motion.div>
+          </div>
         </div>
       </div>
     </section>

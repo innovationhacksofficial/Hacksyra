@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
-import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import { CheckCircle, XCircle, Info, AlertTriangle, X } from "lucide-react";
 
 type ToastType = "success" | "error" | "info" | "warning";
@@ -15,7 +14,6 @@ export type ToastInput = {
 
 type ToastItem = ToastInput & { id: string };
 
-// Lightweight store so useToast() works regardless of where <Toaster /> is mounted.
 const listeners = new Set<(t: ToastItem) => void>();
 
 export function pushToast(input: ToastInput) {
@@ -51,7 +49,6 @@ const STYLES: Record<ToastType, string> = {
 
 export function Toaster() {
   const [toasts, setToasts] = useState<ToastItem[]>([]);
-  const reduced = useReducedMotion();
 
   const removeToast = useCallback((id: string) => {
     setToasts((prev) => prev.filter((t) => t.id !== id));
@@ -74,37 +71,30 @@ export function Toaster() {
       aria-label="Notifications"
       className="fixed bottom-20 md:bottom-5 right-3 sm:right-5 left-3 sm:left-auto z-toast flex flex-col gap-2 sm:w-96 pointer-events-none"
     >
-      <AnimatePresence mode="popLayout">
-        {toasts.map((t) => {
-          const Icon = ICONS[t.type];
-          return (
-            <motion.div
-              key={t.id}
-              layout
-              initial={reduced ? { opacity: 0 } : { opacity: 0, y: 16, scale: 0.96 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={reduced ? { opacity: 0 } : { opacity: 0, x: 32, scale: 0.96 }}
-              transition={{ duration: reduced ? 0.01 : 0.22, ease: [0.22, 1, 0.36, 1] }}
-              className={`flex items-start gap-3 p-3.5 rounded-2xl border shadow-xl pointer-events-auto ${STYLES[t.type]}`}
-              role="alert"
+      {toasts.map((t) => {
+        const Icon = ICONS[t.type];
+        return (
+          <div
+            key={t.id}
+            className={`ui-fade-in flex items-start gap-3 p-3.5 rounded-2xl border shadow-lg pointer-events-auto ${STYLES[t.type]}`}
+            role="alert"
+          >
+            <Icon size={18} className="toast-icon shrink-0 mt-0.5" />
+            <div className="flex-1 min-w-0">
+              <p className="text-sm font-semibold text-slate-900">{t.title}</p>
+              {t.message && <p className="text-xs mt-0.5 text-slate-600">{t.message}</p>}
+            </div>
+            <button
+              type="button"
+              onClick={() => removeToast(t.id)}
+              className="shrink-0 w-7 h-7 rounded-lg flex items-center justify-center text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors"
+              aria-label="Dismiss notification"
             >
-              <Icon size={18} className="toast-icon shrink-0 mt-0.5" />
-              <div className="flex-1 min-w-0">
-                <p className="text-sm font-semibold text-slate-900">{t.title}</p>
-                {t.message && <p className="text-xs mt-0.5 text-slate-600">{t.message}</p>}
-              </div>
-              <button
-                type="button"
-                onClick={() => removeToast(t.id)}
-                className="shrink-0 w-7 h-7 rounded-lg flex items-center justify-center text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors"
-                aria-label="Dismiss notification"
-              >
-                <X size={14} />
-              </button>
-            </motion.div>
-          );
-        })}
-      </AnimatePresence>
+              <X size={15} />
+            </button>
+          </div>
+        );
+      })}
     </div>
   );
 }

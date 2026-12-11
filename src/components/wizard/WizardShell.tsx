@@ -412,7 +412,7 @@ export function WizardShell() {
       </div>
 
       {/* Mobile Sticky Bottom Navigation */}
-      <div className="sm:hidden fixed bottom-[62px] inset-x-0 bg-white/95 backdrop-blur-xl border-t border-slate-200 px-4 py-2.5 flex items-center gap-3 z-20">
+      <div className="sm:hidden fixed bottom-[62px] inset-x-0 bg-white/[0.98] border-t border-slate-200 px-4 py-2.5 flex items-center gap-3 z-20">
         <Button
           variant="secondary"
           size="sm"
