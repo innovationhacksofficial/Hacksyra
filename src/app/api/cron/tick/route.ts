@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
 import { adminDb, FieldValue } from "@/lib/firebase/admin";
 import { COLLECTIONS, DOCS } from "@/lib/firebase/collections";
@@ -15,9 +16,29 @@ import type { Hackathon } from "@/types";
 
 export const dynamic = "force-dynamic";
 
+function safeSecretEqual(candidate: string | null | undefined, expected: string): boolean {
+  if (!candidate || !expected) return false;
+  const a = Buffer.from(candidate.trim());
+  const b = Buffer.from(expected.trim());
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+
+function isAuthorizedCron(req: NextRequest): boolean {
+  const expected = serverEnv.cronSecret.trim();
+  if (!expected) return false;
+
+  const auth = req.headers.get("authorization") ?? "";
+  const bearerMatch = auth.match(/^Bearer\s+(.+)$/i);
+  if (safeSecretEqual(bearerMatch?.[1], expected)) return true;
+
+  if (safeSecretEqual(req.headers.get("x-cron-secret"), expected)) return true;
+
+  const tokenParam = req.nextUrl.searchParams.get("token") ?? req.nextUrl.searchParams.get("secret");
+  return safeSecretEqual(tokenParam, expected);
+}
+
 export async function GET(req: NextRequest) {
-  const auth = req.headers.get("authorization");
-  if (!serverEnv.cronSecret || auth !== `Bearer ${serverEnv.cronSecret}`) {
+  if (!isAuthorizedCron(req)) {
     return NextResponse.json({ error: { code: "unauthorized", message: "Invalid cron secret." } }, { status: 401 });
   }
 
