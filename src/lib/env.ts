@@ -13,8 +13,25 @@ export function isRealValue(v: string | undefined | null): v is string {
 
 const useEmulators = process.env.NEXT_PUBLIC_USE_FIREBASE_EMULATORS === "true";
 
+const PRODUCTION_APP_URL = "https://hacksyra.innovationhacks.in";
+
+function resolvePublicAppUrl(): string {
+  const configured = process.env.NEXT_PUBLIC_APP_URL?.trim();
+  const isLocal = configured ? /^https?:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/i.test(configured) : false;
+  if (configured && (!isLocal || (process.env.NODE_ENV !== "production" && process.env.VERCEL !== "1"))) {
+    return configured.replace(/\/$/, "");
+  }
+  if (process.env.VERCEL_PROJECT_PRODUCTION_URL) {
+    return `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`;
+  }
+  if (process.env.NODE_ENV === "production" || process.env.VERCEL === "1") {
+    return PRODUCTION_APP_URL;
+  }
+  return "http://localhost:3000";
+}
+
 export const publicEnv = {
-  appUrl: process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000",
+  appUrl: resolvePublicAppUrl(),
   appName: process.env.NEXT_PUBLIC_APP_NAME || "HACKSYRA",
   useEmulators,
   emulatorHost: process.env.NEXT_PUBLIC_FIREBASE_EMULATOR_HOST || "127.0.0.1",

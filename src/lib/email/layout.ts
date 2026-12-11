@@ -23,7 +23,12 @@ export type EmailLayoutInput = {
 };
 
 export function renderEmail({ preheader, title, bodyHtml, cta, footerNote }: EmailLayoutInput): string {
-  const app = publicEnv.appUrl.replace(/\/$/, "");
+  const rawApp = publicEnv.appUrl.replace(/\/$/, "");
+  const isLocalhost = /^https?:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/i.test(rawApp);
+  const app =
+    isLocalhost && process.env.EMAIL_USE_LOCALHOST !== "true"
+      ? "https://hacksyra.innovationhacks.in"
+      : rawApp;
   const ctaUrl = cta ? (cta.url.startsWith("http") ? cta.url : `${app}${cta.url}`) : "";
   return `<!doctype html>
 <html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">

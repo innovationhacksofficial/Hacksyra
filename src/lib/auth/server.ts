@@ -116,12 +116,26 @@ export async function requireJudgeUser(nextPath = "/judge"): Promise<SessionUser
   if (role === "judge" || role === "super_admin") {
     return { ...user, role };
   }
-  const snap = await adminDb().collection(COLLECTIONS.USERS).doc(user.uid).get().catch(() => null);
-  const docData = snap?.data() as { roles?: string[]; userType?: string } | undefined;
+  const db = adminDb();
+  const snap = await db.collection(COLLECTIONS.USERS).doc(user.uid).get().catch(() => null);
+  const docData = snap?.data() as { roles?: string[]; userType?: string; email?: string } | undefined;
   const hasJudgeRole = Boolean(docData?.roles?.includes("judge") || docData?.userType === "judge");
   if (hasJudgeRole) {
     return { ...user, role: "judge" };
   }
+
+  // Also allow users invited/assigned directly on any hackathon by UID or email (even if custom claims stayed organizer/student)
+  const cleanEmail = (user.email || docData?.email || "").trim().toLowerCase();
+  const [byUidSnap, byEmailSnap] = await Promise.all([
+    db.collection(COLLECTIONS.HACKATHONS).where("judgeUids", "array-contains", user.uid).limit(1).get().catch(() => null),
+    cleanEmail
+      ? db.collection(COLLECTIONS.HACKATHONS).where("judgeEmails", "array-contains", cleanEmail).limit(1).get().catch(() => null)
+      : Promise.resolve(null),
+  ]);
+  if ((byUidSnap && !byUidSnap.empty) || (byEmailSnap && !byEmailSnap.empty)) {
+    return { ...user, role: "judge" };
+  }
+
   redirect(role === "organizer" ? "/organizer?denied=judge" : "/dashboard?denied=judge");
 }
 

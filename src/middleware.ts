@@ -49,13 +49,6 @@ export async function middleware(req: NextRequest) {
     return NextResponse.redirect(url);
   }
 
-  if ((pathname === "/judge" || pathname.startsWith("/judge/")) && session.role !== "judge" && session.role !== "super_admin") {
-    const url = req.nextUrl.clone();
-    url.pathname = session.role === "organizer" ? "/organizer" : "/dashboard";
-    url.search = "?denied=judge";
-    return NextResponse.redirect(url);
-  }
-
   requestHeaders.set("x-hacksyra-uid", session.uid);
   return NextResponse.next({ request: { headers: requestHeaders } });
 }
