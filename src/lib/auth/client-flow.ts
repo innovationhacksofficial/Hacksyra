@@ -77,6 +77,10 @@ const MESSAGES: Record<string, string> = {
   "auth/too-many-requests": "Too many attempts. Please wait a minute and try again.",
   "auth/email-already-in-use": "An account with this email already exists. Try logging in instead.",
   "auth/weak-password": "Please choose a stronger password (at least 8 characters).",
+  "auth/password-does-not-meet-requirements":
+    "Password must meet complexity rules (8+ chars with uppercase, lowercase, number, and symbol).",
+  "auth/admin-restricted-operation": "Account registration is currently restricted.",
+  "auth/missing-email": "Please enter your email address.",
   "auth/popup-closed-by-user": "The sign-in window was closed before finishing.",
   "auth/cancelled-popup-request": "The sign-in window was closed before finishing.",
   "auth/popup-blocked": "Your browser blocked the sign-in popup. Allow popups and try again.",
