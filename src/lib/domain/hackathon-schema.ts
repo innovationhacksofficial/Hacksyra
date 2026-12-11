@@ -105,11 +105,6 @@ export const step3Schema = z
       if (!d.city?.trim()) ctx.addIssue({ code: "custom", path: ["city"], message: "City is required for offline/hybrid events." });
       if (!d.venueName?.trim()) ctx.addIssue({ code: "custom", path: ["venueName"], message: "Venue name is required for offline/hybrid events." });
     }
-    if (d.mode === "online" || d.mode === "hybrid") {
-      if (!d.onlinePlatform?.trim()) {
-        ctx.addIssue({ code: "custom", path: ["onlinePlatform"], message: "Specify the online platform or Discord/Meet link." });
-      }
-    }
   });
 
 export const step5Schema = z.object({

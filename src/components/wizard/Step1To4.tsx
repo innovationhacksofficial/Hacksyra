@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Timestamp } from "firebase/firestore";
-import { Check, AlertCircle, Plus, Trash2, Copy, Search, ChevronDown, X } from "lucide-react";
+import { Check, Plus, Trash2, Copy, Search, ChevronDown, X } from "lucide-react";
 import { nanoid } from "nanoid";
 import { slugify } from "@/lib/domain/slug";
 import { listTimeZones, utcToZonedInput, zonedTimeToUtc } from "@/lib/domain/timezone";
@@ -322,7 +322,6 @@ export function Step2Details({ data, patch }: StepProps) {
 export function Step3Location({ data, patch }: StepProps) {
   const mode = data.mode || "online";
   const needsVenue = mode === "offline" || mode === "hybrid";
-  const needsOnline = mode === "online" || mode === "hybrid";
 
   return (
     <div className="space-y-5">
@@ -343,19 +342,9 @@ export function Step3Location({ data, patch }: StepProps) {
             ? "Virtual event — participants join online."
             : mode === "offline"
               ? "Offline event — enter your custom venue & address below."
-              : "Hybrid event — enter both your virtual platform and custom venue address."}
+              : "Hybrid event — virtual access + enter your custom venue address below."}
         </div>
       </div>
-
-      {needsOnline && (
-        <Input
-          label="Online Platform / Virtual Venue"
-          required
-          placeholder="e.g. Discord + HACKSYRA Live Stream, Zoom, Google Meet"
-          value={data.onlinePlatform || ""}
-          onChange={(e) => patch({ onlinePlatform: e.target.value })}
-        />
-      )}
 
       {needsVenue && (
         <div className="p-4 sm:p-5 rounded-2xl bg-slate-50 border border-slate-200 space-y-4">
@@ -597,7 +586,12 @@ export function Step4Timeline({ data, patch }: StepProps) {
         ? { field: "submissionCloseDate" as const, message: "Project submissions close must be after registration closes and submissions open." }
         : i
     );
-  const issueMap = new Map(issues.map((i) => [i.field, i.message]));
+  const issueMap = new Map<string, string>();
+  for (const issue of issues) {
+    if (!issueMap.has(issue.field)) {
+      issueMap.set(issue.field, issue.message);
+    }
+  }
 
   const dateFields: { key: "registrationOpenDate" | "registrationCloseDate" | "submissionOpenDate" | "submissionCloseDate"; label: string }[] = [
     { key: "registrationOpenDate", label: "Registration Opens" },
@@ -645,16 +639,6 @@ export function Step4Timeline({ data, patch }: StepProps) {
           Inputs below are in <strong>{tz}</strong>. Your local device timezone is <strong>{localTz}</strong>.
         </div>
       </div>
-
-      {issues.length > 0 && (
-        <div className="p-3.5 rounded-2xl bg-red-50 border border-red-200 text-xs text-red-700 space-y-1">
-          {issues.map((i) => (
-            <p key={i.field} className="flex items-center gap-1.5">
-              <AlertCircle size={14} className="shrink-0" /> {i.message}
-            </p>
-          ))}
-        </div>
-      )}
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {dateFields.map((f) => {
