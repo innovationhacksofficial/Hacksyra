@@ -472,6 +472,8 @@ export async function finalizeCapturedPayment(params: {
                     accountHolderName: org.payoutDetails.accountHolderName || "",
                     bankName: org.payoutDetails.bankName || "",
                     ifscCode: org.payoutDetails.ifscCode || "",
+                    phone: org.payoutDetails.phone || "",
+                    email: org.payoutDetails.email || org.contactEmail || "",
                     upiId: org.payoutDetails.upiId || "",
                     razorpayAccountId: org.payoutDetails.razorpayAccountId || "",
                   },

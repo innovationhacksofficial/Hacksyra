@@ -82,6 +82,7 @@ const ALLOWED_KEYS = new Set([
   "hasPublicVoting",
   "isBlindJudging",
   "notifyJudgesOnJudgingStart",
+  "hasParticipationCertificates",
   "judgeInvites",
   "completedSteps",
   "completionPercentage",

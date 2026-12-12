@@ -283,7 +283,9 @@ function OrganizerPaymentsInner() {
                     {org.payoutDetails.accountHolderName ? <strong>{org.payoutDetails.accountHolderName} · </strong> : null}
                     {org.payoutDetails.bankName ? `${org.payoutDetails.bankName}` : null}
                     {org.payoutDetails.accountNumber ? ` · A/C ••••${org.payoutDetails.accountNumber.slice(-4)}` : null}
+                    {org.payoutDetails.ifscCode ? ` · IFSC: ${org.payoutDetails.ifscCode}` : null}
                     {org.payoutDetails.phone ? ` · Ph: ${org.payoutDetails.phone}` : null}
+                    {org.payoutDetails.email ? ` · ${org.payoutDetails.email}` : null}
                   </p>
                 ) : (
                   <p className="text-amber-700 font-medium">

@@ -393,6 +393,11 @@ export default function AdminPaymentsPage() {
                                 <strong className="text-slate-900">{p.phone}</strong>
                               </p>
                             )}
+                            {(p?.email || organization?.contactEmail) && (
+                              <p className="sm:col-span-2 truncate">
+                                Email: <strong className="text-slate-900">{p?.email || organization?.contactEmail}</strong>
+                              </p>
+                            )}
                             {p?.upiId && (
                               <p>
                                 UPI: <strong className="text-slate-900">{p.upiId}</strong>

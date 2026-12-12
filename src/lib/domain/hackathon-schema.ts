@@ -205,6 +205,7 @@ export const step6Schema = z.object({
       })
     )
     .default([]),
+  hasParticipationCertificates: z.boolean().optional().default(false),
 });
 
 export const step7Schema = z.object({

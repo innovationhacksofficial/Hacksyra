@@ -526,7 +526,13 @@ function AchievementCrestIcon({ kind }: { kind: "mode" | "streak" | "winner" | "
 }
 
 /** Clean HACKSYRA Achievements showcase matching the compact 2x2 layout with original crest icons. */
-function Achievements3DShowcase({ mode }: { mode?: string }) {
+function Achievements3DShowcase({
+  mode,
+  hasParticipationCertificates,
+}: {
+  mode?: string;
+  hasParticipationCertificates?: boolean;
+}) {
   const modeTitle =
     mode === "offline"
       ? "First In-Person Hackathon"
@@ -538,7 +544,11 @@ function Achievements3DShowcase({ mode }: { mode?: string }) {
     { id: "mode", title: modeTitle, kind: "mode" },
     { id: "streak", title: "X Hackathons", level: "level 1", kind: "streak" },
     { id: "winner", title: "Hackathon Winner", level: "level 1", kind: "winner" },
-    { id: "generalist", title: "Generalist", kind: "generalist" },
+    {
+      id: "generalist",
+      title: hasParticipationCertificates ? "Verified Participation Certificate" : "Generalist",
+      kind: "generalist",
+    },
   ];
 
   return (
@@ -566,6 +576,30 @@ function Achievements3DShowcase({ mode }: { mode?: string }) {
             </div>
           </div>
         ))}
+      </div>
+    </div>
+  );
+}
+
+/** Highlighted banner when the organizer enables verified Participation Certificates. */
+function ParticipationCertBanner() {
+  return (
+    <div className="rounded-3xl border-2 border-emerald-300/80 bg-gradient-to-r from-emerald-50 via-white to-[#EEF4FF] p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-xs">
+      <div className="flex items-start gap-3.5">
+        <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white flex items-center justify-center shrink-0 shadow-[0_8px_18px_-5px_rgba(5,150,105,0.45)]">
+          <Award size={22} />
+        </div>
+        <div className="space-y-1">
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-100 border border-emerald-300 text-emerald-900 text-[10px] font-extrabold uppercase tracking-wider">
+            <CheckCircle2 size={11} /> Included For Participants
+          </span>
+          <h3 className="font-display font-extrabold text-base sm:text-lg text-slate-900">
+            Verified Participation Certificates
+          </h3>
+          <p className="text-xs sm:text-sm text-slate-600">
+            Eligible participants receive an official HACKSYRA verifiable digital certificate with instant PDF download and unique verification link.
+          </p>
+        </div>
       </div>
     </div>
   );
@@ -890,6 +924,15 @@ export function HackathonDetailClient({ slug }: { slug: string }) {
                       <Gavel size={13} className="text-[#1565D8]" /> Judging Panel
                     </button>
                   )}
+                  {h.hasParticipationCertificates && (
+                    <button
+                      type="button"
+                      onClick={() => setTab("prizes")}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full border border-emerald-300 bg-gradient-to-b from-emerald-50 to-white hover:border-emerald-500 hover:from-emerald-100 hover:to-emerald-50 text-emerald-800 text-xs font-extrabold shadow-[0_4px_12px_-4px_rgba(5,150,105,0.18)] hover:shadow-[0_10px_20px_-6px_rgba(5,150,105,0.28)] hover:-translate-y-0.5 active:scale-[0.97] transition-all duration-200 cursor-pointer"
+                    >
+                      <Award size={13} className="text-emerald-600" /> Participation Certificates
+                    </button>
+                  )}
                 </div>
               </div>
             </div>
@@ -1148,10 +1191,13 @@ export function HackathonDetailClient({ slug }: { slug: string }) {
                   hostName={h.organizerName}
                   hostLogo={h.organizerPhotoURL || h.logoImage}
                 />
+                {h.hasParticipationCertificates && <ParticipationCertBanner />}
               </div>
             )}
 
-            <Achievements3DShowcase mode={h.mode} />
+            {!(h.prizes?.length) && h.hasParticipationCertificates && <ParticipationCertBanner />}
+
+            <Achievements3DShowcase mode={h.mode} hasParticipationCertificates={h.hasParticipationCertificates} />
 
             {(h.judgeInvites?.length ?? 0) > 0 && (
               <div className="card p-6 sm:p-8 space-y-5">
@@ -1165,12 +1211,15 @@ export function HackathonDetailClient({ slug }: { slug: string }) {
         )}
 
         {tab === "prizes" && (
-          <Prizes3DShowcase
-            prizes={h.prizes ?? []}
-            currency={h.currency || "INR"}
-            hostName={h.organizerName}
-            hostLogo={h.organizerPhotoURL || h.logoImage}
-          />
+          <div className="space-y-6">
+            <Prizes3DShowcase
+              prizes={h.prizes ?? []}
+              currency={h.currency || "INR"}
+              hostName={h.organizerName}
+              hostLogo={h.organizerPhotoURL || h.logoImage}
+            />
+            {h.hasParticipationCertificates && <ParticipationCertBanner />}
+          </div>
         )}
 
         {tab === "winners" && (

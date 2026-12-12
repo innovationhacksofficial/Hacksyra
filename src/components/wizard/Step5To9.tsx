@@ -8,6 +8,7 @@ import {
   AlertCircle,
   ArrowUp,
   ArrowDown,
+  Award,
   Trophy,
   Bell,
   CalendarClock,
@@ -857,6 +858,41 @@ export function Step6TracksPrizes({ data, patch }: StepProps) {
               );
             })}
           </div>
+        </div>
+
+        {/* Participant Certificates Toggle */}
+        <div className="p-3.5 rounded-2xl bg-gradient-to-r from-[#F0FDF4]/80 via-[#F8FBFF] to-[#EEF4FF]/70 border border-[#B3D1FF]/80 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-start gap-2.5">
+            <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-[#1565D8] to-[#0EA5E9] text-white flex items-center justify-center shrink-0 shadow-xs mt-0.5">
+              <Award size={15} />
+            </div>
+            <div>
+              <p className="text-xs font-bold text-slate-900">Participant Certificates</p>
+              <p className="text-[11px] text-slate-500">
+                Toggle on to award verified participation certificates and highlight this perk on the hackathon page.
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={Boolean(data.hasParticipationCertificates)}
+            onClick={() => patch({ hasParticipationCertificates: !data.hasParticipationCertificates })}
+            className={`relative inline-flex items-center gap-2 px-4 py-2 rounded-full text-xs font-extrabold border transition-all duration-200 hover:-translate-y-0.5 active:scale-[0.97] cursor-pointer ${
+              data.hasParticipationCertificates
+                ? "bg-gradient-to-r from-emerald-600 via-emerald-500 to-teal-500 text-white border-transparent shadow-[0_8px_18px_-5px_rgba(5,150,105,0.48),inset_0_1px_0_rgba(255,255,255,0.35)]"
+                : "bg-white text-slate-700 border-[#B3D1FF] hover:border-[#1565D8] hover:bg-[#EEF4FF] hover:text-[#1565D8] shadow-2xs"
+            }`}
+          >
+            <span
+              className={`inline-flex h-4 w-7 items-center rounded-full p-0.5 transition-colors ${
+                data.hasParticipationCertificates ? "bg-white/30 justify-end" : "bg-slate-200 justify-start"
+              }`}
+            >
+              <span className="h-3 w-3 rounded-full bg-white shadow-xs" />
+            </span>
+            <span>{data.hasParticipationCertificates ? "Participant Certs ON" : "Participant Certs OFF"}</span>
+          </button>
         </div>
 
         {prizes.map((p, idx) => (

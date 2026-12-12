@@ -12,6 +12,7 @@ const PayoutDetailsSchema = z
   .object({
     payoutMode: z.enum(["free", "paid"]).optional(),
     phone: z.string().trim().max(24).optional().or(z.literal("")),
+    email: z.string().trim().email().optional().or(z.literal("")),
     accountHolderName: z.string().trim().max(120).optional().or(z.literal("")),
     bankName: z.string().trim().max(120).optional().or(z.literal("")),
     accountNumber: z.string().trim().max(40).optional().or(z.literal("")),
@@ -38,6 +39,7 @@ function cleanPayoutDetails(raw?: z.infer<typeof PayoutDetailsSchema>) {
   return {
     payoutMode: raw.payoutMode ?? "free",
     phone: raw.phone?.trim() || "",
+    email: raw.email?.trim() || "",
     accountHolderName: raw.accountHolderName?.trim() || "",
     bankName: raw.bankName?.trim() || "",
     accountNumber: raw.accountNumber?.trim() || "",
@@ -66,7 +68,7 @@ export const POST = route(
       );
       const hasUpi = Boolean(payoutDetails.upiId);
       if (!hasBank && !hasUpi) {
-        throw Errors.badRequest("Paid mode requires your Bank Account details (Account Holder Name, Bank Name, Account Number, Phone Number).");
+        throw Errors.badRequest("Paid mode requires your Bank Account details (Account Holder Name, Bank Name, Account Number, IFSC Code, Phone Number & Email ID).");
       }
     }
 

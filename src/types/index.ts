@@ -131,6 +131,7 @@ export type VerificationStatus =
 export type OrganizerPayoutDetails = {
   payoutMode?: "free" | "paid";
   phone?: string;
+  email?: string;
   accountHolderName?: string;
   bankName?: string;
   accountNumber?: string;
@@ -305,6 +306,7 @@ export type Hackathon = Timestamped & {
   hasPublicVoting: boolean;
   isBlindJudging: boolean;
   notifyJudgesOnJudgingStart?: boolean;
+  hasParticipationCertificates?: boolean;
 
   // Stats
   registrationCount: number;

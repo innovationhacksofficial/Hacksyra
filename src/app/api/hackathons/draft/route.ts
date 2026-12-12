@@ -65,6 +65,7 @@ export const POST = route(
       hasPublicVoting: false,
       isBlindJudging: false,
       notifyJudgesOnJudgingStart: true,
+      hasParticipationCertificates: false,
       registrationCount: 0,
       teamCount: 0,
       submissionCount: 0,

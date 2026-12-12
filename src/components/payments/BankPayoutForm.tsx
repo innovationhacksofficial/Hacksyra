@@ -9,13 +9,13 @@ import type { Organization, User } from "@/types";
 export function hasSavedBankOrUpi(org?: Partial<Organization> | null): boolean {
   const p = org?.payoutDetails;
   if (!p) return false;
-  const hasBankWithPhone = Boolean(
-    p.accountHolderName?.trim() && p.bankName?.trim() && p.accountNumber?.trim() && p.phone?.trim()
+  const hasBankWithContact = Boolean(
+    p.accountHolderName?.trim() &&
+      p.bankName?.trim() &&
+      p.accountNumber?.trim() &&
+      (p.ifscCode?.trim() || p.phone?.trim())
   );
-  const hasLegacyBank = Boolean(
-    p.accountHolderName?.trim() && p.bankName?.trim() && p.accountNumber?.trim() && p.ifscCode?.trim()
-  );
-  return hasBankWithPhone || hasLegacyBank || Boolean(p.upiId?.trim());
+  return hasBankWithContact || Boolean(p.upiId?.trim());
 }
 
 type BankPayoutFormProps = {
@@ -34,7 +34,9 @@ export function BankPayoutForm({ org, user, compact = false, headerAction }: Ban
   const [bankName, setBankName] = useState("");
   const [accountNumber, setAccountNumber] = useState("");
   const [confirmAccountNumber, setConfirmAccountNumber] = useState("");
+  const [ifscCode, setIfscCode] = useState("");
   const [phone, setPhone] = useState("");
+  const [email, setEmail] = useState("");
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -44,11 +46,19 @@ export function BankPayoutForm({ org, user, compact = false, headerAction }: Ban
       const savedAcc = org.payoutDetails.accountNumber || "";
       setAccountNumber(savedAcc);
       setConfirmAccountNumber(savedAcc);
+      setIfscCode(org.payoutDetails.ifscCode || "");
       setPhone(org.payoutDetails.phone || "");
-    } else if (user?.displayName) {
-      setAccountHolderName((prev) => prev || user.displayName);
+      setEmail(org.payoutDetails.email || org.contactEmail || user?.email || "");
+    } else {
+      if (user?.displayName) {
+        setAccountHolderName((prev) => prev || user.displayName);
+      }
+      const fallbackEmail = org?.contactEmail || user?.email || "";
+      if (fallbackEmail) {
+        setEmail((prev) => prev || fallbackEmail);
+      }
     }
-  }, [org, user?.displayName]);
+  }, [org, user?.displayName, user?.email]);
 
   const isVerified = org?.verificationStatus === "verified";
   const isPending = org?.verificationStatus === "pending";
@@ -60,10 +70,21 @@ export function BankPayoutForm({ org, user, compact = false, headerAction }: Ban
     confirmAccountNumber.trim() !== accountNumber.trim();
 
   async function save(submitForVerification = false) {
-    if (!accountHolderName.trim() || !bankName.trim() || !accountNumber.trim() || !confirmAccountNumber.trim() || !phone.trim()) {
+    const cleanIfsc = ifscCode.trim().toUpperCase();
+    const cleanEmail = email.trim();
+
+    if (
+      !accountHolderName.trim() ||
+      !bankName.trim() ||
+      !accountNumber.trim() ||
+      !confirmAccountNumber.trim() ||
+      !cleanIfsc ||
+      !phone.trim() ||
+      !cleanEmail
+    ) {
       toast.error(
         "All bank details required",
-        "Enter Account Holder Name, Bank Name, Account Number twice, and your Phone Number."
+        "Enter Account Holder Name, Bank Name, Account Number twice, IFSC Code, Phone Number, and Email ID."
       );
       return;
     }
@@ -73,19 +94,24 @@ export function BankPayoutForm({ org, user, compact = false, headerAction }: Ban
       return;
     }
 
+    if (!/^[A-Z]{4}0[A-Z0-9]{6}$/.test(cleanIfsc)) {
+      toast.error("Invalid IFSC code", "Enter a valid 11-character IFSC code (e.g. KKBK0000123).");
+      return;
+    }
+
     const digits = phone.replace(/\D/g, "");
     if (digits.length < 10) {
       toast.error("Invalid phone number", "Enter a valid 10+ digit phone number.");
       return;
     }
 
-    const fallbackName = (org?.name || user?.organization || user?.displayName || "Organizer").trim();
-    const safeName = fallbackName.length >= 2 ? fallbackName.slice(0, 100) : "Organizer";
-    const safeEmail = (org?.contactEmail || user?.email || "").trim();
-    if (!safeEmail || !safeEmail.includes("@")) {
-      toast.error("Account email missing", "Please sign in with an email address first.");
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      toast.error("Invalid email ID", "Enter a valid email address for payout updates.");
       return;
     }
+
+    const fallbackName = (org?.name || user?.organization || user?.displayName || "Organizer").trim();
+    const safeName = fallbackName.length >= 2 ? fallbackName.slice(0, 100) : "Organizer";
 
     setSaving(true);
     try {
@@ -95,16 +121,17 @@ export function BankPayoutForm({ org, user, compact = false, headerAction }: Ban
           name: safeName,
           type: org?.type || "community",
           website: org?.website || "",
-          contactEmail: safeEmail,
+          contactEmail: org?.contactEmail || cleanEmail,
           country: (org?.country || user?.country || "India").trim() || "India",
           description: org?.description || "",
           payoutDetails: {
             payoutMode: "paid",
             phone: phone.trim(),
+            email: cleanEmail,
             accountHolderName: accountHolderName.trim(),
             bankName: bankName.trim(),
             accountNumber: accountNumber.trim(),
-            ifscCode: "",
+            ifscCode: cleanIfsc,
             upiId: "",
             upiQrUrl: "",
             razorpayAccountId: "",
@@ -198,11 +225,27 @@ export function BankPayoutForm({ org, user, compact = false, headerAction }: Ban
             className="border-2 border-[#1565D8]/50 focus:border-[#1565D8] font-bold text-slate-900"
           />
           <Input
+            label="IFSC Code *"
+            placeholder="e.g. KKBK0000123"
+            maxLength={11}
+            value={ifscCode}
+            onChange={(e) => setIfscCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ""))}
+            className="border-2 border-[#1565D8]/50 focus:border-[#1565D8] font-mono font-bold uppercase text-slate-900"
+          />
+          <Input
             label="Phone Number *"
             type="tel"
             placeholder="e.g. +91 98765 43210"
             value={phone}
             onChange={(e) => setPhone(e.target.value)}
+            className="border-2 border-[#1565D8]/50 focus:border-[#1565D8] font-bold text-slate-900"
+          />
+          <Input
+            label="Email ID *"
+            type="email"
+            placeholder="e.g. finance@organization.com"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
             className="border-2 border-[#1565D8]/50 focus:border-[#1565D8] font-bold text-slate-900"
           />
         </div>
@@ -213,7 +256,7 @@ export function BankPayoutForm({ org, user, compact = false, headerAction }: Ban
             <p className="font-extrabold text-slate-900">Verified Razorpay + Direct Settlement Tracking</p>
             <p className="mt-0.5 font-bold leading-relaxed">
               Every paid participant ticket adds ₹3 flat GST at checkout and logs 100% of your ticket fee to your settlement ledger in{" "}
-              <strong className="text-[#1565D8]">Organizer → Payments</strong> using these saved Bank &amp; Phone details.
+              <strong className="text-[#1565D8]">Organizer → Payments</strong> using these saved Bank, IFSC, Email &amp; Phone details.
             </p>
           </div>
         </div>

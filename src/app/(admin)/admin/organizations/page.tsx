@@ -169,6 +169,10 @@ export default function AdminOrganizationsPage() {
                   <span className="font-mono font-semibold text-slate-900">{inspectOrg.payoutDetails?.ifscCode || "—"}</span>
                 </div>
                 <div>
+                  <span className="text-slate-400 uppercase font-bold block">Payout Email ID</span>
+                  <span className="font-semibold text-slate-900">{inspectOrg.payoutDetails?.email || inspectOrg.contactEmail || "—"}</span>
+                </div>
+                <div>
                   <span className="text-slate-400 uppercase font-bold block">UPI ID</span>
                   <span className="font-mono font-semibold text-slate-900">{inspectOrg.payoutDetails?.upiId || "—"}</span>
                 </div>
