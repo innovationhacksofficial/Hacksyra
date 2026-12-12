@@ -835,7 +835,7 @@ export function HackathonDetailClient({ slug }: { slug: string }) {
                       href={`https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(h.contactEmail)}&su=${encodeURIComponent(`Question about ${h.name}`)}`}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-gradient-to-r from-[#1565D8] to-[#0284C7] hover:from-[#1252B3] hover:to-[#0369A1] text-white text-xs font-bold shadow-[0_8px_20px_-6px_rgba(21,101,216,0.45)] hover:shadow-[0_12px_26px_-6px_rgba(21,101,216,0.6)] hover:-translate-y-0.5 active:scale-[0.97] transition-all duration-200"
+                      className="relative overflow-hidden inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-gradient-to-r from-[#0936C4] via-[#1565D8] to-[#0EA5E9] hover:from-[#072B9E] hover:to-[#0284C7] text-white text-xs font-extrabold border border-[#1D4ED8]/60 shadow-[0_8px_20px_-6px_rgba(21,101,216,0.5),inset_0_1px_0_rgba(255,255,255,0.38)] hover:shadow-[0_14px_28px_-6px_rgba(21,101,216,0.65)] hover:-translate-y-0.5 active:scale-[0.97] transition-all duration-200 before:content-[''] before:pointer-events-none before:absolute before:inset-y-0 before:-left-1/3 before:w-1/3 before:-skew-x-12 before:bg-gradient-to-r before:from-transparent before:via-white/30 before:to-transparent before:transition-transform before:duration-500 hover:before:translate-x-[420%]"
                     >
                       <Mail size={13} /> Message Organizer
                     </a>
@@ -845,7 +845,7 @@ export function HackathonDetailClient({ slug }: { slug: string }) {
                       href={h.whatsappUrl || h.supportChannel}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white text-xs font-bold shadow-[0_8px_20px_-6px_rgba(5,150,105,0.4)] hover:shadow-[0_12px_24px_-6px_rgba(5,150,105,0.55)] hover:-translate-y-0.5 active:scale-[0.97] transition-all duration-200"
+                      className="relative overflow-hidden inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-gradient-to-r from-emerald-600 via-emerald-500 to-teal-500 hover:from-emerald-700 hover:to-teal-600 text-white text-xs font-extrabold border border-emerald-700/50 shadow-[0_8px_20px_-6px_rgba(5,150,105,0.48),inset_0_1px_0_rgba(255,255,255,0.35)] hover:shadow-[0_14px_26px_-6px_rgba(5,150,105,0.62)] hover:-translate-y-0.5 active:scale-[0.97] transition-all duration-200 before:content-[''] before:pointer-events-none before:absolute before:inset-y-0 before:-left-1/3 before:w-1/3 before:-skew-x-12 before:bg-gradient-to-r before:from-transparent before:via-white/30 before:to-transparent before:transition-transform before:duration-500 hover:before:translate-x-[420%]"
                     >
                       <MessageSquare size={13} /> WhatsApp Updates
                     </a>
@@ -855,7 +855,7 @@ export function HackathonDetailClient({ slug }: { slug: string }) {
                       href={h.discordUrl || h.supportChannel}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full border border-indigo-200 bg-indigo-50 hover:bg-indigo-600 text-indigo-700 hover:text-white text-xs font-bold hover:-translate-y-0.5 active:scale-[0.97] transition-all duration-200"
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full border border-indigo-200 bg-gradient-to-b from-indigo-50 to-indigo-100/70 hover:from-indigo-600 hover:to-violet-600 text-indigo-700 hover:text-white hover:border-transparent text-xs font-extrabold shadow-[0_4px_12px_-4px_rgba(79,70,229,0.2)] hover:shadow-[0_12px_24px_-6px_rgba(79,70,229,0.45)] hover:-translate-y-0.5 active:scale-[0.97] transition-all duration-200"
                     >
                       <ExternalLink size={13} /> Join Discord
                     </a>
@@ -864,7 +864,7 @@ export function HackathonDetailClient({ slug }: { slug: string }) {
                     <button
                       type="button"
                       onClick={() => setTab("prizes")}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full border border-[#DCE9FF] bg-white hover:border-[#1565D8] hover:bg-[#EEF4FF] text-slate-700 hover:text-[#1565D8] text-xs font-bold hover:-translate-y-0.5 active:scale-[0.97] transition-all duration-200 cursor-pointer"
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full border border-[#B3D1FF] bg-gradient-to-b from-white to-[#F4F8FF] hover:border-[#1565D8] hover:from-[#EEF4FF] hover:to-white text-slate-800 hover:text-[#1565D8] text-xs font-extrabold shadow-[0_4px_12px_-4px_rgba(21,101,216,0.14)] hover:shadow-[0_10px_20px_-6px_rgba(21,101,216,0.26)] hover:-translate-y-0.5 active:scale-[0.97] transition-all duration-200 cursor-pointer"
                     >
                       <Trophy size={13} className="text-amber-500" /> View Prizes
                     </button>
@@ -872,10 +872,10 @@ export function HackathonDetailClient({ slug }: { slug: string }) {
                   <button
                     type="button"
                     onClick={() => setTab("winners")}
-                    className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full border text-xs font-bold hover:-translate-y-0.5 active:scale-[0.97] transition-all duration-200 cursor-pointer ${
+                    className={`relative overflow-hidden inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full border text-xs font-extrabold hover:-translate-y-0.5 active:scale-[0.97] transition-all duration-200 cursor-pointer ${
                       winners.length > 0
-                        ? "bg-gradient-to-r from-amber-500 to-orange-500 text-white border-transparent shadow-[0_8px_18px_-5px_rgba(245,158,11,0.5)] hover:shadow-[0_12px_22px_-5px_rgba(245,158,11,0.65)]"
-                        : "border-[#DCE9FF] bg-white hover:border-amber-400 hover:bg-amber-50 text-slate-700 hover:text-amber-700"
+                        ? "bg-gradient-to-r from-amber-500 via-orange-500 to-amber-500 text-white border-amber-600/40 shadow-[0_8px_20px_-5px_rgba(245,158,11,0.52),inset_0_1px_0_rgba(255,255,255,0.35)] hover:shadow-[0_14px_26px_-5px_rgba(245,158,11,0.68)]"
+                        : "border-[#B3D1FF] bg-gradient-to-b from-white to-[#F4F8FF] hover:border-amber-400 hover:from-amber-50 hover:to-white text-slate-800 hover:text-amber-700 shadow-[0_4px_12px_-4px_rgba(21,101,216,0.14)] hover:shadow-[0_10px_20px_-6px_rgba(245,158,11,0.28)]"
                     }`}
                   >
                     <Crown size={13} className={winners.length > 0 ? "text-white" : "text-amber-500"} />
@@ -885,7 +885,7 @@ export function HackathonDetailClient({ slug }: { slug: string }) {
                     <button
                       type="button"
                       onClick={() => setTab("judges")}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full border border-[#DCE9FF] bg-white hover:border-[#1565D8] hover:bg-[#EEF4FF] text-slate-700 hover:text-[#1565D8] text-xs font-bold hover:-translate-y-0.5 active:scale-[0.97] transition-all duration-200 cursor-pointer"
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full border border-[#B3D1FF] bg-gradient-to-b from-white to-[#F4F8FF] hover:border-[#1565D8] hover:from-[#EEF4FF] hover:to-white text-slate-800 hover:text-[#1565D8] text-xs font-extrabold shadow-[0_4px_12px_-4px_rgba(21,101,216,0.14)] hover:shadow-[0_10px_20px_-6px_rgba(21,101,216,0.26)] hover:-translate-y-0.5 active:scale-[0.97] transition-all duration-200 cursor-pointer"
                     >
                       <Gavel size={13} className="text-[#1565D8]" /> Judging Panel
                     </button>
@@ -1006,7 +1006,7 @@ export function HackathonDetailClient({ slug }: { slug: string }) {
                     href={gcalUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center justify-center gap-1.5 min-h-[38px] px-3 rounded-full border border-[#DCE9FF] bg-[#F8FBFF] text-xs font-bold text-slate-700 hover:bg-gradient-to-r hover:from-[#1565D8] hover:to-[#0284C7] hover:text-white hover:border-transparent hover:-translate-y-0.5 hover:shadow-[0_8px_18px_-5px_rgba(21,101,216,0.4)] active:scale-[0.97] transition-all duration-200 flex-1"
+                    className="inline-flex items-center justify-center gap-1.5 min-h-[38px] px-3 rounded-full border border-[#B3D1FF] bg-gradient-to-b from-white to-[#F4F8FF] text-xs font-extrabold text-slate-700 shadow-[0_3px_10px_-3px_rgba(21,101,216,0.14)] hover:bg-gradient-to-r hover:from-[#1565D8] hover:to-[#0EA5E9] hover:text-white hover:border-transparent hover:-translate-y-0.5 hover:shadow-[0_10px_20px_-5px_rgba(21,101,216,0.42)] active:scale-[0.97] transition-all duration-200 flex-1"
                   >
                     <CalendarPlus size={13} /> Google Calendar
                   </a>
@@ -1014,7 +1014,7 @@ export function HackathonDetailClient({ slug }: { slug: string }) {
                 <button
                   type="button"
                   onClick={downloadIcs}
-                  className="inline-flex items-center justify-center gap-1.5 min-h-[38px] px-3 rounded-full border border-[#DCE9FF] bg-[#F8FBFF] text-xs font-bold text-slate-700 hover:bg-gradient-to-r hover:from-[#1565D8] hover:to-[#0284C7] hover:text-white hover:border-transparent hover:-translate-y-0.5 hover:shadow-[0_8px_18px_-5px_rgba(21,101,216,0.4)] active:scale-[0.97] transition-all duration-200 flex-1 cursor-pointer"
+                  className="inline-flex items-center justify-center gap-1.5 min-h-[38px] px-3 rounded-full border border-[#B3D1FF] bg-gradient-to-b from-white to-[#F4F8FF] text-xs font-extrabold text-slate-700 shadow-[0_3px_10px_-3px_rgba(21,101,216,0.14)] hover:bg-gradient-to-r hover:from-[#1565D8] hover:to-[#0EA5E9] hover:text-white hover:border-transparent hover:-translate-y-0.5 hover:shadow-[0_10px_20px_-5px_rgba(21,101,216,0.42)] active:scale-[0.97] transition-all duration-200 flex-1 cursor-pointer"
                 >
                   <Calendar size={13} /> Download .ics
                 </button>
@@ -1338,58 +1338,54 @@ export function HackathonDetailClient({ slug }: { slug: string }) {
         )}
 
         {tab === "schedule" && (
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <div className="card p-5 sm:p-6 space-y-3">
-              <h2 className="font-display font-bold text-lg text-slate-900 flex items-center gap-2">
-                <Clock size={18} className="text-[#1565D8]" /> Key Milestones
-              </h2>
-              <p className="text-xs text-slate-500">
-                Event timezone: <strong>{zoneAbbr(eventTz)}</strong> · Your local timezone: <strong>{zoneAbbr(localTz)}</strong>
-              </p>
+          <div className="max-w-4xl">
+            <div className="card p-5 sm:p-7 space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-slate-100">
+                <div>
+                  <h2 className="font-display font-bold text-lg sm:text-xl text-slate-900 flex items-center gap-2">
+                    <Clock size={18} className="text-[#1565D8]" /> Key Milestones
+                  </h2>
+                  <p className="text-xs text-slate-500 mt-1">
+                    Event timezone: <strong>{zoneAbbr(eventTz)}</strong> · Your local timezone: <strong>{zoneAbbr(localTz)}</strong>
+                  </p>
+                </div>
+                <span className="inline-flex items-center gap-1.5 self-start sm:self-auto px-3 py-1 rounded-full bg-[#EEF4FF] border border-[#DCE9FF] text-[11px] font-bold text-[#1565D8]">
+                  <Calendar size={12} /> Official Timeline
+                </span>
+              </div>
+
               <div className="divide-y divide-slate-100">
                 {[
-                  ["Registration Opens", h.registrationOpenDate],
-                  ["Registration Closes", h.registrationCloseDate],
-                  ["Hackathon Starts", h.startDate],
-                  ["Hackathon Ends", h.endDate],
-                  ["Submissions Close", h.submissionCloseDate],
-                  ["Results Announced", h.resultsAnnouncementDate],
+                  { label: "Registration Opens", phase: "Registration", val: h.registrationOpenDate },
+                  { label: "Registration Deadline", phase: "Registration", val: h.registrationCloseDate },
+                  { label: "Submissions Open", phase: "Submissions", val: h.submissionOpenDate },
+                  { label: "Submission Deadline", phase: "Submissions", val: h.submissionCloseDate },
+                  { label: "Judging Opens", phase: "Judging", val: h.judgingStartDate },
+                  { label: "Judging Deadline", phase: "Judging", val: h.judgingEndDate },
+                  { label: "Results Announced", phase: "Results", val: h.resultsAnnouncementDate },
                 ]
-                  .filter(([, v]) => Boolean(v))
-                  .map(([label, val]) => (
-                    <div key={String(label)} className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-1 text-xs sm:text-sm">
-                      <span className="font-semibold text-slate-800">{String(label)}</span>
+                  .filter((item) => Boolean(item.val))
+                  .map((item) => (
+                    <div key={item.label} className="py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 text-xs sm:text-sm">
+                      <div className="flex items-center gap-2.5">
+                        <span className="px-2 py-0.5 rounded-full bg-slate-100 border border-slate-200 text-[10px] font-bold uppercase tracking-wider text-slate-600">
+                          {item.phase}
+                        </span>
+                        <span className="font-semibold text-slate-900">{item.label}</span>
+                      </div>
                       <div className="sm:text-right">
-                        <p className="font-medium text-slate-900">{formatInZone(toDate(val as never), localTz)} ({zoneAbbr(localTz)})</p>
+                        <p className="font-semibold text-slate-900">
+                          {formatInZone(toDate(item.val as never), localTz)} ({zoneAbbr(localTz)})
+                        </p>
                         {localTz !== eventTz && (
-                          <p className="text-[11px] text-slate-400">{formatInZone(toDate(val as never), eventTz)} ({zoneAbbr(eventTz)})</p>
+                          <p className="text-[11px] text-slate-400">
+                            {formatInZone(toDate(item.val as never), eventTz)} ({zoneAbbr(eventTz)})
+                          </p>
                         )}
                       </div>
                     </div>
                   ))}
               </div>
-            </div>
-
-            <div className="card p-5 sm:p-6 space-y-3">
-              <h2 className="font-display font-bold text-lg text-slate-900 flex items-center gap-2">
-                <Calendar size={18} className="text-[#1565D8]" /> Event Sessions
-              </h2>
-              {!(h.schedule?.length) ? (
-                <EmptyState title="No extra sessions listed yet" />
-              ) : (
-                <div className="space-y-3">
-                  {h.schedule.map((s) => (
-                    <div key={s.id} className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-3">
-                      <div>
-                        <span className="badge-blue text-[10px] uppercase mb-1">{s.type}</span>
-                        <p className="font-semibold text-sm text-slate-900">{s.title}</p>
-                        {s.location && <p className="text-xs text-slate-500">{s.location}</p>}
-                      </div>
-                      <span className="text-xs font-medium text-slate-600 shrink-0">{formatInZone(toDate(s.startTime), localTz)}</span>
-                    </div>
-                  ))}
-                </div>
-              )}
             </div>
           </div>
         )}

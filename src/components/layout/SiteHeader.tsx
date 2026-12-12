@@ -162,11 +162,11 @@ export function SiteHeader() {
               type="button"
               onClick={() => setSearchOpen(true)}
               aria-label="Open global search"
-              className="flex items-center gap-2 h-9 sm:h-10 px-2.5 sm:px-3.5 rounded-full bg-white hover:bg-[#EEF4FF]/60 border-2 border-[#1565D8]/40 text-slate-700 hover:border-[#1565D8] text-sm font-bold transition-colors shrink-0"
+              className="flex items-center gap-2 h-9 sm:h-10 px-3 sm:px-3.5 rounded-full bg-gradient-to-b from-white to-[#F4F8FF] hover:from-[#EEF4FF] hover:to-white border border-[#B3D1FF] text-slate-700 hover:border-[#1565D8] hover:text-[#1565D8] shadow-[0_3px_10px_-3px_rgba(21,101,216,0.14)] hover:shadow-[0_8px_18px_-5px_rgba(21,101,216,0.28)] hover:-translate-y-0.5 active:scale-[0.97] text-sm font-bold transition-all duration-200 shrink-0 cursor-pointer"
             >
               <Search size={15} className="text-[#1565D8]" />
-              <span className="hidden md:inline text-xs font-medium text-slate-500">Search...</span>
-              <kbd className="hidden xl:inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-white border border-slate-200 text-[10px] font-mono text-slate-400">
+              <span className="hidden md:inline text-xs font-semibold text-slate-600">Search...</span>
+              <kbd className="hidden xl:inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-white border border-slate-200/90 shadow-2xs text-[10px] font-mono text-slate-400">
                 ⌘K
               </kbd>
             </button>
@@ -175,7 +175,7 @@ export function SiteHeader() {
             {isAdmin ? (
               <Link
                 href="/admin"
-                className="hidden lg:inline-flex items-center gap-1.5 h-10 px-4 rounded-full bg-[#EEF4FF] text-[#1565D8] hover:bg-[#1565D8] hover:text-white border-2 border-[#1565D8]/45 hover:border-[#1565D8] text-xs sm:text-sm font-bold transition-all"
+                className="relative overflow-hidden hidden lg:inline-flex items-center gap-1.5 h-10 px-4.5 rounded-full bg-gradient-to-r from-[#EEF4FF] via-white to-[#E0F2FE] text-[#1565D8] hover:from-[#0936C4] hover:via-[#1565D8] hover:to-[#0EA5E9] hover:text-white border border-[#93C5FD] hover:border-transparent text-xs sm:text-sm font-extrabold shadow-[0_6px_16px_-6px_rgba(21,101,216,0.28),inset_0_1px_0_rgba(255,255,255,0.9)] hover:shadow-[0_12px_26px_-6px_rgba(21,101,216,0.52)] hover:-translate-y-0.5 active:scale-[0.97] transition-all duration-200"
               >
                 <ShieldCheck size={15} />
                 <span>Admin Panel</span>
@@ -183,7 +183,7 @@ export function SiteHeader() {
             ) : (
               <Link
                 href={hostHref}
-                className="hidden lg:inline-flex items-center gap-1.5 h-10 px-4 rounded-full bg-[#EEF4FF] text-[#1565D8] hover:bg-[#1565D8] hover:text-white border-2 border-[#1565D8]/45 hover:border-[#1565D8] text-xs sm:text-sm font-bold whitespace-nowrap shrink-0 transition-all"
+                className="relative overflow-hidden hidden lg:inline-flex items-center gap-1.5 h-10 px-4.5 rounded-full bg-gradient-to-r from-[#EEF4FF] via-white to-[#E0F2FE] text-[#1565D8] hover:from-[#0936C4] hover:via-[#1565D8] hover:to-[#0EA5E9] hover:text-white border border-[#93C5FD] hover:border-transparent text-xs sm:text-sm font-extrabold whitespace-nowrap shrink-0 shadow-[0_6px_16px_-6px_rgba(21,101,216,0.28),inset_0_1px_0_rgba(255,255,255,0.9)] hover:shadow-[0_12px_26px_-6px_rgba(21,101,216,0.52)] hover:-translate-y-0.5 active:scale-[0.97] transition-all duration-200 before:content-[''] before:pointer-events-none before:absolute before:inset-y-0 before:-left-1/3 before:w-1/3 before:-skew-x-12 before:bg-gradient-to-r before:from-transparent before:via-white/35 before:to-transparent before:transition-transform before:duration-500 hover:before:translate-x-[420%]"
               >
                 <Plus size={15} />
                 <span>Host a Hackathon</span>
@@ -376,13 +376,13 @@ export function SiteHeader() {
               <div className="flex items-center gap-1.5 sm:gap-2">
                 <Link
                   href="/login"
-                  className="inline-flex items-center px-3 sm:px-4 h-9 sm:h-10 rounded-full border-2 border-[#DCE9FF] bg-white hover:border-[#1565D8] hover:bg-[#EEF4FF] text-xs sm:text-sm font-bold text-[#1565D8] shadow-xs hover:-translate-y-0.5 transition-all whitespace-nowrap"
+                  className="inline-flex items-center px-3.5 sm:px-4.5 h-9 sm:h-10 rounded-full border border-[#B3D1FF] bg-gradient-to-b from-white to-[#F4F8FF] hover:border-[#1565D8] hover:from-[#EEF4FF] hover:to-white text-xs sm:text-sm font-extrabold text-[#1565D8] shadow-[0_4px_12px_-4px_rgba(21,101,216,0.18),inset_0_1px_0_rgba(255,255,255,0.9)] hover:shadow-[0_10px_22px_-6px_rgba(21,101,216,0.3)] hover:-translate-y-0.5 active:scale-[0.97] transition-all duration-200 whitespace-nowrap"
                 >
                   Log in
                 </Link>
                 <Link
                   href="/signup"
-                  className="inline-flex items-center gap-1.5 px-3.5 sm:px-4.5 h-9 sm:h-10 rounded-full bg-gradient-to-r from-[#0B3FD9] via-[#1A5CFF] to-[#0EA5E9] hover:from-[#0832B3] hover:to-[#0284C7] text-white text-xs sm:text-sm font-bold shadow-[0_8px_20px_-5px_rgba(26,92,255,0.5),inset_0_1px_0_rgba(255,255,255,0.28)] hover:shadow-[0_12px_26px_-5px_rgba(26,92,255,0.65)] hover:-translate-y-0.5 active:scale-[0.97] transition-all whitespace-nowrap"
+                  className="relative overflow-hidden inline-flex items-center gap-1.5 px-4 sm:px-5 h-9 sm:h-10 rounded-full bg-gradient-to-r from-[#0936C4] via-[#1565D8] to-[#0EA5E9] hover:from-[#072B9E] hover:via-[#1252B3] hover:to-[#0284C7] text-white text-xs sm:text-sm font-extrabold border border-[#1D4ED8]/70 shadow-[0_10px_24px_-6px_rgba(21,101,216,0.58),inset_0_1px_0_rgba(255,255,255,0.42),inset_0_-2px_0_rgba(9,54,196,0.26)] hover:shadow-[0_14px_30px_-6px_rgba(21,101,216,0.72),0_0_0_3px_rgba(21,101,216,0.14)] hover:-translate-y-0.5 active:scale-[0.97] transition-all duration-200 whitespace-nowrap before:content-[''] before:pointer-events-none before:absolute before:inset-y-0 before:-left-1/3 before:w-1/3 before:-skew-x-12 before:bg-gradient-to-r before:from-transparent before:via-white/30 before:to-transparent before:transition-transform before:duration-500 hover:before:translate-x-[420%]"
                 >
                   <UserPlus size={14} className="hidden xs:inline" />
                   <span>Sign up</span>
