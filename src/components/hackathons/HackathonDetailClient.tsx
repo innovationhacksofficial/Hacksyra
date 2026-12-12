@@ -46,7 +46,7 @@ import { sortByTime, useHackathonBySlug } from "@/lib/data/hooks";
 import { useLiveDoc, useLiveQuery } from "@/lib/data/live";
 import { api } from "@/lib/api-client";
 import { computeLiveStatus, isRegistrationOpenAt, isSubmissionOpenAt } from "@/lib/domain/status";
-import { formatInZone, toDate, viewerTimeZone, zoneAbbr } from "@/lib/domain/dates";
+import { formatInZone, toDate, toMillis, viewerTimeZone, zoneAbbr } from "@/lib/domain/dates";
 import { buildIcsContent, googleCalendarUrl } from "@/lib/domain/calendar";
 import { formatMajor, formatMoney } from "@/lib/domain/money";
 import { computeRegistrationFeeBreakdown } from "@/lib/payments/pricing";
@@ -741,6 +741,8 @@ export function HackathonDetailClient({ slug }: { slug: string }) {
   const liveStatus = computeLiveStatus(h);
   const regOpen = isRegistrationOpenAt(h);
   const subOpen = isSubmissionOpenAt(h);
+  const regOpenMs = toMillis(h.registrationOpenDate);
+  const regUpcoming = regOpenMs != null && Date.now() < regOpenMs;
   const localTz = viewerTimeZone();
   const eventTz = h.eventTimezone || "Asia/Kolkata";
   const gcalUrl = googleCalendarUrl({
@@ -822,8 +824,24 @@ export function HackathonDetailClient({ slug }: { slug: string }) {
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
             <div className="lg:col-span-8 space-y-4">
               {h.coverImage && (
-                <div className="relative h-48 sm:h-64 w-full rounded-2xl overflow-hidden border border-slate-200 shadow-xs">
-                  <Image src={h.coverImage} alt={h.name} fill priority className="object-cover" />
+                <div className="relative w-full rounded-2xl overflow-hidden border border-[#DCE9FF] bg-gradient-to-br from-[#F8FBFF] via-white to-[#EEF4FF] shadow-xs">
+                  <Image
+                    src={h.coverImage}
+                    alt=""
+                    fill
+                    aria-hidden="true"
+                    className="object-cover scale-110 blur-2xl opacity-20 pointer-events-none select-none"
+                  />
+                  <div className="relative z-10 flex items-center justify-center w-full">
+                    <Image
+                      src={h.coverImage}
+                      alt={h.name}
+                      width={1200}
+                      height={675}
+                      priority
+                      className="w-full h-auto max-h-[420px] object-contain"
+                    />
+                  </div>
                 </div>
               )}
 
@@ -962,10 +980,20 @@ export function HackathonDetailClient({ slug }: { slug: string }) {
 
               <div className="p-3 rounded-2xl bg-slate-50/90 border border-slate-200/80 space-y-2">
                 <p className="text-[11px] font-bold uppercase tracking-wide text-slate-500">
-                  {liveStatus === "ongoing" ? "Submissions close in" : "Registration closes in"}
+                  {regUpcoming
+                    ? "Registration opens in"
+                    : liveStatus === "ongoing"
+                      ? "Submissions close in"
+                      : "Registration closes in"}
                 </p>
                 <Countdown
-                  target={liveStatus === "ongoing" ? h.submissionCloseDate : h.registrationCloseDate}
+                  target={
+                    regUpcoming
+                      ? h.registrationOpenDate
+                      : liveStatus === "ongoing"
+                        ? h.submissionCloseDate
+                        : h.registrationCloseDate
+                  }
                   compact={false}
                 />
               </div>
@@ -1009,6 +1037,11 @@ export function HackathonDetailClient({ slug }: { slug: string }) {
                     ? "Register Now"
                     : `Register Now · ${formatMoney(feeBreakdown.ticketTotal, h.currency || "INR")}`}
                 </Button>
+              ) : regUpcoming ? (
+                <div className="w-full min-h-[46px] px-5 py-2.5 rounded-full bg-gradient-to-r from-amber-50 via-[#EEF4FF] to-sky-50 border border-[#B3D1FF] text-slate-900 flex items-center justify-center gap-2 text-xs sm:text-sm font-extrabold shadow-2xs">
+                  <Clock size={15} className="text-[#1565D8] shrink-0" />
+                  <span>Upcoming · Registration Opens {formatInZone(toDate(h.registrationOpenDate), localTz)}</span>
+                </div>
               ) : (
                 <Button disabled className="w-full !rounded-full" variant="secondary">
                   Registration Closed

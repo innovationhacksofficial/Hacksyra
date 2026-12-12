@@ -209,7 +209,7 @@ function HorizontalHackathonRow({
                   {h.technologies!.slice(0, 3).map((tech) => (
                     <span
                       key={tech}
-                      className="px-2 py-0.5 rounded-md bg-[#EEF4FF] border border-[#C7DCFF] text-[#1565D8] text-[11px] font-semibold"
+                      className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-gradient-to-r from-[#EEF4FF] to-[#E0F2FE] border border-[#93C5FD] text-[#0F52B0] text-[11px] font-bold shadow-[0_2px_8px_-3px_rgba(21,101,216,0.22)]"
                     >
                       {tech}
                     </span>

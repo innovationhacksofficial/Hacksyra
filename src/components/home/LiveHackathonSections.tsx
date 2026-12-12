@@ -17,6 +17,11 @@ import {
   Users,
   Calendar,
   Building2,
+  Sparkles,
+  Blocks,
+  ShieldCheck,
+  Wallet,
+  Code2,
 } from "lucide-react";
 import { useListedHackathons } from "@/lib/data/hooks";
 import { computeLiveStatus } from "@/lib/domain/status";
@@ -80,6 +85,20 @@ function getTimeRemainingBadge(h: WithId<Hackathon>, now: number): { label: stri
       tone: "bg-gradient-to-r from-violet-600 to-indigo-600 text-white shadow-[0_4px_12px_-2px_rgba(124,58,237,0.4)]",
     };
   }
+  if (status === "published") {
+    const openMs = toMillis(h.registrationOpenDate);
+    if (openMs && openMs > now) {
+      const daysToOpen = Math.max(1, Math.ceil((openMs - now) / 86_400_000));
+      return {
+        label: `Upcoming · Opens in ${daysToOpen}d`,
+        tone: "bg-gradient-to-r from-amber-500 via-orange-500 to-amber-500 text-white shadow-[0_4px_12px_-2px_rgba(245,158,11,0.45)]",
+      };
+    }
+    return {
+      label: "Upcoming",
+      tone: "bg-gradient-to-r from-amber-500 to-orange-500 text-white shadow-[0_4px_12px_-2px_rgba(245,158,11,0.45)]",
+    };
+  }
   const targetMs =
     status === "ongoing" || status === "registration_closed"
       ? toMillis(h.submissionCloseDate) ?? toMillis(h.endDate)
@@ -106,6 +125,49 @@ function getTimeRemainingBadge(h: WithId<Hackathon>, now: number): { label: stri
       diffDays <= 3
         ? "bg-gradient-to-r from-rose-500 to-pink-600 text-white shadow-[0_4px_12px_-2px_rgba(244,63,94,0.4)]"
         : "bg-gradient-to-r from-emerald-500 to-teal-600 text-white shadow-[0_4px_12px_-2px_rgba(16,185,129,0.4)]",
+  };
+}
+
+function formatCategoryTag(raw: string): { label: string; style: string; icon: "ai" | "web3" | "fintech" | "security" | "default" } {
+  const key = raw.trim().toLowerCase().replace(/[\s-]+/g, "_");
+  if (key === "ai_ml" || key === "ai" || key === "ml") {
+    return {
+      label: "AI & ML",
+      style:
+        "bg-gradient-to-r from-[#EEF2FF] via-[#E0E7FF] to-[#DBEAFE] border-[#818CF8]/60 text-[#3730A3] shadow-[0_4px_12px_-4px_rgba(79,70,229,0.35)]",
+      icon: "ai",
+    };
+  }
+  if (key === "web3" || key === "blockchain" || key === "crypto") {
+    return {
+      label: "Web3",
+      style:
+        "bg-gradient-to-r from-violet-50 via-purple-50 to-fuchsia-50 border-violet-300 text-violet-700 shadow-[0_4px_12px_-4px_rgba(124,58,237,0.35)]",
+      icon: "web3",
+    };
+  }
+  if (key === "fintech") {
+    return {
+      label: "FinTech",
+      style:
+        "bg-gradient-to-r from-emerald-50 to-teal-50 border-emerald-300 text-emerald-800 shadow-[0_4px_12px_-4px_rgba(5,150,105,0.28)]",
+      icon: "fintech",
+    };
+  }
+  if (key === "cybersecurity") {
+    return {
+      label: "Cybersecurity",
+      style:
+        "bg-gradient-to-r from-slate-100 to-blue-50 border-slate-300 text-slate-800 shadow-[0_4px_12px_-4px_rgba(15,23,42,0.2)]",
+      icon: "security",
+    };
+  }
+  const cleanLabel = raw.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+  return {
+    label: cleanLabel,
+    style:
+      "bg-gradient-to-r from-[#EEF4FF] to-[#E0F2FE] border-[#93C5FD] text-[#0F52B0] shadow-[0_4px_10px_-4px_rgba(21,101,216,0.25)]",
+    icon: "default",
   };
 }
 
@@ -137,8 +199,10 @@ function HackathonRowCard({ hackathon: h }: { hackathon: WithId<Hackathon> }) {
         ? "from-violet-500 via-indigo-600 to-blue-600"
         : "from-[#1A5CFF] via-[#0284C7] to-emerald-500";
 
-  const domainTag = h.category.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
-  const tags = Array.from(new Set([domainTag, ...(h.technologies ?? [])])).slice(0, 3);
+  const primaryTag = formatCategoryTag(h.category);
+  const extraTags = (h.technologies ?? [])
+    .filter((t) => t.trim().toLowerCase() !== primaryTag.label.toLowerCase() && t.trim().toLowerCase() !== h.category.toLowerCase())
+    .slice(0, 2);
 
   return (
     <Link
@@ -232,14 +296,27 @@ function HackathonRowCard({ hackathon: h }: { hackathon: WithId<Hackathon> }) {
             </div>
 
             <div className="flex flex-wrap items-center gap-1.5">
-              {tags.map((t) => (
-                <span
-                  key={t}
-                  className="px-2.5 py-0.5 rounded-full bg-[#EEF4FF]/80 border border-[#DCE9FF] text-[#1565D8] text-[11px] font-semibold"
-                >
-                  {t}
-                </span>
-              ))}
+              <span
+                className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full border text-[11px] font-extrabold tracking-wide ${primaryTag.style}`}
+              >
+                {primaryTag.icon === "ai" && <Sparkles size={11} className="shrink-0" />}
+                {primaryTag.icon === "web3" && <Blocks size={11} className="shrink-0" />}
+                {primaryTag.icon === "fintech" && <Wallet size={11} className="shrink-0" />}
+                {primaryTag.icon === "security" && <ShieldCheck size={11} className="shrink-0" />}
+                {primaryTag.icon === "default" && <Code2 size={11} className="shrink-0" />}
+                <span>{primaryTag.label}</span>
+              </span>
+              {extraTags.map((t) => {
+                const styled = formatCategoryTag(t);
+                return (
+                  <span
+                    key={t}
+                    className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full border text-[11px] font-bold ${styled.style}`}
+                  >
+                    {styled.label}
+                  </span>
+                );
+              })}
             </div>
           </div>
 
