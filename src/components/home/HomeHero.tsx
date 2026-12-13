@@ -151,14 +151,14 @@ export function HomeHero() {
             {/* Layered electric-blue gradient border & crisp white hairline mat */}
             <div className="relative p-[3px] rounded-[28px] bg-gradient-to-br from-[#60A5FA] via-[#1A5CFF] to-[#0284C7] shadow-[0_18px_42px_-14px_rgba(26,92,255,0.38),0_8px_20px_-8px_rgba(10,26,58,0.22)]">
               <div className="p-[3px] rounded-[25px] bg-white">
-                <div className="relative rounded-[22px] overflow-hidden bg-slate-900 ring-1 ring-[#1565D8]/20 aspect-[16/10] sm:aspect-[16/9]">
+                <div className="relative rounded-[22px] overflow-hidden bg-slate-900 ring-1 ring-[#1565D8]/20 aspect-video">
                   <Image
-                    src="/images/hacksyra_welcome_2026.png"
-                    alt="WELCOME HACKERS — HACKSYRA 2026 Global Hackathon Platform"
+                    src="/images/hacksyra_global_team_2026.png"
+                    alt="HACKSYRA 2026 — Global Hackathon Platform"
                     fill
                     priority
                     sizes="(max-width: 1024px) 100vw, 45vw"
-                    className="object-cover object-top"
+                    className="object-cover object-center"
                   />
                 </div>
               </div>
