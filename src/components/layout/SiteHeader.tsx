@@ -175,17 +175,17 @@ export function SiteHeader() {
             {isAdmin ? (
               <Link
                 href="/admin"
-                className="relative overflow-hidden hidden lg:inline-flex items-center gap-1.5 h-10 px-4.5 rounded-full bg-gradient-to-r from-[#EEF4FF] via-white to-[#E0F2FE] text-[#1565D8] hover:from-[#0936C4] hover:via-[#1565D8] hover:to-[#0EA5E9] hover:text-white border border-[#93C5FD] hover:border-transparent text-xs sm:text-sm font-extrabold whitespace-nowrap shrink-0 shadow-[0_6px_16px_-6px_rgba(21,101,216,0.28),inset_0_1px_0_rgba(255,255,255,0.9)] hover:shadow-[0_12px_26px_-6px_rgba(21,101,216,0.52)] hover:-translate-y-0.5 active:scale-[0.97] transition-[transform,background-color,border-color,color] duration-200"
+                className="relative overflow-hidden hidden lg:inline-flex items-center justify-center gap-2 h-10 px-5 rounded-full bg-gradient-to-r from-[#EEF4FF] via-white to-[#E0F2FE] text-[#1565D8] hover:from-[#0936C4] hover:via-[#1565D8] hover:to-[#0EA5E9] hover:text-white border border-[#93C5FD] hover:border-transparent text-xs sm:text-sm font-extrabold whitespace-nowrap shrink-0 shadow-[0_6px_16px_-6px_rgba(21,101,216,0.28),inset_0_1px_0_rgba(255,255,255,0.9)] hover:shadow-[0_12px_26px_-6px_rgba(21,101,216,0.52)] hover:-translate-y-0.5 active:scale-[0.97] transition-[transform,background-color,border-color,color] duration-200"
               >
-                <ShieldCheck size={15} />
+                <ShieldCheck size={15} className="shrink-0" />
                 <span>Admin Panel</span>
               </Link>
             ) : (
               <Link
                 href={hostHref}
-                className="relative overflow-hidden hidden lg:inline-flex items-center gap-1.5 h-10 px-4.5 rounded-full bg-gradient-to-r from-[#EEF4FF] via-white to-[#E0F2FE] text-[#1565D8] hover:from-[#0936C4] hover:via-[#1565D8] hover:to-[#0EA5E9] hover:text-white border border-[#93C5FD] hover:border-transparent text-xs sm:text-sm font-extrabold whitespace-nowrap shrink-0 shadow-[0_6px_16px_-6px_rgba(21,101,216,0.28),inset_0_1px_0_rgba(255,255,255,0.9)] hover:shadow-[0_12px_26px_-6px_rgba(21,101,216,0.52)] hover:-translate-y-0.5 active:scale-[0.97] transition-[transform,background-color,border-color,color] duration-200 before:content-[''] before:pointer-events-none before:absolute before:inset-y-0 before:-left-1/3 before:w-1/3 before:-skew-x-12 before:bg-gradient-to-r before:from-transparent before:via-white/35 before:to-transparent before:transition-transform before:duration-500 hover:before:translate-x-[420%]"
+                className="relative overflow-hidden hidden lg:inline-flex items-center justify-center gap-2 h-10 px-5 rounded-full bg-gradient-to-r from-[#EEF4FF] via-white to-[#E0F2FE] text-[#1565D8] hover:from-[#0936C4] hover:via-[#1565D8] hover:to-[#0EA5E9] hover:text-white border border-[#93C5FD] hover:border-transparent text-xs sm:text-sm font-extrabold whitespace-nowrap shrink-0 shadow-[0_6px_16px_-6px_rgba(21,101,216,0.28),inset_0_1px_0_rgba(255,255,255,0.9)] hover:shadow-[0_12px_26px_-6px_rgba(21,101,216,0.52)] hover:-translate-y-0.5 active:scale-[0.97] transition-[transform,background-color,border-color,color] duration-200 before:content-[''] before:pointer-events-none before:absolute before:inset-y-0 before:-left-1/3 before:w-1/3 before:-skew-x-12 before:bg-gradient-to-r before:from-transparent before:via-white/35 before:to-transparent before:transition-transform before:duration-500 hover:before:translate-x-[420%]"
               >
-                <Plus size={15} />
+                <Plus size={15} className="shrink-0" />
                 <span>Host a Hackathon</span>
               </Link>
             )}
@@ -376,7 +376,7 @@ export function SiteHeader() {
               <div className="flex items-center gap-1.5 sm:gap-2">
                 <Link
                   href="/login"
-                  className="inline-flex items-center px-3.5 sm:px-4.5 h-9 sm:h-10 rounded-full border border-[#B3D1FF] bg-gradient-to-b from-white to-[#F4F8FF] hover:border-[#1565D8] hover:from-[#EEF4FF] hover:to-white text-xs sm:text-sm font-extrabold text-[#1565D8] shadow-[0_4px_12px_-4px_rgba(21,101,216,0.18),inset_0_1px_0_rgba(255,255,255,0.9)] hover:shadow-[0_10px_22px_-6px_rgba(21,101,216,0.3)] hover:-translate-y-0.5 active:scale-[0.97] transition-all duration-200 whitespace-nowrap"
+                  className="inline-flex items-center px-4 sm:px-5 h-9 sm:h-10 rounded-full border border-[#B3D1FF] bg-gradient-to-b from-white to-[#F4F8FF] hover:border-[#1565D8] hover:from-[#EEF4FF] hover:to-white text-xs sm:text-sm font-extrabold text-[#1565D8] shadow-[0_4px_12px_-4px_rgba(21,101,216,0.18),inset_0_1px_0_rgba(255,255,255,0.9)] hover:shadow-[0_10px_22px_-6px_rgba(21,101,216,0.3)] hover:-translate-y-0.5 active:scale-[0.97] transition-all duration-200 whitespace-nowrap"
                 >
                   Log in
                 </Link>
