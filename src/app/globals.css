@@ -113,7 +113,7 @@
 @layer components {
   /* === CONTAINER (Phone → Tablet → Laptop → TV) === */
   .container-app {
-    @apply w-full max-w-[1600px] 3xl:max-w-[1760px] mx-auto px-4 sm:px-6 lg:px-6 xl:px-8 3xl:px-10;
+    @apply w-full max-w-[1220px] 2xl:max-w-[1300px] 3xl:max-w-[1440px] mx-auto px-5 sm:px-8 lg:px-10;
   }
 
   /* === BUTTONS === */
@@ -325,14 +325,15 @@
 
   /* === PROSE === */
   .prose-hacksyra {
-    @apply text-slate-700 leading-relaxed text-[15px] sm:text-base;
+    @apply text-slate-700 leading-[1.75] text-[15px] sm:text-base;
   }
-  .prose-hacksyra h1 { @apply text-2xl font-display font-bold text-slate-900 mt-6 mb-3; }
-  .prose-hacksyra h2 { @apply text-xl font-display font-bold text-slate-900 mt-6 mb-2.5; }
-  .prose-hacksyra h3 { @apply text-lg font-display font-semibold text-slate-900 mt-4 mb-2; }
-  .prose-hacksyra p  { @apply mb-3.5; }
-  .prose-hacksyra ul { @apply list-disc pl-5 mb-4 space-y-1.5; }
-  .prose-hacksyra ol { @apply list-decimal pl-5 mb-4 space-y-1.5; }
+  .prose-hacksyra h1 { @apply text-2xl font-display font-bold text-slate-900 mt-7 mb-3 first:mt-0; }
+  .prose-hacksyra h2 { @apply text-xl font-display font-bold text-slate-900 mt-7 mb-3 first:mt-0; }
+  .prose-hacksyra h3 { @apply text-lg font-display font-semibold text-slate-900 mt-5 mb-2 first:mt-0; }
+  .prose-hacksyra p  { @apply mb-4; }
+  .prose-hacksyra ul { @apply list-disc pl-6 mb-5 space-y-2.5; }
+  .prose-hacksyra ol { @apply list-decimal pl-6 mb-5 space-y-2.5; }
+  .prose-hacksyra li strong { @apply text-slate-900 font-semibold; }
   .prose-hacksyra a  { @apply text-[#1565D8] hover:underline font-medium; }
   .prose-hacksyra code { @apply bg-slate-100 text-[#0F52B0] px-1.5 py-0.5 rounded text-sm font-mono; }
   .prose-hacksyra pre { @apply bg-slate-900 text-slate-100 p-4 rounded-xl mb-4 overflow-x-auto text-sm; }

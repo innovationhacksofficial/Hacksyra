@@ -1189,9 +1189,9 @@ export function HackathonDetailClient({ slug }: { slug: string }) {
               </div>
             )}
 
-            <div className="space-y-6">
-              <div className="space-y-5">
-                {h.summary && <p className="text-base sm:text-lg font-medium text-slate-800 leading-relaxed">{h.summary}</p>}
+            <div className="rounded-3xl border border-slate-200/80 bg-white p-6 sm:p-8 lg:p-10 shadow-[0_8px_28px_-14px_rgba(15,23,42,0.08)]">
+              <div className="max-w-4xl space-y-5">
+                {h.summary && <p className="text-base sm:text-[17px] font-medium text-slate-800 leading-[1.7]">{h.summary}</p>}
                 <Markdown content={h.description} />
               </div>
             </div>
