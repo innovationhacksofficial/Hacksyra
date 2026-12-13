@@ -83,14 +83,14 @@ export function HackathonCard({
   return (
     <Link href={`/hackathons/${h.slug}`} className="hackathon-card group h-full">
       {/* Cover / Gradient Banner */}
-      <div className={`relative h-40 sm:h-44 w-full overflow-hidden bg-gradient-to-br ${grad}`}>
+      <div className={`relative aspect-video w-full overflow-hidden ${h.coverImage ? "bg-white border-b border-slate-100" : `bg-gradient-to-br ${grad}`}`}>
         {h.coverImage ? (
           <Image
             src={h.coverImage}
             alt={h.name}
             fill
             sizes="(max-width: 768px) 100vw, (max-width: 1280px) 50vw, 33vw"
-            className="object-cover"
+            className="object-contain"
           />
         ) : (
           <div className="absolute inset-0 flex flex-col justify-end p-4 text-white/95">

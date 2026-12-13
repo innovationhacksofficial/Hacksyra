@@ -161,8 +161,8 @@ export default function AdminReviewDetailPage() {
       </div>
 
       {h.coverImage && (
-        <div className="relative h-56 w-full rounded-2xl overflow-hidden border border-slate-200">
-          <Image src={h.coverImage} alt={h.name} fill className="object-cover" />
+        <div className="relative max-w-3xl aspect-video w-full rounded-2xl overflow-hidden border border-slate-200 bg-white">
+          <Image src={h.coverImage} alt={h.name} fill className="object-contain" />
         </div>
       )}
 

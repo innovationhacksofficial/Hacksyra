@@ -824,24 +824,15 @@ export function HackathonDetailClient({ slug }: { slug: string }) {
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
             <div className="lg:col-span-8 space-y-4">
               {h.coverImage && (
-                <div className="relative w-full rounded-2xl overflow-hidden border border-[#DCE9FF] bg-gradient-to-br from-[#F8FBFF] via-white to-[#EEF4FF] shadow-xs">
+                <div className="relative aspect-video w-full rounded-2xl overflow-hidden border border-[#DCE9FF] bg-white shadow-xs">
                   <Image
                     src={h.coverImage}
-                    alt=""
+                    alt={h.name}
                     fill
-                    aria-hidden="true"
-                    className="object-cover scale-110 blur-2xl opacity-20 pointer-events-none select-none"
+                    priority
+                    sizes="(max-width: 1024px) 100vw, 66vw"
+                    className="object-contain"
                   />
-                  <div className="relative z-10 flex items-center justify-center w-full">
-                    <Image
-                      src={h.coverImage}
-                      alt={h.name}
-                      width={1200}
-                      height={675}
-                      priority
-                      className="w-full h-auto max-h-[420px] object-contain"
-                    />
-                  </div>
                 </div>
               )}
 

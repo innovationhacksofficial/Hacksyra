@@ -175,7 +175,7 @@ export function SiteHeader() {
             {isAdmin ? (
               <Link
                 href="/admin"
-                className="relative overflow-hidden hidden lg:inline-flex items-center gap-1.5 h-10 px-4.5 rounded-full bg-gradient-to-r from-[#EEF4FF] via-white to-[#E0F2FE] text-[#1565D8] hover:from-[#0936C4] hover:via-[#1565D8] hover:to-[#0EA5E9] hover:text-white border border-[#93C5FD] hover:border-transparent text-xs sm:text-sm font-extrabold shadow-[0_6px_16px_-6px_rgba(21,101,216,0.28),inset_0_1px_0_rgba(255,255,255,0.9)] hover:shadow-[0_12px_26px_-6px_rgba(21,101,216,0.52)] hover:-translate-y-0.5 active:scale-[0.97] transition-all duration-200"
+                className="relative overflow-hidden hidden lg:inline-flex items-center gap-1.5 h-10 px-4.5 rounded-full bg-gradient-to-r from-[#EEF4FF] via-white to-[#E0F2FE] text-[#1565D8] hover:from-[#0936C4] hover:via-[#1565D8] hover:to-[#0EA5E9] hover:text-white border border-[#93C5FD] hover:border-transparent text-xs sm:text-sm font-extrabold whitespace-nowrap shrink-0 shadow-[0_6px_16px_-6px_rgba(21,101,216,0.28),inset_0_1px_0_rgba(255,255,255,0.9)] hover:shadow-[0_12px_26px_-6px_rgba(21,101,216,0.52)] hover:-translate-y-0.5 active:scale-[0.97] transition-[transform,background-color,border-color,color] duration-200"
               >
                 <ShieldCheck size={15} />
                 <span>Admin Panel</span>
@@ -183,7 +183,7 @@ export function SiteHeader() {
             ) : (
               <Link
                 href={hostHref}
-                className="relative overflow-hidden hidden lg:inline-flex items-center gap-1.5 h-10 px-4.5 rounded-full bg-gradient-to-r from-[#EEF4FF] via-white to-[#E0F2FE] text-[#1565D8] hover:from-[#0936C4] hover:via-[#1565D8] hover:to-[#0EA5E9] hover:text-white border border-[#93C5FD] hover:border-transparent text-xs sm:text-sm font-extrabold whitespace-nowrap shrink-0 shadow-[0_6px_16px_-6px_rgba(21,101,216,0.28),inset_0_1px_0_rgba(255,255,255,0.9)] hover:shadow-[0_12px_26px_-6px_rgba(21,101,216,0.52)] hover:-translate-y-0.5 active:scale-[0.97] transition-all duration-200 before:content-[''] before:pointer-events-none before:absolute before:inset-y-0 before:-left-1/3 before:w-1/3 before:-skew-x-12 before:bg-gradient-to-r before:from-transparent before:via-white/35 before:to-transparent before:transition-transform before:duration-500 hover:before:translate-x-[420%]"
+                className="relative overflow-hidden hidden lg:inline-flex items-center gap-1.5 h-10 px-4.5 rounded-full bg-gradient-to-r from-[#EEF4FF] via-white to-[#E0F2FE] text-[#1565D8] hover:from-[#0936C4] hover:via-[#1565D8] hover:to-[#0EA5E9] hover:text-white border border-[#93C5FD] hover:border-transparent text-xs sm:text-sm font-extrabold whitespace-nowrap shrink-0 shadow-[0_6px_16px_-6px_rgba(21,101,216,0.28),inset_0_1px_0_rgba(255,255,255,0.9)] hover:shadow-[0_12px_26px_-6px_rgba(21,101,216,0.52)] hover:-translate-y-0.5 active:scale-[0.97] transition-[transform,background-color,border-color,color] duration-200 before:content-[''] before:pointer-events-none before:absolute before:inset-y-0 before:-left-1/3 before:w-1/3 before:-skew-x-12 before:bg-gradient-to-r before:from-transparent before:via-white/35 before:to-transparent before:transition-transform before:duration-500 hover:before:translate-x-[420%]"
               >
                 <Plus size={15} />
                 <span>Host a Hackathon</span>

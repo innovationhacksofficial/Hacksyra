@@ -159,12 +159,12 @@ function ProjectsGalleryInner() {
                 className="group card-hover overflow-hidden flex flex-col justify-between bg-white"
               >
                 <div>
-                  <div className="relative h-40 w-full bg-gradient-to-br from-[#0A2540] via-[#0F3C70] to-[#1565D8] overflow-hidden">
+                  <div className={`relative aspect-video w-full overflow-hidden ${previewImg && !ytId ? "bg-white border-b border-slate-100" : "bg-gradient-to-br from-[#0A2540] via-[#0F3C70] to-[#1565D8]"}`}>
                     {previewImg ? (
                       <img
                         src={previewImg}
                         alt={p.title}
-                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                        className={`w-full h-full ${ytId ? "object-cover" : "object-contain"}`}
                       />
                     ) : (
                       <div className="w-full h-full flex items-center justify-center text-white/85">

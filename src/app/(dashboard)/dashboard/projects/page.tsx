@@ -235,8 +235,8 @@ export default function MyProjectsPage() {
             <div key={p.id} className="card overflow-hidden flex flex-col justify-between">
               <div>
                 {p.coverImage && (
-                  <div className="relative h-36 w-full bg-slate-100">
-                    <Image src={p.coverImage} alt={p.title} fill className="object-cover" />
+                  <div className="relative aspect-video w-full bg-white border-b border-slate-100">
+                    <Image src={p.coverImage} alt={p.title} fill className="object-contain" />
                   </div>
                 )}
                 <div className="p-5 space-y-2.5">

@@ -216,16 +216,22 @@ function HackathonRowCard({ hackathon: h }: { hackathon: WithId<Hackathon> }) {
       />
 
       <div className="grid grid-cols-1 lg:grid-cols-12 items-center gap-5 lg:gap-6">
-        {/* Left: Square Thumbnail + Title & Live Metrics */}
+        {/* Left: Thumbnail (1:1 logo or 16:9 cover fallback) + Title & Live Metrics */}
         <div className="lg:col-span-8 flex flex-col sm:flex-row sm:items-center gap-4 sm:gap-5 min-w-0">
-          <div className="relative w-24 h-24 sm:w-28 sm:h-28 aspect-square rounded-2xl overflow-hidden border border-[#DCE9FF] bg-gradient-to-br from-[#EEF4FF] to-[#DCE9FF] shrink-0 shadow-xs">
+          <div
+            className={`relative rounded-2xl overflow-hidden border border-[#DCE9FF] bg-white shrink-0 shadow-xs ${
+              !h.logoImage && h.coverImage
+                ? "w-full sm:w-44 aspect-video"
+                : "w-24 h-24 sm:w-28 sm:h-28 aspect-square"
+            }`}
+          >
             {h.logoImage || h.coverImage ? (
               <Image
                 src={h.logoImage || h.coverImage || ""}
                 alt={h.name}
                 fill
-                sizes="(max-width: 640px) 96px, 112px"
-                className="object-cover group-hover:scale-105 transition-transform duration-300"
+                sizes="(max-width: 640px) 100vw, 176px"
+                className="object-contain p-0.5"
               />
             ) : (
               <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-[#1A5CFF] to-[#0B3FD9] text-white font-display font-extrabold text-xl">

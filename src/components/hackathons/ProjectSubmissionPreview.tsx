@@ -232,26 +232,47 @@ export function ProjectShowcaseView({
 
   return (
     <div className="w-full min-h-[calc(100vh-68px)] bg-white">
-      {/* Full-width Hero Banner (uses organizer-uploaded hackathon banner when available) */}
-      <div className="relative w-full overflow-hidden bg-gradient-to-br from-[#0A3D52] via-[#0E4C66] to-[#083042] text-white">
-        {effectiveBanner && (
-          <>
-            <img
-              src={effectiveBanner}
-              alt={`${projectName || "Project"} banner`}
-              className="absolute inset-0 w-full h-full object-cover"
-            />
-            <div className="absolute inset-0 bg-gradient-to-b from-slate-950/65 via-slate-950/55 to-slate-950/75" />
-          </>
-        )}
-        <div className="relative z-10 max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-16 text-center space-y-3">
-          <h1 className="font-display font-extrabold text-3xl sm:text-5xl tracking-tight text-white drop-shadow-sm">
-            {projectName || "Untitled Project"}
-          </h1>
-          {shortDescription && (
-            <p className="text-sm sm:text-lg text-slate-100/95 max-w-3xl mx-auto leading-relaxed drop-shadow-sm">
-              {shortDescription}
-            </p>
+      {/* Hero Header (clean split alignment so banner never clips or clashes with project title) */}
+      <div className="w-full border-b border-slate-200 bg-gradient-to-br from-[#F8FBFF] via-white to-[#EEF4FF]">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10">
+          {effectiveBanner ? (
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-center">
+              <div className="lg:col-span-5">
+                <div className="relative aspect-video w-full rounded-2xl overflow-hidden border border-[#DCE9FF] bg-white shadow-sm">
+                  <img
+                    src={effectiveBanner}
+                    alt={`${projectName || "Project"} hackathon banner`}
+                    className="w-full h-full object-contain"
+                  />
+                </div>
+              </div>
+              <div className="lg:col-span-7 space-y-2.5 text-center lg:text-left">
+                {submittedHackathons[0]?.hackathonName && (
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white border border-[#DCE9FF] text-[#1565D8] text-xs font-bold">
+                    <Trophy size={12} /> {submittedHackathons[0].hackathonName}
+                  </span>
+                )}
+                <h1 className="font-display font-extrabold text-2xl sm:text-4xl tracking-tight text-slate-900">
+                  {projectName || "Untitled Project"}
+                </h1>
+                {shortDescription && (
+                  <p className="text-sm sm:text-base text-slate-600 leading-relaxed max-w-2xl mx-auto lg:mx-0">
+                    {shortDescription}
+                  </p>
+                )}
+              </div>
+            </div>
+          ) : (
+            <div className="text-center space-y-2.5 max-w-3xl mx-auto py-4">
+              <h1 className="font-display font-extrabold text-3xl sm:text-5xl tracking-tight text-slate-900">
+                {projectName || "Untitled Project"}
+              </h1>
+              {shortDescription && (
+                <p className="text-sm sm:text-lg text-slate-600 leading-relaxed">
+                  {shortDescription}
+                </p>
+              )}
+            </div>
           )}
         </div>
       </div>

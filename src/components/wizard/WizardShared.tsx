@@ -153,9 +153,9 @@ export function ImageUploader({
             </div>
           </div>
         ) : aspect === "aspect-square" ? (
-          <div className="h-40 w-full rounded-2xl border border-[#DCE9FF] bg-[#F8FBFF] p-4 flex items-center gap-4">
+          <div className="min-h-[160px] w-full rounded-2xl border border-[#DCE9FF] bg-[#F8FBFF] p-4 flex items-center gap-4">
             <div className="relative w-28 h-28 sm:w-32 sm:h-32 aspect-square rounded-2xl overflow-hidden border border-slate-200 bg-white shrink-0 shadow-xs">
-              <Image src={value} alt={label} fill className="object-cover" />
+              <Image src={value} alt={label} fill className="object-contain p-1" />
             </div>
             <div className="min-w-0 flex-1 space-y-2.5">
               <div>
@@ -181,8 +181,8 @@ export function ImageUploader({
             </div>
           </div>
         ) : (
-          <div className={`relative ${aspect === "aspect-[16/9]" ? "h-40" : aspect} max-h-48 w-full rounded-2xl overflow-hidden border border-slate-200 bg-slate-100 group`}>
-            <Image src={value} alt={label} fill className="object-cover" />
+          <div className={`relative ${aspect === "aspect-[16/9]" ? "aspect-video" : aspect} w-full rounded-2xl overflow-hidden border border-slate-200 bg-white group`}>
+            <Image src={value} alt={label} fill className="object-contain" />
             <div className="absolute top-2.5 right-2.5 flex items-center gap-1.5">
               <label className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-white/90 hover:bg-white text-slate-800 text-[11px] font-bold shadow-xs cursor-pointer transition-colors">
                 <RefreshCw size={11} /> {progress != null ? `${progress}%` : "Replace"}
@@ -202,7 +202,7 @@ export function ImageUploader({
       ) : (
         <label
           className={`flex items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-slate-200 hover:border-[#1565D8]/60 bg-slate-50/70 hover:bg-[#EEF4FF]/30 cursor-pointer transition-colors text-center ${
-            compact ? "px-4 py-3.5 flex-row" : "p-6 flex-col h-40"
+            compact ? "px-4 py-3.5 flex-row" : aspect === "aspect-[16/9]" ? "p-6 flex-col aspect-video" : "p-6 flex-col h-40"
           }`}
         >
           <UploadCloud size={20} className="text-[#1565D8] shrink-0" />

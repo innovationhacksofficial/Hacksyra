@@ -116,18 +116,22 @@ function HorizontalHackathonRow({
       />
       <div className="p-5 sm:p-6 pl-6 sm:pl-7 grid grid-cols-1 lg:grid-cols-12 gap-5 items-center">
         {/* Left Thumbnail + Main Title/Stats */}
-        <div className="lg:col-span-7 flex flex-col sm:flex-row sm:items-start gap-4 min-w-0">
+        <div className="lg:col-span-7 flex flex-col sm:flex-row sm:items-center gap-4 min-w-0">
           <Link
             href={`/hackathons/${h.slug}`}
-            className="relative w-20 h-20 sm:w-24 sm:h-24 rounded-2xl overflow-hidden border border-slate-200 shrink-0 flex items-center justify-center shadow-xs bg-gradient-to-br from-[#0B3E86] to-[#1565D8]"
+            className={`relative rounded-2xl overflow-hidden border border-slate-200 shrink-0 flex items-center justify-center shadow-xs ${
+              !h.logoImage && h.coverImage
+                ? "w-full sm:w-40 aspect-video bg-white"
+                : "w-20 h-20 sm:w-24 sm:h-24 aspect-square bg-white"
+            }`}
           >
             {thumb ? (
               <Image
                 src={thumb}
                 alt={h.name}
                 fill
-                sizes="96px"
-                className="object-cover group-hover:scale-105 transition-transform duration-300"
+                sizes="(max-width: 640px) 100vw, 160px"
+                className="object-contain p-0.5"
               />
             ) : (
               <span className="font-display font-extrabold text-xl text-white tracking-wider">
