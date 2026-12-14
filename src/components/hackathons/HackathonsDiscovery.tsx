@@ -30,7 +30,7 @@ import { useListedHackathons } from "@/lib/data/hooks";
 import { useLiveQuery } from "@/lib/data/live";
 import { computeLiveStatus, isRegistrationOpenAt } from "@/lib/domain/status";
 import { formatInZone, toDate, toMillis } from "@/lib/domain/dates";
-import { formatMajor, formatMoney } from "@/lib/domain/money";
+import { formatMoney, getHackathonPrizeSummary } from "@/lib/domain/money";
 import { CATEGORIES } from "@/lib/domain/hackathon-schema";
 import { HackathonCard } from "@/components/hackathons/HackathonCard";
 import { Button, CardSkeleton, EmptyState, ErrorState, NotConfigured, Select, Sheet, useToast } from "@/components/ui";
@@ -88,8 +88,7 @@ function HorizontalHackathonRow({
   const status = computeLiveStatus(h, nowMs || undefined);
   const regOpen = isRegistrationOpenAt(h, nowMs || undefined);
   const pill = getDeadlinePill(h, nowMs);
-  const prizePaise = h.totalPrizeInPaise ?? 0;
-  const prizeLabel = prizePaise > 0 ? formatMajor(prizePaise / 100, h.currency || "INR", true) : null;
+  const prizeSummary = getHackathonPrizeSummary(h);
   const ticketLabel = h.isFree
     ? "Free entry"
     : h.lowestTicketPriceInPaise
@@ -171,15 +170,17 @@ function HorizontalHackathonRow({
             </div>
 
             <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 text-xs sm:text-sm text-slate-700 pt-0.5">
-              <span className="inline-flex items-center gap-1.5 font-semibold text-slate-900">
-                <Trophy size={14} className="text-amber-500" />
-                {prizeLabel ? `${prizeLabel} in prizes` : ticketLabel}
+              <span className="inline-flex items-center gap-1.5 font-semibold text-slate-900 min-w-0">
+                <Trophy size={14} className="text-amber-500 shrink-0" />
+                <span className="truncate max-w-[260px] sm:max-w-[340px]">
+                  {prizeSummary.listingText || ticketLabel}
+                </span>
               </span>
               <span className="inline-flex items-center gap-1.5 text-slate-600">
                 <Users size={14} className="text-slate-400" />
                 <strong className="text-slate-900">{h.registrationCount ?? 0}</strong> participants
               </span>
-              {h.isFree && prizeLabel && (
+              {h.isFree && prizeSummary.listingText && (
                 <span className="text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
                   Free entry
                 </span>

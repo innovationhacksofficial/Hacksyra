@@ -3,6 +3,7 @@ import { adminDb, FieldValue } from "@/lib/firebase/admin";
 import { COLLECTIONS } from "@/lib/firebase/collections";
 import { sendEmail } from "@/lib/email/send";
 import { escapeHtml, renderEmail } from "@/lib/email/layout";
+import { getHackathonPrizeSummary } from "@/lib/domain/money";
 
 const INTEREST_SYNONYMS: Record<string, string[]> = {
   ai: ["ai", "ml", "machine", "learning", "llm", "genai", "deep", "nlp", "vision", "agent"],
@@ -110,7 +111,20 @@ export async function broadcastHackathonLaunchNotifications(hackathonId: string)
   const linkUrl = `/hackathons/${slug}`;
   const modeLabel = String(h.mode || "online");
   const cityLabel = h.city ? ` (${String(h.city)})` : "";
-  const prizeDisplay = String(h.totalPrizeDisplay || "Exciting Prizes");
+  const computedPrize = getHackathonPrizeSummary({
+    prizes: Array.isArray(h.prizes) ? (h.prizes as Record<string, unknown>[]) : undefined,
+    totalPrizeInPaise: typeof h.totalPrizeInPaise === "number" ? h.totalPrizeInPaise : undefined,
+    currency: typeof h.currency === "string" ? h.currency : undefined,
+    hasParticipationCertificates: Boolean(h.hasParticipationCertificates),
+  });
+  const prizeDisplay = String(
+    h.totalPrizeDisplay ||
+      (computedPrize.hasCash && computedPrize.nonCashHighlight
+        ? `${computedPrize.fullLabel} + ${computedPrize.nonCashHighlight}`
+        : computedPrize.fullLabel !== "TBA"
+          ? computedPrize.fullLabel
+          : "Exciting Prizes")
+  );
   const feeLabel = h.isFree === true ? "Free Entry" : "Paid Entry";
 
   const themes = Array.isArray(h.themes) ? (h.themes as string[]) : [];

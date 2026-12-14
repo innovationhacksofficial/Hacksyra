@@ -36,7 +36,7 @@ import { formatInZone, toDate, viewerTimeZone } from "@/lib/domain/dates";
 import { utcToZonedInput, zonedTimeToUtc } from "@/lib/domain/timezone";
 import { validateTimeline, withDerivedTimeline } from "@/lib/domain/timeline";
 import { isLive } from "@/lib/domain/status";
-import { formatMajor } from "@/lib/domain/money";
+import { formatMajor, getHackathonPrizeSummary } from "@/lib/domain/money";
 import { computeRegistrationFeeBreakdown } from "@/lib/payments/pricing";
 import { api } from "@/lib/api-client";
 import { Avatar, Button, Input, Select, StatusBadge, Textarea, useToast } from "@/components/ui";
@@ -803,6 +803,13 @@ export function Step6TracksPrizes({ data, patch }: StepProps) {
     );
   }
 
+  const prizePreview = getHackathonPrizeSummary({
+    prizes,
+    totalPrizeInPaise: data.totalPrizeInPaise,
+    currency: "INR",
+    hasParticipationCertificates: data.hasParticipationCertificates,
+  });
+
   return (
     <div className="space-y-6">
       {/* Prizes */}
@@ -810,8 +817,23 @@ export function Step6TracksPrizes({ data, patch }: StepProps) {
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <h3 className="font-display font-bold text-sm text-slate-900">Prizes *</h3>
-            <p className="text-xs text-slate-500">
-              Total cash pool: <strong className="text-[#1565D8]">{formatMajor((data.totalPrizeInPaise ?? 0) / 100)}</strong>
+            <p className="text-xs text-slate-500 flex flex-wrap items-center gap-x-2 gap-y-0.5">
+              <span>
+                Total cash pool: <strong className="text-[#1565D8]">{formatMajor((data.totalPrizeInPaise ?? 0) / 100)}</strong>
+              </span>
+              {(prizePreview.nonCashHighlight || !prizePreview.hasCash) && (
+                <>
+                  <span className="text-slate-300">·</span>
+                  <span>
+                    Shows as:{" "}
+                    <strong className="text-emerald-700">
+                      {prizePreview.hasCash && prizePreview.nonCashHighlight
+                        ? `${prizePreview.fullLabel} + ${prizePreview.nonCashHighlight}`
+                        : prizePreview.fullLabel}
+                    </strong>
+                  </span>
+                </>
+              )}
             </p>
           </div>
           <Button
@@ -989,9 +1011,21 @@ export function Step6TracksPrizes({ data, patch }: StepProps) {
               </div>
             </div>
             <Input
-              label="Prize Details / Perks (optional)"
-              placeholder="e.g. ₹50,000 + 1 Month Claude Pro + Global Remote Internship + 1 Year .com Domain"
-              hint="Tip: Separate multiple perks with + or | to show stacked highlight rows on the 3D prize podium."
+              label={
+                p.type === "non_cash"
+                  ? "Prize Item / Perks (Displayed on Event Cards & Sidebar)"
+                  : "Prize Details / Perks (optional)"
+              }
+              placeholder={
+                p.type === "non_cash"
+                  ? "e.g. Apple MacBook Pro + Cloud Credits + Swag Kit"
+                  : "e.g. ₹50,000 + 1 Month Claude Pro + Global Remote Internship + 1 Year .com Domain"
+              }
+              hint={
+                p.type === "non_cash"
+                  ? "Displayed on the hackathon card, discovery list, and Prize Pool sidebar — separate multiple perks with + or |."
+                  : "Tip: Separate multiple perks with + or | to show stacked highlight rows on the 3D prize podium."
+              }
               value={p.description || ""}
               onChange={(e) =>
                 syncPrizes(prizes.map((x) => (x.id === p.id ? { ...x, description: e.target.value } : x)))

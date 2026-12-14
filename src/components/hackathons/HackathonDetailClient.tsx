@@ -48,7 +48,7 @@ import { api } from "@/lib/api-client";
 import { computeLiveStatus, isRegistrationOpenAt, isSubmissionOpenAt } from "@/lib/domain/status";
 import { formatInZone, toDate, toMillis, viewerTimeZone, zoneAbbr } from "@/lib/domain/dates";
 import { buildIcsContent, googleCalendarUrl } from "@/lib/domain/calendar";
-import { formatMajor, formatMoney } from "@/lib/domain/money";
+import { formatMajor, formatMoney, getHackathonPrizeSummary } from "@/lib/domain/money";
 import { computeRegistrationFeeBreakdown } from "@/lib/payments/pricing";
 import { triggerWhatsAppWinnerShare } from "@/lib/domain/whatsapp";
 import {
@@ -794,16 +794,8 @@ export function HackathonDetailClient({ slug }: { slug: string }) {
     }
   }
 
-  const computedPrizePaise = (h.prizes ?? []).reduce(
-    (sum, p) =>
-      sum +
-      (p.type === "cash" && Number(p.cashAmount) > 0
-        ? Math.round(Number(p.cashAmount) * Math.max(1, Number(p.winnersCount) || 1) * 100)
-        : 0),
-    0
-  );
-  const effectivePrizePaise = computedPrizePaise > 0 ? computedPrizePaise : (h.totalPrizeInPaise ?? 0);
-  const totalPrize = formatMajor(effectivePrizePaise / 100, h.currency || "INR");
+  const prizeSummary = getHackathonPrizeSummary(h);
+  const totalPrize = prizeSummary.fullLabel;
 
   const tierPrices = (h.pricingDraft?.tiers ?? [])
     .map((t) => Number(t.price ?? 0))
@@ -951,7 +943,20 @@ export function HackathonDetailClient({ slug }: { slug: string }) {
               <div className="grid grid-cols-3 gap-2 items-start pb-3 border-b border-slate-100">
                 <div className="min-w-0">
                   <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Prize Pool</span>
-                  <p className="font-display font-extrabold text-lg sm:text-xl text-[#1565D8] truncate">{totalPrize}</p>
+                  <p
+                    className={`font-display font-extrabold text-[#1565D8] leading-tight ${
+                      prizeSummary.hasCash ? "text-lg sm:text-xl truncate" : "text-sm sm:text-base line-clamp-2"
+                    }`}
+                    title={totalPrize}
+                  >
+                    {totalPrize}
+                  </p>
+                  {prizeSummary.hasCash && prizeSummary.nonCashHighlight && (
+                    <p className="text-[11px] font-bold text-slate-600 truncate mt-0.5">+ {prizeSummary.nonCashHighlight}</p>
+                  )}
+                  {!prizeSummary.hasCash && prizeSummary.extraNonCashCount > 0 && (
+                    <p className="text-[11px] font-bold text-slate-500 mt-0.5">+{prizeSummary.extraNonCashCount} more perks</p>
+                  )}
                 </div>
                 <div className="min-w-0 text-center px-1 border-x border-slate-100">
                   <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Reg. Fee</span>
@@ -1206,7 +1211,10 @@ export function HackathonDetailClient({ slug }: { slug: string }) {
                     </h2>
                   </div>
                   <span className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-gradient-to-r from-[#1565D8] to-[#0284C7] text-white text-xs font-extrabold shadow-sm">
-                    Total Pool: {totalPrize}
+                    Total Pool:{" "}
+                    {prizeSummary.hasCash && prizeSummary.nonCashHighlight
+                      ? `${totalPrize} + ${prizeSummary.nonCashHighlight}`
+                      : totalPrize}
                   </span>
                 </div>
                 <Prizes3DShowcase

@@ -23,7 +23,7 @@ import { COLLECTIONS } from "@/lib/firebase/collections";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { useLiveQuery } from "@/lib/data/live";
 import { useMyHackathons } from "@/lib/data/hooks";
-import { formatMoney } from "@/lib/domain/money";
+import { formatMoney, getHackathonPrizeSummary } from "@/lib/domain/money";
 import { isLive } from "@/lib/domain/status";
 import {
   AnimatedNumber,
@@ -282,7 +282,7 @@ export default function OrganizerOverviewPage() {
                   </div>
                   <h3 className="font-display font-bold text-base sm:text-lg text-slate-900 truncate">{h.name || "Untitled draft"}</h3>
                   <p className="text-xs text-slate-500">
-                    {h.registrationCount ?? 0} registered · {h.submissionCount ?? 0} submissions · {formatMoney(h.totalPrizeInPaise ?? 0)} prize pool
+                    {h.registrationCount ?? 0} registered · {h.submissionCount ?? 0} submissions · {getHackathonPrizeSummary(h).fullLabel} prize pool
                   </p>
                 </div>
                 <div className="flex flex-wrap gap-2 pt-2.5 border-t border-slate-100">

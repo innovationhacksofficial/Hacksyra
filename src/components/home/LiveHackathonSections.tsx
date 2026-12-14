@@ -26,7 +26,7 @@ import {
 import { useListedHackathons } from "@/lib/data/hooks";
 import { computeLiveStatus } from "@/lib/domain/status";
 import { toDate, toMillis } from "@/lib/domain/dates";
-import { formatMajor, formatMoney } from "@/lib/domain/money";
+import { formatMoney, getHackathonPrizeSummary } from "@/lib/domain/money";
 import { CardSkeleton, EmptyState, ErrorState, NotConfigured } from "@/components/ui";
 import { useAuth } from "@/components/providers/AuthProvider";
 import type { Hackathon } from "@/types";
@@ -176,13 +176,7 @@ function HackathonRowCard({ hackathon: h }: { hackathon: WithId<Hackathon> }) {
   const status = computeLiveStatus(h, now);
   const badge = getTimeRemainingBadge(h, now);
 
-  const computedPrizePaise = (h.prizes ?? []).reduce(
-    (sum, p) => sum + (p.type === "cash" && p.cashAmount ? p.cashAmount * 100 * (p.winnersCount || 1) : 0),
-    0
-  );
-  const prizePaise = (h.totalPrizeInPaise ?? 0) > 0 ? h.totalPrizeInPaise! : computedPrizePaise;
-  const prizeText = prizePaise > 0 ? formatMajor(prizePaise / 100, h.currency || "INR", true) : "Prizes";
-  const nonCashCount = (h.prizes ?? []).filter((p) => p.type !== "cash").length;
+  const prizeSummary = getHackathonPrizeSummary(h);
 
   const ticketLabel = h.isFree
     ? "Free Entry"
@@ -274,9 +268,11 @@ function HackathonRowCard({ hackathon: h }: { hackathon: WithId<Hackathon> }) {
             </div>
 
             <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 text-xs sm:text-sm font-semibold text-slate-700">
-              <span className="inline-flex items-center gap-1.5 font-extrabold text-[#0A1A3A]">
-                <Trophy size={15} className="text-amber-500" />
-                {prizePaise > 0 ? prizeText : `${nonCashCount || 1} prizes`}
+              <span className="inline-flex items-center gap-1.5 font-extrabold text-[#0A1A3A] min-w-0">
+                <Trophy size={15} className="text-amber-500 shrink-0" />
+                <span className="truncate max-w-[230px] sm:max-w-[300px]">
+                  {prizeSummary.listingText || "Prizes"}
+                </span>
               </span>
               <span className="inline-flex items-center gap-1.5 tabular-nums text-[#4A5675]">
                 <Users size={15} className="text-[#1A5CFF]" />

@@ -8,7 +8,7 @@ import { Bookmark, MapPin, Trophy, Users, Wifi, Calendar, ArrowUpRight } from "l
 import { clientDb, firebaseReady } from "@/lib/firebase/client";
 import { COLLECTIONS } from "@/lib/firebase/collections";
 import { useAuth } from "@/components/providers/AuthProvider";
-import { formatMajor, formatMoney } from "@/lib/domain/money";
+import { formatMoney, getHackathonPrizeSummary } from "@/lib/domain/money";
 import { formatInZone, toDate } from "@/lib/domain/dates";
 import { computeLiveStatus } from "@/lib/domain/status";
 import { Countdown, StatusBadge, Avatar } from "@/components/ui";
@@ -39,8 +39,8 @@ export function HackathonCard({
   const [savingBookmark, setSavingBookmark] = useState(false);
 
   const liveStatus = computeLiveStatus(h);
-  const prizePaise = h.totalPrizeInPaise ?? 0;
-  const prizeLabel = prizePaise > 0 ? formatMajor(prizePaise / 100, h.currency || "INR", true) : null;
+  const prizeSummary = getHackathonPrizeSummary(h);
+  const prizeLabel = prizeSummary.compactLabel;
   const ticketLabel = h.isFree
     ? "Free"
     : h.lowestTicketPriceInPaise
@@ -179,8 +179,9 @@ export function HackathonCard({
         <div className="mt-auto pt-4 border-t-2 border-[#1565D8]/15 flex items-center justify-between gap-2 flex-wrap">
           <div className="flex items-center gap-3 text-xs text-slate-700">
             {prizeLabel && (
-              <span className="prize-pill">
-                <Trophy size={12} /> {prizeLabel}
+              <span className="prize-pill max-w-[190px]">
+                <Trophy size={12} className="shrink-0" />
+                <span className="truncate">{prizeLabel}</span>
               </span>
             )}
             <span className="inline-flex items-center gap-1 font-bold text-slate-800 tabular-nums">
