@@ -39,7 +39,8 @@ export const POST = route<{ id: string } extends never ? never : undefined, { id
     const desiredSlug = slugify(String(h.slug));
     const pricing: HackathonPricingDraft = h.pricingDraft ?? { isFree: true, currency: "INR", tiers: [], coupons: [] };
     const totalPrizeInPaise = ((h.prizes as { type?: string; cashAmount?: number; winnersCount?: number }[]) ?? []).reduce(
-      (sum, p) => sum + (p.type === "cash" && p.cashAmount ? Math.round(p.cashAmount * (p.winnersCount ?? 1) * 100) : 0),
+      (sum, p) =>
+        sum + (Number(p.cashAmount) > 0 ? Math.round(Number(p.cashAmount) * Math.max(1, Number(p.winnersCount) || 1) * 100) : 0),
       0
     );
     const lowestTicketPriceInPaise = pricing.isFree

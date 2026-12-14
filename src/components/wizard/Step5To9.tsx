@@ -783,7 +783,11 @@ export function Step6TracksPrizes({ data, patch }: StepProps) {
 
   function syncPrizes(nextPrizes: EmbeddedPrize[]) {
     const totalPrizeInPaise = nextPrizes.reduce(
-      (sum, p) => sum + (p.type === "cash" && p.cashAmount ? Math.round(p.cashAmount * (p.winnersCount || 1) * 100) : 0),
+      (sum, p) =>
+        sum +
+        (Number(p.cashAmount) > 0
+          ? Math.round(Number(p.cashAmount) * Math.max(1, p.winnersCount || 1) * 100)
+          : 0),
       0
     );
     patch({ prizes: nextPrizes, totalPrizeInPaise });
@@ -819,7 +823,7 @@ export function Step6TracksPrizes({ data, patch }: StepProps) {
             <h3 className="font-display font-bold text-sm text-slate-900">Prizes *</h3>
             <p className="text-xs text-slate-500 flex flex-wrap items-center gap-x-2 gap-y-0.5">
               <span>
-                Total cash pool: <strong className="text-[#1565D8]">{formatMajor((data.totalPrizeInPaise ?? 0) / 100)}</strong>
+                Total prize pool: <strong className="text-[#1565D8]">{formatMajor((data.totalPrizeInPaise ?? 0) / 100)}</strong>
               </span>
               {(prizePreview.nonCashHighlight || !prizePreview.hasCash) && (
                 <>
@@ -932,7 +936,7 @@ export function Step6TracksPrizes({ data, patch }: StepProps) {
               </button>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
-              <div className="sm:col-span-3">
+              <div className="sm:col-span-2">
                 <Select
                   label="Position"
                   value={p.rank ? String(p.rank) : ""}
@@ -962,7 +966,7 @@ export function Step6TracksPrizes({ data, patch }: StepProps) {
                   <option value="4">4th Place</option>
                 </Select>
               </div>
-              <div className="sm:col-span-4">
+              <div className="sm:col-span-3">
                 <Input
                   label="Prize Title"
                   placeholder="e.g. 1st Place Grand Winner"
@@ -987,27 +991,27 @@ export function Step6TracksPrizes({ data, patch }: StepProps) {
                 </Select>
               </div>
               <div className="sm:col-span-2">
-                {p.type === "cash" ? (
-                  <Input
-                    label="Amount (₹)"
-                    type="number"
-                    min={0}
-                    value={p.cashAmount ?? 0}
-                    onChange={(e) =>
-                      syncPrizes(prizes.map((x) => (x.id === p.id ? { ...x, cashAmount: Number(e.target.value) || 0 } : x)))
-                    }
-                  />
-                ) : (
-                  <Input
-                    label="Winners"
-                    type="number"
-                    min={1}
-                    value={p.winnersCount ?? 1}
-                    onChange={(e) =>
-                      syncPrizes(prizes.map((x) => (x.id === p.id ? { ...x, winnersCount: Number(e.target.value) || 1 } : x)))
-                    }
-                  />
-                )}
+                <Input
+                  label={p.type === "cash" ? "Amount (₹)" : "Est. Worth (₹)"}
+                  type="number"
+                  min={0}
+                  placeholder="0"
+                  value={p.cashAmount ?? 0}
+                  onChange={(e) =>
+                    syncPrizes(prizes.map((x) => (x.id === p.id ? { ...x, cashAmount: Number(e.target.value) || 0 } : x)))
+                  }
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <Input
+                  label="Winners"
+                  type="number"
+                  min={1}
+                  value={p.winnersCount ?? 1}
+                  onChange={(e) =>
+                    syncPrizes(prizes.map((x) => (x.id === p.id ? { ...x, winnersCount: Number(e.target.value) || 1 } : x)))
+                  }
+                />
               </div>
             </div>
             <Input

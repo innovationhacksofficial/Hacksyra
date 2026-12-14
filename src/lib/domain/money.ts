@@ -62,15 +62,15 @@ export function getHackathonPrizeSummary(h: HackathonPrizeInput): HackathonPrize
   const prizes = [...(h.prizes ?? [])].sort(
     (a, b) => (a.rank ?? Number.MAX_SAFE_INTEGER) - (b.rank ?? Number.MAX_SAFE_INTEGER)
   );
-  const computedCashPaise = prizes.reduce(
+  const computedValuePaise = prizes.reduce(
     (sum, p) =>
       sum +
-      (p.type === "cash" && Number(p.cashAmount) > 0
+      (Number(p.cashAmount) > 0
         ? Math.round(Number(p.cashAmount) * Math.max(1, Number(p.winnersCount) || 1) * 100)
         : 0),
     0
   );
-  const cashPaise = computedCashPaise > 0 ? computedCashPaise : Math.max(0, h.totalPrizeInPaise ?? 0);
+  const cashPaise = computedValuePaise > 0 ? computedValuePaise : Math.max(0, h.totalPrizeInPaise ?? 0);
   const hasCash = cashPaise > 0;
 
   const seen = new Set<string>();
@@ -85,19 +85,19 @@ export function getHackathonPrizeSummary(h: HackathonPrizeInput): HackathonPrize
   };
 
   for (const p of prizes) {
-    const hasRowCash = p.type === "cash" && Number(p.cashAmount) > 0;
+    const hasRowAmount = Number(p.cashAmount) > 0;
     const rawDesc = (p.description ?? "").trim();
     if (rawDesc) {
       for (const part of rawDesc.split(/\r?\n|\s*\+\s*|\s*\|\s*/)) {
         const trimmed = part.trim();
         if (!trimmed) continue;
-        if (hasRowCash && PURE_MONEY_TEXT_RE.test(trimmed)) continue;
+        if (hasRowAmount && PURE_MONEY_TEXT_RE.test(trimmed)) continue;
         pushUnique(trimmed);
       }
     }
     const rawName = (p.name ?? "").trim();
     if (rawName && !GENERIC_PRIZE_TITLE_RE.test(rawName)) {
-      if (p.type === "non_cash" || !hasRowCash) {
+      if (p.type === "non_cash" || !hasRowAmount) {
         pushUnique(rawName);
       }
     }

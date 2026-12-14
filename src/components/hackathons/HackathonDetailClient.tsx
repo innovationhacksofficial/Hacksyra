@@ -119,8 +119,13 @@ function JudgePanelGrid({ judges }: { judges: JudgeInvite[] }) {
 
 function parsePrizePerks(p: EmbeddedPrize, currency: string): { text: string; badge?: string }[] {
   const rows: { text: string; badge?: string }[] = [];
-  if (p.type === "cash" && p.cashAmount && p.cashAmount > 0) {
-    rows.push({ text: `${formatMajor(p.cashAmount, p.currency || currency || "INR")} Cash Prize`, badge: "Cash" });
+  if (p.cashAmount && p.cashAmount > 0) {
+    const formatted = formatMajor(p.cashAmount, p.currency || currency || "INR");
+    rows.push(
+      p.type === "cash"
+        ? { text: `${formatted} Cash Prize`, badge: "Cash" }
+        : { text: `Worth ${formatted}`, badge: "Value" }
+    );
   }
   const rawDesc = (p.description ?? "").trim();
   if (rawDesc) {
