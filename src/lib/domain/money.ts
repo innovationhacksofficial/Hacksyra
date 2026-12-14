@@ -54,7 +54,24 @@ export type HackathonPrizeSummary = {
 const GENERIC_PRIZE_TITLE_RE =
   /^(1st|2nd|3rd|4th|first|second|third|fourth)(\s+place)?(\s+(grand\s+)?(winner|prize|runner\s*-?\s*up))?$/i;
 const PURE_MONEY_TEXT_RE =
-  /^(?:₹|rs\.?|inr|\$|usd|eur|€|gbp|£)\s*[\d,]+(?:\.\d+)?\s*(?:k|l|lac|lakh|cr|crore)?(?:\s*cash(?:\s*prize)?)?$/i;
+  /^(?:₹|rs\.?|inr|\$|usd|eur|€|gbp|£)\s*[\d,]+(?:\.\d+)?\s*(?:k|l|lac|lakh|cr|crore)?(?:\s*(?:cash(?:\s+prize)?|prize(?:\s+money)?))?$/i;
+const LEADING_MONEY_CLAUSE_RE =
+  /^(?:(?:up\s*to|worth|win)\s+)?(?:₹|rs\.?|inr|\$|usd|eur|€|gbp|£)\s*[\d,]+(?:\.\d+)?\s*(?:k|l|lac|lakh|cr|crore)?\s*(?:cash(?:\s+prize)?|prize(?:\s+money)?)?(?:\s*(?:and|&|\+|with|,|-)\s*)?/i;
+const WINNER_CERT_RE =
+  /^(?:official\s+)?(?:winner(?:'?s)?|winning|merit|achievement|completion)\s+certificates?(?:\s+of\s+[a-z\s]+)?$/i;
+
+/** Clean a raw prize perk fragment, stripping duplicate cash wording and normalizing certificate labels. */
+export function normalizePrizePerkText(raw: string, stripCashPrefix: boolean): string {
+  let clean = raw.trim();
+  if (!clean) return "";
+  if (stripCashPrefix) {
+    if (PURE_MONEY_TEXT_RE.test(clean)) return "";
+    clean = clean.replace(LEADING_MONEY_CLAUSE_RE, "").trim();
+  }
+  if (!clean) return "";
+  if (WINNER_CERT_RE.test(clean)) return "Winning Certs";
+  return clean.charAt(0).toUpperCase() + clean.slice(1);
+}
 
 /** Derive unified cash + non-cash prize display strings across cards, discovery rows, and detail sidebar. */
 export function getHackathonPrizeSummary(h: HackathonPrizeInput): HackathonPrizeSummary {
@@ -72,6 +89,7 @@ export function getHackathonPrizeSummary(h: HackathonPrizeInput): HackathonPrize
   );
   const cashPaise = computedValuePaise > 0 ? computedValuePaise : Math.max(0, h.totalPrizeInPaise ?? 0);
   const hasCash = cashPaise > 0;
+  const hasCashTypePrize = prizes.some((p) => p.type === "cash") || (hasCash && prizes.length === 0);
 
   const seen = new Set<string>();
   const nonCashHighlights: string[] = [];
@@ -88,24 +106,25 @@ export function getHackathonPrizeSummary(h: HackathonPrizeInput): HackathonPrize
     const hasRowAmount = Number(p.cashAmount) > 0;
     const rawDesc = (p.description ?? "").trim();
     if (rawDesc) {
-      for (const part of rawDesc.split(/\r?\n|\s*\+\s*|\s*\|\s*/)) {
-        const trimmed = part.trim();
-        if (!trimmed) continue;
-        if (hasRowAmount && PURE_MONEY_TEXT_RE.test(trimmed)) continue;
-        pushUnique(trimmed);
+      for (const part of rawDesc.split(/\r?\n|\s*\+\s*|\s*\|\s*|\s+\band\b\s+/i)) {
+        const cleaned = normalizePrizePerkText(part, hasRowAmount);
+        if (cleaned) pushUnique(cleaned);
       }
     }
     const rawName = (p.name ?? "").trim();
     if (rawName && !GENERIC_PRIZE_TITLE_RE.test(rawName)) {
       if (p.type === "non_cash" || !hasRowAmount) {
-        pushUnique(rawName);
+        const cleanedName = normalizePrizePerkText(rawName, hasRowAmount);
+        if (cleanedName) pushUnique(cleanedName);
       }
     }
   }
 
-  const nonCashHighlight = nonCashHighlights[0] ?? null;
+  const resolvedHighlight =
+    nonCashHighlights[0] ?? (hasCash && hasCashTypePrize ? "Winning Certs" : null);
   const extraNonCashCount = Math.max(0, nonCashHighlights.length - 1);
-  const hasNonCash = nonCashHighlights.length > 0 || prizes.some((p) => p.type === "non_cash");
+  const hasNonCash =
+    nonCashHighlights.length > 0 || prizes.some((p) => p.type === "non_cash");
 
   if (hasCash) {
     const compactCash = formatMajor(cashPaise / 100, currency, true);
@@ -114,24 +133,24 @@ export function getHackathonPrizeSummary(h: HackathonPrizeInput): HackathonPrize
       cashPaise,
       hasCash: true,
       hasNonCash,
-      nonCashHighlight,
+      nonCashHighlight: resolvedHighlight,
       extraNonCashCount,
       compactLabel: compactCash,
       fullLabel: fullCash,
-      listingText: nonCashHighlight ? `${compactCash} + ${nonCashHighlight}` : `${compactCash} in prizes`,
+      listingText: resolvedHighlight ? `${compactCash} + ${resolvedHighlight}` : `${compactCash} in prizes`,
     };
   }
 
-  if (nonCashHighlight) {
+  if (resolvedHighlight) {
     return {
       cashPaise: 0,
       hasCash: false,
       hasNonCash: true,
-      nonCashHighlight,
+      nonCashHighlight: resolvedHighlight,
       extraNonCashCount,
-      compactLabel: nonCashHighlight,
-      fullLabel: nonCashHighlight,
-      listingText: extraNonCashCount > 0 ? `${nonCashHighlight} + ${extraNonCashCount} more` : nonCashHighlight,
+      compactLabel: resolvedHighlight,
+      fullLabel: resolvedHighlight,
+      listingText: extraNonCashCount > 0 ? `${resolvedHighlight} + ${extraNonCashCount} more` : resolvedHighlight,
     };
   }
 

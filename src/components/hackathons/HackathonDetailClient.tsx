@@ -48,7 +48,7 @@ import { api } from "@/lib/api-client";
 import { computeLiveStatus, isRegistrationOpenAt, isSubmissionOpenAt } from "@/lib/domain/status";
 import { formatInZone, toDate, toMillis, viewerTimeZone, zoneAbbr } from "@/lib/domain/dates";
 import { buildIcsContent, googleCalendarUrl } from "@/lib/domain/calendar";
-import { formatMajor, formatMoney, getHackathonPrizeSummary } from "@/lib/domain/money";
+import { formatMajor, formatMoney, getHackathonPrizeSummary, normalizePrizePerkText } from "@/lib/domain/money";
 import { computeRegistrationFeeBreakdown } from "@/lib/payments/pricing";
 import { triggerWhatsAppWinnerShare } from "@/lib/domain/whatsapp";
 import {
@@ -128,14 +128,17 @@ function parsePrizePerks(p: EmbeddedPrize, currency: string): { text: string; ba
     );
   }
   const rawDesc = (p.description ?? "").trim();
+  const hasRowAmount = Boolean(p.cashAmount && p.cashAmount > 0);
   if (rawDesc) {
     const parts = rawDesc
-      .split(/\r?\n|\s*\+\s*|\s*\|\s*/)
-      .map((s) => s.trim())
+      .split(/\r?\n|\s*\+\s*|\s*\|\s*|\s+\band\b\s+/i)
+      .map((s) => normalizePrizePerkText(s, hasRowAmount))
       .filter(Boolean);
     for (const part of parts) {
       if (rows.length >= 4) break;
-      rows.push({ text: part });
+      if (!rows.some((r) => r.text.toLowerCase() === part.toLowerCase())) {
+        rows.push({ text: part });
+      }
     }
   }
   const genericNames = /^(1st|2nd|3rd|first|second|third)(\s+place)?(\s+prize)?$/i;
