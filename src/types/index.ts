@@ -973,6 +973,7 @@ export type Certificate = Timestamped & {
   serialNumber: string;
   hackathonId: string;
   hackathonName: string;
+  organizerId?: string;
   userId: string;
   recipientName: string;
   type: CertificateType;

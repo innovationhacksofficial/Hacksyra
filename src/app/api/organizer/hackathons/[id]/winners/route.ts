@@ -7,6 +7,7 @@ import { audit } from "@/lib/server/audit";
 import { notify } from "@/lib/server/notify";
 import { route, Errors } from "@/lib/server/api";
 import { POST_WINNER_RETENTION_MS } from "@/lib/server/retention-cleanup";
+import { issueCertificatesOnWinnerAnnouncement } from "@/lib/server/certificates";
 import { runInBackground } from "@/lib/server/background";
 import { cacheDel } from "@/lib/server/redis";
 import type { Hackathon } from "@/types";
@@ -90,11 +91,12 @@ export const POST = route<z.infer<typeof Body>, { id: string }>(
       updatedAt: now,
     });
 
+    const announcedAt = Timestamp.now();
     const deleteAfterTs = Timestamp.fromMillis(Date.now() + POST_WINNER_RETENTION_MS);
     batch.update(hRef, {
       resultsPublished: true,
       status: "results_announced",
-      resultsPublishedAt: now,
+      resultsPublishedAt: announcedAt,
       dataRetentionDeleteAt: deleteAfterTs,
       dataPurgedAt: null,
       updatedAt: now,
@@ -105,19 +107,37 @@ export const POST = route<z.infer<typeof Body>, { id: string }>(
 
     runInBackground("winners-notify-and-cache-clear", async () => {
       await cacheDel("hacksyra:cache:leaderboard:v1");
-      const regsSnap = await db.collection(COLLECTIONS.REGISTRATIONS).where("hackathonId", "==", params.id).limit(500).get();
+      const { serialByUserId } = await issueCertificatesOnWinnerAnnouncement({
+        hackathonId: params.id,
+        hackathon: h,
+        winnerUserIds,
+        organizerFallbackName: user!.name,
+        announcedAt,
+      }).catch((err) => {
+        console.error("[winners] auto certificate issue failed", err);
+        return { issued: 0, serialByUserId: new Map<string, string>() };
+      });
+
+      const regsSnap = await db
+        .collection(COLLECTIONS.REGISTRATIONS)
+        .where("hackathonId", "==", params.id)
+        .select("userId", "status")
+        .get();
       const eligible = regsSnap.docs.filter((d) => ["confirmed", "checked_in"].includes(String(d.data().status ?? "")));
       await Promise.allSettled(
         eligible.map((r) => {
           const uid = (r.data() as { userId: string }).userId;
+          const certSerial = serialByUserId.get(uid);
           return notify({
             userId: uid,
             type: "results_published",
             title: winnerUserIds.has(uid) ? `🏆 Congratulations! You won at ${h.name}!` : `Results announced for ${h.name}`,
-            message: "Check out the winning projects and official podium.",
-            linkUrl: `/hackathons/${h.slug}?tab=winners`,
+            message: certSerial
+              ? `Winners are live and your verified certificate (#${certSerial}) is ready in My Certificates.`
+              : "Check out the winning projects and official podium.",
+            linkUrl: certSerial ? "/dashboard/certificates" : `/hackathons/${h.slug}?tab=winners`,
             hackathonId: params.id,
-            email: { subject: `Results are out: ${h.name}`, replyTo: "support@innovationhacks.in" },
+            email: { subject: `Results & Certificate Ready: ${h.name}`, replyTo: "support@innovationhacks.in" },
           });
         })
       );

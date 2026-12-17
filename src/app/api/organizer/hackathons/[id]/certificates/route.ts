@@ -1,11 +1,10 @@
 import { z } from "zod";
-import { nanoid } from "nanoid";
-import { adminDb, FieldValue } from "@/lib/firebase/admin";
+import { adminDb } from "@/lib/firebase/admin";
 import { COLLECTIONS } from "@/lib/firebase/collections";
 import { isAdminRole } from "@/lib/auth/roles";
-import { publicEnv } from "@/lib/env";
 import { notify } from "@/lib/server/notify";
 import { audit } from "@/lib/server/audit";
+import { issueCertificatesBatch, type CertificateRecipientTarget } from "@/lib/server/certificates";
 import { route, Errors } from "@/lib/server/api";
 import type { CertificateType, Hackathon } from "@/types";
 
@@ -23,7 +22,7 @@ export const POST = route<z.infer<typeof Body>, { id: string }>(
     const h = hSnap.data() as Hackathon;
     if (!isAdminRole(user!.role) && h.organizerId !== user!.uid) throw Errors.forbidden();
 
-    const targets = new Map<string, { name: string; type: CertificateType }>();
+    const targets = new Map<string, CertificateRecipientTarget>();
 
     if (body.audience === "submitted" || body.audience === "winners") {
       const subs = await db.collection(COLLECTIONS.SUBMISSIONS).where("hackathonId", "==", params.id).get();
@@ -34,6 +33,7 @@ export const POST = route<z.infer<typeof Body>, { id: string }>(
         for (const uid of (s.memberIds as string[]) ?? []) {
           const uSnap = await db.collection(COLLECTIONS.USERS).doc(uid).get();
           targets.set(uid, {
+            userId: uid,
             name: (uSnap.data()?.displayName as string) || "Participant",
             type: body.audience === "winners" ? "winner" : body.type,
           });
@@ -45,53 +45,33 @@ export const POST = route<z.infer<typeof Body>, { id: string }>(
       for (const d of regs.docs) {
         const r = d.data();
         if (!statuses.includes(String(r.status ?? ""))) continue;
-        targets.set(r.userId, { name: r.userName || "Participant", type: body.type });
+        targets.set(r.userId, { userId: r.userId, name: r.userName || "Participant", type: body.type });
       }
     }
 
-    let issued = 0;
-    const base = publicEnv.appUrl.replace(/\/$/, "");
-    const now = FieldValue.serverTimestamp();
+    const { issued, serialByUserId } = await issueCertificatesBatch({
+      hackathonId: params.id,
+      hackathon: h,
+      organizerFallbackName: user!.name,
+      issuedAt: h.resultsPublishedAt,
+      targets: Array.from(targets.values()),
+    });
 
-    for (const [uid, info] of targets) {
-      const existing = await db
-        .collection(COLLECTIONS.CERTIFICATES)
-        .where("hackathonId", "==", params.id)
-        .where("userId", "==", uid)
-        .where("type", "==", info.type)
-        .limit(1)
-        .get();
-      if (!existing.empty) continue;
-
-      const serial = `HS-${new Date().getFullYear()}-${nanoid(8).toUpperCase()}`;
-      await db.collection(COLLECTIONS.CERTIFICATES).doc(serial).set({
-        id: serial,
-        serialNumber: serial,
-        hackathonId: params.id,
-        hackathonName: h.name,
-        organizerId: h.organizerId,
-        userId: uid,
-        recipientName: info.name,
-        type: info.type,
-        issuedAt: now,
-        issuedBy: h.organizerName || user!.name || "Innovation Hacks",
-        verificationUrl: `${base}/verify/${serial}`,
-        isRevoked: false,
-        createdAt: now,
-        updatedAt: now,
-      });
-
-      await notify({
-        userId: uid,
-        type: "certificate_ready",
-        title: `Your certificate for ${h.name} is ready!`,
-        message: `Certificate #${serial} (${info.type}) can now be verified and downloaded as a PDF.`,
-        linkUrl: `/verify/${serial}`,
-        hackathonId: params.id,
-        email: { subject: `Certificate issued: ${h.name}` },
-      });
-      issued += 1;
-    }
+    await Promise.allSettled(
+      Array.from(targets.entries()).map(([uid, info]) => {
+        const serial = serialByUserId.get(uid);
+        if (!serial) return Promise.resolve();
+        return notify({
+          userId: uid,
+          type: "certificate_ready",
+          title: `Your certificate for ${h.name} is ready!`,
+          message: `Certificate #${serial} (${info.type}) can now be downloaded from My Certificates.`,
+          linkUrl: "/dashboard/certificates",
+          hackathonId: params.id,
+          email: { subject: `Certificate issued: ${h.name}` },
+        });
+      })
+    );
 
     await audit({ actorId: user!.uid, action: "certificates.bulk_issued", resource: "certificates", resourceId: params.id, metadata: { issued, audience: body.audience }, req });
     return { ok: true, count: issued, issued, totalMatched: targets.size };
