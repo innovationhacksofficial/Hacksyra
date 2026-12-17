@@ -152,6 +152,7 @@ export function WizardShell() {
         { method: "POST", body: {} }
       );
       toast.success("Hackathon Created & Live!", `${draft.name} is now live.`);
+      router.refresh();
       router.push(`/hackathons/${res.slug}`);
     } catch (e) {
       const msg = e instanceof ApiClientError ? e.message : e instanceof Error ? e.message : "Could not publish hackathon. Check highlighted steps.";

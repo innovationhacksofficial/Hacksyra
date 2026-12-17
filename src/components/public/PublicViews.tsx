@@ -26,8 +26,7 @@ import {
 } from "lucide-react";
 import { api } from "@/lib/api-client";
 import { useAuth } from "@/components/providers/AuthProvider";
-import { DEFAULT_LISTING_FEE_PAISE, usePlatformSettings, usePlatformStats } from "@/lib/data/hooks";
-import { formatMoney } from "@/lib/domain/money";
+import { usePlatformStats } from "@/lib/data/hooks";
 import { AnimatedNumber, Button, Input, Select, Textarea, useToast } from "@/components/ui";
 
 const SUPPORT_EMAIL = "support@innovationhacks.in";
@@ -179,18 +178,18 @@ export function ContactClient() {
 }
 
 export function PricingClient() {
-  const { data: settings } = usePlatformSettings();
-  const feePaise = settings?.listingFeeInPaise ?? DEFAULT_LISTING_FEE_PAISE;
+  const { firebaseUser } = useAuth();
+  const hostHref = firebaseUser ? "/organizer/create" : "/signup?role=organizer&next=/organizer/create";
 
   return (
     <div className="container-app py-10 sm:py-14 space-y-12">
       <div className="text-center max-w-3xl mx-auto space-y-3">
         <span className="section-tag">Transparent Pricing</span>
         <h1 className="font-display font-bold text-3xl sm:text-5xl text-slate-900 tracking-tight">
-          Free for builders. Simple verification for organizers.
+          Free for builders. Zero cost to host.
         </h1>
         <p className="text-slate-600 text-sm sm:text-base">
-          Participants join hackathons, build teams, submit projects, and earn verifiable certificates for ₹0. Organizers pay only a tiny one-time listing verification fee per event.
+          Participants join hackathons, build teams, submit projects, and earn verifiable certificates for ₹0. Organizers host and publish hackathons live immediately at zero listing cost.
         </p>
       </div>
 
@@ -216,31 +215,37 @@ export function PricingClient() {
               ))}
             </ul>
           </div>
-          <Button variant="secondary" href="/hackathons" className="w-full">
+          <Button
+            variant="secondary"
+            href="/hackathons"
+            className="w-full !rounded-full !border-[#B3D1FF] !bg-[#F8FBFF] !text-[#1565D8] !font-bold hover:!bg-[#EEF4FF] hover:!border-[#1565D8]"
+            rightIcon={<ArrowRight size={15} />}
+          >
             Browse Live Hackathons
           </Button>
         </div>
 
-        <div className="card p-7 border-2 border-[#1565D8] bg-gradient-to-b from-[#EEF4FF]/50 to-white flex flex-col justify-between space-y-6 relative">
+        <div className="card p-7 border-2 border-[#1565D8] bg-gradient-to-b from-[#EEF4FF]/50 to-white flex flex-col justify-between space-y-6 relative shadow-[0_14px_34px_-14px_rgba(21,101,216,0.24)]">
           <div className="space-y-4">
             <div className="flex items-center justify-between gap-2">
               <span className="badge-blue">Most Popular</span>
-              <span className="text-xs font-semibold text-[#1565D8]">Live Platform Rate</span>
+              <span className="text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded-full">
+                Instant Live Publish
+              </span>
             </div>
             <div>
               <h2 className="font-display font-bold text-xl text-slate-900">Standard Event Listing</h2>
               <p className="font-display font-extrabold text-3xl text-[#1565D8] mt-2">
-                {feePaise === 0 ? "Free" : formatMoney(feePaise)}{" "}
+                ₹0{" "}
                 <span className="text-sm font-normal text-slate-500">one-time / event</span>
               </p>
             </div>
             <ul className="space-y-2.5 text-sm text-slate-600">
               {[
-                "9-step autosaved hackathon wizard",
-                "Admin quality verification & public directory listing",
-                "Meta Ads campaign promotion & targeted social reach",
-                "Digital marketing & developer community outreach",
-                "Paid ticket tiers & promo coupons via Razorpay",
+                "8-step autosaved hackathon wizard",
+                "Instant live publishing to public directory",
+                "Auto team formation, LFT & WhatsApp group blasts",
+                "Paid ticket tiers & promo coupons via Razorpay (2% fee)",
                 "0% extra fee on free event registrations",
                 "Weighted judge portal, leaderboards & bulk certificates",
               ].map((f) => (
@@ -251,7 +256,11 @@ export function PricingClient() {
               ))}
             </ul>
           </div>
-          <Button href="/organizer/create" className="w-full" rightIcon={<ArrowRight size={15} />}>
+          <Button
+            href={hostHref}
+            className="w-full !rounded-full !bg-gradient-to-r !from-[#0B3FD9] !via-[#1565D8] !to-[#0EA5E9] !text-white !font-bold !border-0 !shadow-[0_10px_24px_-6px_rgba(21,101,216,0.5)] hover:!shadow-[0_14px_28px_-6px_rgba(21,101,216,0.65)] hover:!-translate-y-0.5"
+            rightIcon={<ArrowRight size={15} />}
+          >
             Host a Hackathon
           </Button>
         </div>
@@ -277,7 +286,11 @@ export function PricingClient() {
               ))}
             </ul>
           </div>
-          <Button variant="secondary" href="/contact?intent=enterprise" className="w-full">
+          <Button
+            variant="secondary"
+            href="/contact?intent=enterprise"
+            className="w-full !rounded-full !border-slate-200 !font-bold hover:!border-[#1565D8]/60 hover:!bg-[#EEF4FF]/60 hover:!text-[#1565D8]"
+          >
             Talk to Us
           </Button>
         </div>
@@ -478,11 +491,11 @@ export function AboutClient() {
 }
 
 export function HostClient() {
-  const { data: settings } = usePlatformSettings();
-  const feePaise = settings?.listingFeeInPaise ?? DEFAULT_LISTING_FEE_PAISE;
+  const { firebaseUser } = useAuth();
+  const hostHref = firebaseUser ? "/organizer/create" : "/signup?role=organizer&next=/organizer/create";
 
   const features = [
-    { icon: Zap, title: "9-Step Autosaved Wizard", description: "Configure tracks, cash/swag prizes, schedules, eligibility, and custom forms without losing progress." },
+    { icon: Zap, title: "8-Step Autosaved Wizard", description: "Configure tracks, cash/swag prizes, schedules, eligibility, and custom forms without losing progress." },
     { icon: CreditCard, title: "Razorpay Checkout & Coupons", description: "Launch free or paid ticket tiers with 15-minute seat reservations, percentage/flat coupons, and GST invoices." },
     { icon: QrCode, title: "Built-in QR Check-In", description: "Scan attendee passes from any phone camera right inside the Organizer Console." },
     { icon: Users, title: "Team Formation & Real-Time Chat", description: "Invite-code teams, captain transfer, open recruitment, and synced Firestore team channels." },
@@ -500,10 +513,10 @@ export function HostClient() {
           Host a Hackathon from Draft to Certificates in Minutes
         </h1>
         <p className="text-slate-600 text-base sm:text-lg leading-relaxed">
-          Build your hackathon step by step, verify your listing with a one-time {feePaise === 0 ? "free" : formatMoney(feePaise)} fee via Razorpay, and unlock registrations, QR check-in, judging, and payouts.
+          Build your hackathon step by step, publish live immediately at zero listing cost, and unlock registrations, QR check-in, judging, and payouts.
         </p>
         <div className="flex flex-wrap justify-center gap-3 pt-2">
-          <Button size="lg" href="/organizer/create" rightIcon={<ArrowRight size={17} />}>
+          <Button size="lg" href={hostHref} rightIcon={<ArrowRight size={17} />}>
             Start Building Your Event
           </Button>
           <Button size="lg" variant="secondary" href="/pricing">
@@ -530,15 +543,15 @@ export function HostClient() {
       <div className="card p-7 sm:p-10 bg-gradient-to-r from-[#1565D8] to-[#0B4EB0] text-white flex flex-col md:flex-row md:items-center justify-between gap-6">
         <div className="space-y-2 max-w-xl">
           <div className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-blue-100">
-            <Shield size={14} /> Quality-Verified Directory
+            <Shield size={14} /> Instant Live Launch
           </div>
           <h2 className="font-display font-bold text-2xl sm:text-3xl">Ready to launch your next hackathon?</h2>
           <p className="text-sm text-blue-100">
-            Admin verification keeps HACKSYRA trusted for sponsors, colleges, and student builders across India and globally.
+            Launch at zero cost and reach developers, students, and innovators across India and globally.
           </p>
         </div>
         <div className="flex flex-wrap gap-3 shrink-0">
-          <Link href="/organizer/create" className="btn bg-white text-[#1565D8] hover:bg-blue-50 btn-lg font-bold">
+          <Link href={hostHref} className="btn bg-white text-[#1565D8] hover:bg-blue-50 btn-lg font-bold">
             <Trophy size={16} /> Launch Hackathon
           </Link>
         </div>

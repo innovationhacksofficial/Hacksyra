@@ -16,7 +16,7 @@ import { formatMoney } from "@/lib/domain/money";
 import type { Hackathon, Organization } from "@/types";
 import type { OrderDoc, PaymentDoc } from "@/types/commerce";
 
-const DEFAULT_LISTING_FEE_PAISE = 399_900;
+const DEFAULT_LISTING_FEE_PAISE = 0;
 const RESERVATION_MS = 15 * 60_000;
 
 export async function nextInvoiceNumber(): Promise<string> {

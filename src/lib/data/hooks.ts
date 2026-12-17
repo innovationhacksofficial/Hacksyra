@@ -131,7 +131,7 @@ export function useMyHackathons(uid: string | null | undefined): LiveResult<With
 // Platform
 // ─────────────────────────────────────────────────────────────
 
-export const DEFAULT_LISTING_FEE_PAISE = 399_900;
+export const DEFAULT_LISTING_FEE_PAISE = 0;
 
 export function usePlatformSettings() {
   return useLiveDoc<PlatformSettings>(["platformSettings"], () => doc(clientDb(), COLLECTIONS.PLATFORM_SETTINGS, DOCS.PLATFORM_SETTINGS));
