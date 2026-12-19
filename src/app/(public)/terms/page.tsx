@@ -4,7 +4,8 @@ import { pageMetadata } from "@/lib/seo";
 
 export const metadata: Metadata = pageMetadata({
   title: "Terms of Service",
-  description: "Platform rules, organizer obligations, and builder rights on HACKSYRA by Innovation Hacks.",
+  description:
+    "Platform rules, organizer obligations, and builder rights on HACKSYRA by INNOVATION HACKS GLOBAL ECOSYSTEM PRIVATE LIMITED.",
   path: "/terms",
 });
 
@@ -14,7 +15,7 @@ export default function TermsPage() {
       <div className="space-y-2">
         <span className="section-tag">Legal</span>
         <h1 className="font-display font-bold text-3xl sm:text-4xl text-slate-900">Terms of Service</h1>
-        <p className="text-xs text-slate-500">Last updated: November 2026 · Operated by Innovation Hacks</p>
+        <p className="text-xs text-slate-500">Last updated: December 2026 · Operated by INNOVATION HACKS GLOBAL ECOSYSTEM PRIVATE LIMITED</p>
       </div>
 
       <div className="card p-6 sm:p-8 space-y-6 text-sm text-slate-700 leading-relaxed">
@@ -28,7 +29,7 @@ export default function TermsPage() {
         <section className="space-y-2">
           <h2 className="font-display font-bold text-lg text-slate-900">2. Hosting &amp; Listing Review</h2>
           <p>
-            All public hackathons require payment of any applicable listing fee and approval from HACKSYRA administrators before becoming publicly searchable. Organizers must honor announced prize pools, eligibility criteria, timelines, and participant refund policies.
+            Organizers can publish hackathons live immediately at ₹0 listing cost across the 8-step builder. Organizers must honor announced prize pools, eligibility criteria, timelines, and participant refund policies. Administrators may suspend or remove events that violate platform policies or involve fraud.
           </p>
         </section>
 

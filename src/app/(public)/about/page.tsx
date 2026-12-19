@@ -1,27 +1,55 @@
 import type { Metadata } from "next";
 import { AboutClient } from "@/components/public/PublicViews";
-import { buildBreadcrumbJsonLd, pageMetadata, serializeJsonLd } from "@/lib/seo";
+import { Breadcrumbs } from "@/components/common/Breadcrumbs";
+import {
+  buildBreadcrumbJsonLd,
+  buildWebPageJsonLd,
+  pageMetadata,
+  serializeJsonLd,
+} from "@/lib/seo";
+import { getSeoOverride } from "@/lib/server/seo";
 
-export const metadata: Metadata = pageMetadata({
-  title: "About HACKSYRA — Global Innovation Platform",
-  description:
-    "HACKSYRA by Innovation Hacks is the global 1st hackathon & innovation platform uniting live event hosting, team matching, transparent judging, and verified builder portfolios.",
-  path: "/about",
-  keywords: ["about HACKSYRA", "Innovation Hacks ecosystem", "global innovation platform"],
-});
+export async function generateMetadata(): Promise<Metadata> {
+  const override = await getSeoOverride("page", "/about");
+  return pageMetadata({
+    title: override?.metaTitle || "About HACKSYRA — Innovation Hacks Global Ecosystem",
+    description:
+      override?.metaDescription ||
+      "HACKSYRA, operated by INNOVATION HACKS GLOBAL ECOSYSTEM PRIVATE LIMITED, connects students, developers, colleges, startups, and enterprises through live hackathons worldwide.",
+    path: override?.canonicalUrl || "/about",
+    image: override?.ogImage || undefined,
+    noIndex: Boolean(override?.noIndex),
+    keywords: override?.keywords ?? [
+      "about HACKSYRA",
+      "INNOVATION HACKS GLOBAL ECOSYSTEM PRIVATE LIMITED",
+      "global innovation platform",
+    ],
+  });
+}
 
 export default function AboutPage() {
-  const breadcrumbs = buildBreadcrumbJsonLd([
-    { name: "Home", path: "/" },
-    { name: "About", path: "/about" },
-  ]);
+  const schemas = [
+    buildBreadcrumbJsonLd([
+      { name: "Home", path: "/" },
+      { name: "About", path: "/about" },
+    ]),
+    buildWebPageJsonLd({
+      type: "AboutPage",
+      title: "About HACKSYRA",
+      description:
+        "Learn about HACKSYRA and its parent company INNOVATION HACKS GLOBAL ECOSYSTEM PRIVATE LIMITED.",
+      path: "/about",
+    }),
+  ];
 
   return (
     <>
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: serializeJsonLd(breadcrumbs) }}
-      />
+      {schemas.map((s, i) => (
+        <script key={i} type="application/ld+json" dangerouslySetInnerHTML={{ __html: serializeJsonLd(s) }} />
+      ))}
+      <div className="container-app pt-6">
+        <Breadcrumbs items={[{ name: "Home", path: "/" }, { name: "About" }]} />
+      </div>
       <AboutClient />
     </>
   );

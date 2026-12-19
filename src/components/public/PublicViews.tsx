@@ -157,7 +157,7 @@ function ContactFormInner() {
           <div className="card p-6 space-y-3 bg-[#EEF4FF]/60 border-[#B3D1FF]">
             <h2 className="font-display font-bold text-base text-slate-900">Want to host right now?</h2>
             <p className="text-xs sm:text-sm text-slate-600">
-              Any verified builder can launch a hackathon in minutes through our 9-step organizer wizard.
+              Any organizer or builder can launch a hackathon live at ₹0 listing cost through our 8-step organizer wizard.
             </p>
             <Button size="sm" href="/organizer/create">
               Launch a Hackathon
@@ -301,28 +301,40 @@ export function PricingClient() {
 
 const FAQS = [
   {
-    q: "How does hackathon hosting work on HACKSYRA?",
-    a: "Every organizer can build and launch a hackathon across 8 autosaved steps—covering dates, rules, prizes, judging rubrics, starter kit emails, and ticket pricing. Once published, it goes live immediately on the discovery feed with real-time registrations.",
+    q: "What is HACKSYRA?",
+    a: "HACKSYRA is a global hackathon discovery, team collaboration, judging, and event hosting platform operated by INNOVATION HACKS GLOBAL ECOSYSTEM PRIVATE LIMITED.",
   },
   {
-    q: "How do ticket fees and organizer payouts work?",
-    a: "Free hackathons are 100% free with ₹0 fee. For paid tickets via Razorpay, a ₹3 flat GST is added at checkout and 2% platform fee applies—settling 98% of ticket revenue directly to the organizer's bank account within 7 days after registration ends.",
+    q: "How do I participate in a hackathon?",
+    a: "Create a free account, browse live events on /hackathons, register solo or with a team, submit your project before the submission deadline, and access your verified certificate after winners are announced.",
   },
   {
-    q: "How do participant tickets and QR check-ins work?",
-    a: "Confirmed registrants receive a tamper-proof QR ticket in their Dashboard under Tickets. Organizers scan it using the built-in camera scanner or ticket number inside Organizer Console → Participants.",
+    q: "Where can I find upcoming online hackathons?",
+    a: "Browse /hackathons with the Online filter or visit /hackathons/discover/online-hackathons to view active virtual events worldwide.",
   },
   {
-    q: "Can teams collaborate before submitting a project?",
-    a: "Yes. Captains create a team, share the 8-character invite code or email an invite, chat in real time inside Messages, build their project showcase, and lock in an immutable submission snapshot before the cutoff.",
+    q: "How can I organize a hackathon?",
+    a: "Open /host and use the 8-step autosaved wizard covering basics, rules, location, timeline, judging panel, prizes, starter kit emails, and publish settings. Events go live immediately at ₹0 listing cost.",
+  },
+  {
+    q: "Can colleges host hackathons on HACKSYRA?",
+    a: "Yes. Colleges, student clubs, and faculty coordinators can host online, hybrid, or in-person hackathons with zero listing fees, QR check-in passes, weighted rubrics, and verifiable certificates.",
+  },
+  {
+    q: "How do hackathon prizes and payouts work?",
+    a: "Free hackathons have zero fees. For paid tickets processed via Razorpay, ₹3 flat GST is added at checkout and a 2% platform fee applies—settling 98% of ticket revenue to the organizer.",
+  },
+  {
+    q: "Can beginners participate in hackathons?",
+    a: "Yes. Many events welcome beginners and solo participants. Teams benefit from designers, researchers, writers, and developers alike.",
+  },
+  {
+    q: "How do hackathon certificates work?",
+    a: "When winners are announced, HACKSYRA automatically issues permanent lightweight verification records for confirmed/checked-in participants and winners. Recipients download PDFs dynamically with a QR code pointing to /verify/[serial].",
   },
   {
     q: "How do judges score projects without bias?",
-    a: "Organizers configure weighted rubrics (summing to 100%) and can enable Blind Judging, which hides team names and member lists from judges while scoring.",
-  },
-  {
-    q: "How can employers or universities verify certificates?",
-    a: "Every certificate carries a unique serial number linking to /verify/[serial] with live revocation checks and instant PDF export.",
+    a: "Organizers configure weighted rubrics totaling 100% and can enable Blind Judging to hide team names and member details during evaluation.",
   },
 ];
 

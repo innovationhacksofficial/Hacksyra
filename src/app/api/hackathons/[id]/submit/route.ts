@@ -8,6 +8,7 @@ import { isLive } from "@/lib/domain/status";
 import { route, Errors } from "@/lib/server/api";
 import { audit } from "@/lib/server/audit";
 import { broadcastHackathonLaunchNotifications } from "@/lib/server/hackathon-launch-notify";
+import { pingIndexNow } from "@/lib/server/indexnow";
 import { notify } from "@/lib/server/notify";
 import type { HackathonPricingDraft, HackathonVisibility } from "@/types";
 
@@ -198,6 +199,7 @@ export const POST = route<{ id: string } extends never ? never : undefined, { id
       void broadcastHackathonLaunchNotifications(hid).catch((err) => {
         console.error("[hackathon/submit] launch broadcast failed", err);
       });
+      void pingIndexNow([`/hackathons/${desiredSlug}`, "/hackathons", "/sitemap.xml"]).catch(() => {});
     }
 
     return { status: nextStatus, isListed, slug: desiredSlug };

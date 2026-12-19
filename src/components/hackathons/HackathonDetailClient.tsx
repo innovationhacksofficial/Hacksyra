@@ -51,6 +51,7 @@ import { buildIcsContent, googleCalendarUrl } from "@/lib/domain/calendar";
 import { formatMajor, formatMoney, getHackathonPrizeSummary, normalizePrizePerkText } from "@/lib/domain/money";
 import { computeRegistrationFeeBreakdown } from "@/lib/payments/pricing";
 import { triggerWhatsAppWinnerShare } from "@/lib/domain/whatsapp";
+import { trackEvent, trackSocialShare } from "@/lib/analytics";
 import {
   Avatar,
   Button,
@@ -669,10 +670,12 @@ export function HackathonDetailClient({ slug }: { slug: string }) {
   );
 
   useEffect(() => {
-    if (!h?.id || h.resultsPublished) return;
+    if (!h?.id) return;
+    trackEvent("hackathon_view", { hackathon_id: h.id, slug: h.slug, mode: h.mode, is_free: Boolean(h.isFree) });
+    if (h.resultsPublished) return;
     // Only keep persisted timeline status synced when a phase date has passed (winners remain manual-only).
     void api(`/api/hackathons/${h.id}/winners/check-auto`, { method: "POST" }).catch(() => {});
-  }, [h?.id, h?.resultsPublished]);
+  }, [h?.id, h?.slug, h?.mode, h?.isFree, h?.resultsPublished]);
 
   const { data: myBookmarks } = useLiveQuery<BookmarkDoc>(
     ["my-bookmarks", firebaseUser?.uid ?? null],
@@ -1071,13 +1074,56 @@ export function HackathonDetailClient({ slug }: { slug: string }) {
                   size="sm"
                   onClick={() => {
                     navigator.clipboard?.writeText(window.location.href);
+                    trackSocialShare("copy_link", `/hackathons/${h.slug}`);
                     toast.success("Link copied");
                   }}
                   leftIcon={<Share2 size={14} />}
                   className="flex-1 !rounded-full !font-bold !border-[#B3D1FF]/80 !bg-gradient-to-r !from-[#F8FBFF] !to-[#E0F2FE]/80 !text-[#1565D8] hover:!from-[#1565D8] hover:!to-[#0284C7] hover:!text-white hover:!border-transparent hover:!shadow-[0_10px_22px_-6px_rgba(21,101,216,0.45)] hover:!-translate-y-0.5 active:!scale-[0.97] !transition-all !duration-200"
                 >
-                  Share
+                  Copy Link
                 </Button>
+              </div>
+
+              <div className="flex items-center justify-between gap-1.5 text-[11px] font-bold">
+                {[
+                  {
+                    label: "WhatsApp",
+                    channel: "whatsapp",
+                    cls: "text-emerald-700 bg-emerald-50 border-emerald-200 hover:bg-emerald-600 hover:text-white hover:border-emerald-600",
+                    href: (url: string) => `https://wa.me/?text=${encodeURIComponent(`${h.name} — ${url}`)}`,
+                  },
+                  {
+                    label: "LinkedIn",
+                    channel: "linkedin",
+                    cls: "text-[#0A66C2] bg-blue-50 border-blue-200 hover:bg-[#0A66C2] hover:text-white hover:border-[#0A66C2]",
+                    href: (url: string) => `https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(url)}`,
+                  },
+                  {
+                    label: "X",
+                    channel: "x",
+                    cls: "text-slate-800 bg-slate-100 border-slate-200 hover:bg-slate-900 hover:text-white hover:border-slate-900",
+                    href: (url: string) => `https://twitter.com/intent/tweet?text=${encodeURIComponent(h.name)}&url=${encodeURIComponent(url)}`,
+                  },
+                  {
+                    label: "Facebook",
+                    channel: "facebook",
+                    cls: "text-blue-700 bg-sky-50 border-sky-200 hover:bg-blue-700 hover:text-white hover:border-blue-700",
+                    href: (url: string) => `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(url)}`,
+                  },
+                ].map((s) => (
+                  <button
+                    key={s.channel}
+                    type="button"
+                    onClick={() => {
+                      const url = window.location.href;
+                      trackSocialShare(s.channel, `/hackathons/${h.slug}`);
+                      window.open(s.href(url), "_blank", "noopener,noreferrer");
+                    }}
+                    className={`flex-1 py-1.5 rounded-lg border transition-colors cursor-pointer ${s.cls}`}
+                  >
+                    {s.label}
+                  </button>
+                ))}
               </div>
 
               <div className="pt-2.5 border-t border-slate-100 flex items-center gap-2">

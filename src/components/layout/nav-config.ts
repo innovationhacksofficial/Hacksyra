@@ -25,6 +25,7 @@ import {
   ScrollText,
   Home,
   Compass,
+  Globe,
   User,
 } from "lucide-react";
 
@@ -98,6 +99,7 @@ export const AREA_NAV: Record<AppArea, NavItem[]> = {
     { href: "/admin/organizations", label: "Organizations", compactLabel: "Orgs", icon: Building2 },
     { href: "/admin/reports", label: "Reports", icon: Flag },
     { href: "/admin/payments", label: "Payments", icon: CreditCard },
+    { href: "/admin/seo", label: "SEO & Growth", compactLabel: "SEO", icon: Globe },
     { href: "/admin/settings", label: "Platform Settings", compactLabel: "Settings", icon: SlidersHorizontal },
     { href: "/admin/audit", label: "Audit Log", compactLabel: "Audit", icon: ScrollText },
   ],

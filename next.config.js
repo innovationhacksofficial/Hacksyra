@@ -10,6 +10,7 @@ const nextConfig = {
     optimizePackageImports: ["lucide-react", "recharts", "date-fns"],
   },
   images: {
+    formats: ["image/avif", "image/webp"],
     remotePatterns: [
       { protocol: "https", hostname: "firebasestorage.googleapis.com" },
       { protocol: "https", hostname: "res.cloudinary.com" },
@@ -22,7 +23,7 @@ const nextConfig = {
   async headers() {
     return [
       {
-        source: "/(logos|prizes|images)/:path*",
+        source: "/(logos|prizes|images|certificates)/:path*",
         headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }],
       },
       {

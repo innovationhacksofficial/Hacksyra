@@ -56,7 +56,7 @@ export default function AdminSettingsPage() {
             step={1}
             value={feeRupees}
             onChange={(e) => setFeeRupees(e.target.value)}
-            hint="Set 0 for free listing, or ₹1–₹1,00,000 (default ₹3,999). Applies immediately to new submissions."
+            hint="Set 0 for free listing, or ₹1–₹1,00,000 (default ₹0). Applies immediately to new submissions."
           />
 
           <Input

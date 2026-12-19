@@ -485,7 +485,7 @@ export type HackathonResourceLink = { id: string; title: string; url: string; ki
 // ============================================
 
 export type PlatformSettings = {
-  listingFeeInPaise: number; // default 399900 (₹3,999)
+  listingFeeInPaise: number; // default 0 (₹0)
   listingFeeCurrency: "INR";
   categories: { id: HackathonCategory; label: string }[];
   featureFlags: Record<string, boolean>;

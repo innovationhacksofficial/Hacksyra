@@ -3,6 +3,25 @@ import { toDate } from "@/lib/domain/dates";
 import type { Hackathon } from "@/types";
 
 export const DEFAULT_SITE_URL = "https://hacksyra.innovationhacks.in";
+export const BRAND_NAME = "HACKSYRA";
+export const PARENT_COMPANY_LEGAL_NAME = "INNOVATION HACKS GLOBAL ECOSYSTEM PRIVATE LIMITED";
+export const PARENT_COMPANY_SHORT = "Innovation Hacks";
+export const PARENT_COMPANY_URL = "https://innovationhacks.in";
+export const SUPPORT_EMAIL = "support@innovationhacks.in";
+
+export const OFFICIAL_SOCIAL_LINKS = {
+  website: PARENT_COMPANY_URL,
+  github: "https://github.com/innovationhacksofficial",
+  linkedin: "https://www.linkedin.com/company/innovation-hacks-global/",
+  instagram: "https://www.instagram.com/innovationhacks.in/",
+  youtube: "https://www.youtube.com/@innovation_hacks/",
+  whatsappChannel: "https://www.whatsapp.com/channel/0029Vb8v6oNEAKWFnQ2SIl16",
+} as const;
+
+export function getActiveSeoYears(): { current: number; next: number } {
+  const current = new Date().getUTCFullYear();
+  return { current, next: current + 1 };
+}
 
 export function getSiteUrl(): string {
   const explicit = process.env.NEXT_PUBLIC_SITE_URL?.trim();
@@ -14,28 +33,38 @@ export function getSiteUrl(): string {
   return DEFAULT_SITE_URL;
 }
 
-export const GLOBAL_SEO_KEYWORDS: string[] = [
-  "global innovation platform",
-  "global 1st hackathon",
-  "global hackathon platform",
-  "HACKSYRA",
-  "Innovation Hacks",
-  "world hackathon platform",
-  "international hackathons",
-  "online hackathons worldwide",
-  "host global hackathon",
-  "virtual coding competitions",
-  "hybrid hackathons",
-  "AI hackathon platform",
-  "Web3 hackathon platform",
-  "student hackathons",
-  "college hackathons India global",
-  "developer innovation challenges",
-  "hackathon team finder",
-  "hackathon project showcase",
-  "real-time hackathon judging",
-  "hackathon certificates",
-];
+export function getGlobalSeoKeywords(): string[] {
+  const { current, next } = getActiveSeoYears();
+  return [
+    "HACKSYRA",
+    "Innovation Hacks",
+    PARENT_COMPANY_LEGAL_NAME,
+    `hackathons ${current}`,
+    `hackathons ${next}`,
+    "upcoming hackathons",
+    "online hackathons",
+    "global hackathons",
+    "hackathons in India",
+    "international hackathons",
+    "AI hackathons",
+    "coding competitions",
+    "student hackathons",
+    "free hackathons",
+    "hackathons with cash prizes",
+    "hackathon registration platform",
+    "hackathon hosting platform",
+    "hackathon management software",
+    "organize a hackathon",
+    "hackathon platform for colleges",
+    "virtual hackathon platform",
+    "global innovation platform",
+    "hackathon team finder",
+    "verified hackathon certificates",
+  ];
+}
+
+/** Backwards-compatible static export for modules referencing GLOBAL_SEO_KEYWORDS. */
+export const GLOBAL_SEO_KEYWORDS: string[] = getGlobalSeoKeywords();
 
 export function pageMetadata(opts: {
   title: string;
@@ -44,6 +73,11 @@ export function pageMetadata(opts: {
   keywords?: string[];
   image?: string;
   noIndex?: boolean;
+  noFollow?: boolean;
+  ogType?: "website" | "article" | "profile";
+  publishedTime?: string;
+  modifiedTime?: string;
+  authors?: string[];
 }): Metadata {
   const base = getSiteUrl();
   const canonicalUrl = opts.path.startsWith("http")
@@ -52,24 +86,45 @@ export function pageMetadata(opts: {
   const ogImage = opts.image
     ? opts.image.startsWith("http")
       ? opts.image
-      : `${base}${opts.image}`
+      : `${base}${opts.image.startsWith("/") ? opts.image : `/${opts.image}`}`
     : `${base}/opengraph-image`;
+
+  const ogType = opts.ogType ?? "website";
+  const openGraph: Metadata["openGraph"] =
+    ogType === "article"
+      ? {
+          type: "article",
+          locale: "en_US",
+          alternateLocale: ["en_IN", "en_GB"],
+          siteName: "HACKSYRA — Global Innovation Platform",
+          title: opts.title,
+          description: opts.description,
+          url: canonicalUrl,
+          ...(opts.publishedTime ? { publishedTime: opts.publishedTime } : {}),
+          ...(opts.modifiedTime ? { modifiedTime: opts.modifiedTime } : {}),
+          ...(opts.authors?.length ? { authors: opts.authors } : {}),
+          images: [{ url: ogImage, width: 1200, height: 630, alt: opts.title }],
+        }
+      : {
+          type: ogType,
+          locale: "en_US",
+          alternateLocale: ["en_IN", "en_GB"],
+          siteName: "HACKSYRA — Global Innovation Platform",
+          title: opts.title,
+          description: opts.description,
+          url: canonicalUrl,
+          images: [{ url: ogImage, width: 1200, height: 630, alt: opts.title }],
+        };
 
   return {
     title: opts.title,
     description: opts.description,
-    keywords: Array.from(new Set([...(opts.keywords ?? []), ...GLOBAL_SEO_KEYWORDS])),
+    keywords: Array.from(new Set([...(opts.keywords ?? []), ...getGlobalSeoKeywords()])),
     alternates: { canonical: canonicalUrl },
-    ...(opts.noIndex ? { robots: { index: false, follow: false } } : {}),
-    openGraph: {
-      type: "website",
-      locale: "en_US",
-      siteName: "HACKSYRA — Global Innovation Platform",
-      title: opts.title,
-      description: opts.description,
-      url: canonicalUrl,
-      images: [{ url: ogImage, width: 1200, height: 630, alt: opts.title }],
-    },
+    ...(opts.noIndex
+      ? { robots: { index: false, follow: opts.noFollow === false ? true : false } }
+      : {}),
+    openGraph,
     twitter: {
       card: "summary_large_image",
       title: opts.title,
@@ -88,20 +143,28 @@ export function buildOrganizationJsonLd() {
   return {
     "@context": "https://schema.org",
     "@type": "Organization",
-    name: "Innovation Hacks",
-    alternateName: ["HACKSYRA", "Innovation Hacks Global Platform"],
-    url: base,
-    logo: `${base}/logos/ih_logo.png`,
-    email: "support@innovationhacks.in",
+    "@id": `${base}/#organization`,
+    name: PARENT_COMPANY_SHORT,
+    legalName: PARENT_COMPANY_LEGAL_NAME,
+    alternateName: ["HACKSYRA", "Innovation Hacks Global Ecosystem", "Innovation Hacks Global Platform"],
+    url: PARENT_COMPANY_URL,
+    logo: {
+      "@type": "ImageObject",
+      url: `${base}/logos/ih_logo.png`,
+      width: 512,
+      height: 512,
+    },
+    email: SUPPORT_EMAIL,
     description:
-      "Innovation Hacks (HACKSYRA) is the global innovation platform and global 1st hackathon ecosystem for discovering, building, judging, and hosting hackathons worldwide.",
+      "HACKSYRA, operated by INNOVATION HACKS GLOBAL ECOSYSTEM PRIVATE LIMITED, is a global innovation and hackathon platform enabling students, developers, colleges, startups, and enterprises to discover, join, judge, and host hackathons worldwide.",
     contactPoint: {
       "@type": "ContactPoint",
-      email: "support@innovationhacks.in",
+      email: SUPPORT_EMAIL,
       contactType: "customer support",
+      areaServed: "Worldwide",
       availableLanguage: ["English"],
     },
-    sameAs: ["https://innovationhacks.in", "https://github.com/innovationhacksofficial"],
+    sameAs: Object.values(OFFICIAL_SOCIAL_LINKS),
   };
 }
 
@@ -110,9 +173,12 @@ export function buildWebsiteJsonLd() {
   return {
     "@context": "https://schema.org",
     "@type": "WebSite",
-    name: "HACKSYRA — Global Innovation & 1st Hackathon Platform",
-    alternateName: "HACKSYRA",
+    "@id": `${base}/#website`,
+    name: "HACKSYRA — Global Innovation & Hackathon Platform",
+    alternateName: BRAND_NAME,
     url: base,
+    publisher: { "@id": `${base}/#organization` },
+    inLanguage: "en",
     potentialAction: {
       "@type": "SearchAction",
       target: {
@@ -128,22 +194,125 @@ export function buildSoftwareAppJsonLd() {
   const base = getSiteUrl();
   return {
     "@context": "https://schema.org",
-    "@type": "WebApplication",
-    name: "HACKSYRA",
+    "@type": "SoftwareApplication",
+    "@id": `${base}/#app`,
+    name: BRAND_NAME,
     url: base,
     applicationCategory: "DeveloperApplication",
-    operatingSystem: "Any",
+    operatingSystem: "Web",
     description:
-      "Global innovation platform and real-time hackathon ecosystem with 8-step event hosting, team matching, project showcases, judge scoring, automated winner announcements, and verified certificates.",
+      "Global hackathon management and discovery platform with an 8-step event builder, free or Razorpay-powered registrations, team matching, judging rubrics, winner announcements, and permanent QR-verified certificates.",
     offers: {
       "@type": "Offer",
       price: "0",
       priceCurrency: "INR",
+      description: "Free for participants and free (₹0) listing for hackathon organizers.",
     },
-    publisher: {
+    publisher: { "@id": `${base}/#organization` },
+  };
+}
+
+export function buildWebPageJsonLd(opts: {
+  type?: "WebPage" | "AboutPage" | "ContactPage" | "CollectionPage";
+  title: string;
+  description: string;
+  path: string;
+  dateModified?: string;
+}) {
+  const base = getSiteUrl();
+  const url = opts.path.startsWith("http")
+    ? opts.path
+    : `${base}${opts.path.startsWith("/") ? opts.path : `/${opts.path}`}`;
+  return {
+    "@context": "https://schema.org",
+    "@type": opts.type ?? "WebPage",
+    name: opts.title,
+    description: opts.description,
+    url,
+    isPartOf: { "@id": `${base}/#website` },
+    about: { "@id": `${base}/#organization` },
+    ...(opts.dateModified ? { dateModified: opts.dateModified } : {}),
+  };
+}
+
+export function buildArticleJsonLd(opts: {
+  type?: "Article" | "BlogPosting";
+  title: string;
+  description: string;
+  path: string;
+  authorName: string;
+  publishedAt: string;
+  updatedAt: string;
+  keywords?: string[];
+  image?: string;
+}) {
+  const base = getSiteUrl();
+  const url = opts.path.startsWith("http")
+    ? opts.path
+    : `${base}${opts.path.startsWith("/") ? opts.path : `/${opts.path}`}`;
+  const image = opts.image
+    ? opts.image.startsWith("http")
+      ? opts.image
+      : `${base}${opts.image}`
+    : `${base}/opengraph-image`;
+  return {
+    "@context": "https://schema.org",
+    "@type": opts.type ?? "BlogPosting",
+    headline: opts.title,
+    description: opts.description,
+    url,
+    mainEntityOfPage: { "@type": "WebPage", "@id": url },
+    image: [image],
+    datePublished: opts.publishedAt,
+    dateModified: opts.updatedAt,
+    author: {
       "@type": "Organization",
-      name: "Innovation Hacks",
+      name: opts.authorName,
+      url: PARENT_COMPANY_URL,
     },
+    publisher: { "@id": `${base}/#organization` },
+    ...(opts.keywords?.length ? { keywords: opts.keywords.join(", ") } : {}),
+    inLanguage: "en",
+  };
+}
+
+export function buildPersonJsonLd(opts: {
+  name: string;
+  username: string;
+  bio?: string;
+  image?: string;
+  sameAs?: string[];
+}) {
+  const base = getSiteUrl();
+  const url = `${base}/u/${opts.username}`;
+  return {
+    "@context": "https://schema.org",
+    "@type": "Person",
+    name: opts.name,
+    alternateName: `@${opts.username}`,
+    url,
+    ...(opts.bio ? { description: opts.bio } : {}),
+    ...(opts.image ? { image: opts.image } : {}),
+    ...(opts.sameAs?.length ? { sameAs: opts.sameAs } : {}),
+  };
+}
+
+export function buildVideoObjectJsonLd(opts: {
+  name: string;
+  description: string;
+  thumbnailUrl?: string;
+  embedUrl: string;
+  uploadDate?: string;
+}) {
+  const base = getSiteUrl();
+  return {
+    "@context": "https://schema.org",
+    "@type": "VideoObject",
+    name: opts.name,
+    description: opts.description,
+    thumbnailUrl: [opts.thumbnailUrl || `${base}/opengraph-image`],
+    embedUrl: opts.embedUrl,
+    ...(opts.uploadDate ? { uploadDate: opts.uploadDate } : {}),
   };
 }
 
@@ -201,7 +370,10 @@ export function buildHackathonEventJsonLd(h: Partial<Hackathon> & { slug: string
   const url = `${base}/hackathons/${h.slug}`;
   const start = toDate(h.startDate)?.toISOString();
   const end = toDate(h.endDate)?.toISOString();
-  const mode =
+  const regClose = toDate(h.registrationCloseDate)?.toISOString();
+  const regOpen = toDate(h.registrationOpenDate)?.toISOString();
+
+  const attendanceMode =
     h.mode === "offline"
       ? "https://schema.org/OfflineEventAttendanceMode"
       : h.mode === "hybrid"
@@ -211,55 +383,80 @@ export function buildHackathonEventJsonLd(h: Partial<Hackathon> & { slug: string
   const status =
     h.status === "cancelled"
       ? "https://schema.org/EventCancelled"
-      : "https://schema.org/EventScheduled";
+      : String(h.status) === "postponed"
+        ? "https://schema.org/EventPostponed"
+        : "https://schema.org/EventScheduled";
 
+  const physicalPlace = {
+    "@type": "Place",
+    name: h.venueName || h.city || "Event Venue",
+    address: {
+      "@type": "PostalAddress",
+      ...(h.city ? { addressLocality: h.city } : {}),
+      addressCountry: h.country || "IN",
+    },
+  };
+  const virtualPlace = {
+    "@type": "VirtualLocation",
+    url,
+  };
   const location =
     h.mode === "offline"
-      ? {
-          "@type": "Place",
-          name: h.venueName || h.city || "Event Venue",
-          address: {
-            "@type": "PostalAddress",
-            addressLocality: h.city || "Global",
-            addressCountry: h.country || "IN",
-          },
-        }
-      : {
-          "@type": "VirtualLocation",
-          url,
-        };
+      ? physicalPlace
+      : h.mode === "hybrid"
+        ? [physicalPlace, virtualPlace]
+        : virtualPlace;
 
   const lowestMajor =
     h.isFree || !h.lowestTicketPriceInPaise
       ? 0
       : Math.round((h.lowestTicketPriceInPaise / 100) * 100) / 100;
 
+  const isClosed =
+    h.status === "registration_closed" ||
+    h.status === "judging" ||
+    h.status === "results_announced" ||
+    h.status === "completed" ||
+    h.status === "archived" ||
+    h.status === "cancelled";
+
+  const schemaTypes = h.studentsOnly ? ["Event", "EducationEvent"] : "Event";
+
   return {
     "@context": "https://schema.org",
-    "@type": "Event",
+    "@type": schemaTypes,
     name: h.name,
-    description: h.summary || h.tagline || `${h.name} — Global hackathon hosted on HACKSYRA by Innovation Hacks.`,
+    description:
+      h.summary ||
+      h.tagline ||
+      `${h.name} — Hackathon hosted on HACKSYRA by ${h.organizerName || PARENT_COMPANY_SHORT}.`,
     url,
     ...(start ? { startDate: start } : {}),
     ...(end ? { endDate: end } : {}),
     eventStatus: status,
-    eventAttendanceMode: mode,
+    eventAttendanceMode: attendanceMode,
     location,
+    isAccessibleForFree: Boolean(h.isFree || lowestMajor === 0),
+    ...(h.registrationCapacity && h.registrationCapacity > 0
+      ? { maximumAttendeeCapacity: h.registrationCapacity }
+      : {}),
     image: [h.coverImage || h.logoImage || `${base}/opengraph-image`],
     organizer: {
       "@type": "Organization",
-      name: h.organizerName || "Innovation Hacks Organizer",
+      name: h.organizerName || PARENT_COMPANY_SHORT,
       url,
+      ...(h.organizerPhotoURL ? { logo: h.organizerPhotoURL } : {}),
     },
     offers: {
       "@type": "Offer",
       url: `${url}/register`,
       price: String(lowestMajor),
       priceCurrency: h.currency || "INR",
-      availability:
-        h.status === "registration_closed" || h.status === "completed"
-          ? "https://schema.org/SoldOut"
-          : "https://schema.org/InStock",
+      ...(regOpen ? { validFrom: regOpen } : {}),
+      ...(regClose ? { validThrough: regClose } : {}),
+      availability: isClosed
+        ? "https://schema.org/SoldOut"
+        : "https://schema.org/InStock",
     },
   };
 }

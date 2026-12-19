@@ -12,38 +12,63 @@ import {
 import {
   buildFaqJsonLd,
   buildItemListJsonLd,
+  buildWebPageJsonLd,
+  getActiveSeoYears,
   pageMetadata,
   serializeJsonLd,
 } from "@/lib/seo";
+import { getSeoOverride } from "@/lib/server/seo";
 
 export const revalidate = 120;
 
-export const metadata: Metadata = pageMetadata({
-  title: "HACKSYRA — Global Innovation Platform & Global 1st Hackathon Ecosystem",
-  description:
-    "Join the global innovation platform by Innovation Hacks. Discover live online & hybrid hackathons worldwide, team up with builders, submit AI & Web3 projects, compete for global prizes, and launch hackathons in minutes.",
-  path: "/",
-  keywords: [
-    "global innovation platform",
-    "global 1st hackathon",
-    "top hackathon platform",
-    "live hackathons",
-    "international coding challenges",
-  ],
-});
+export async function generateMetadata(): Promise<Metadata> {
+  const { current, next } = getActiveSeoYears();
+  const override = await getSeoOverride("page", "/");
+  return pageMetadata({
+    title:
+      override?.metaTitle ||
+      `HACKSYRA — Global Hackathon Platform (${current} & ${next}) | Discover, Build & Host`,
+    description:
+      override?.metaDescription ||
+      "HACKSYRA by INNOVATION HACKS GLOBAL ECOSYSTEM PRIVATE LIMITED is a global hackathon platform. Discover online & global hackathons, build in teams, showcase projects, and host events at zero cost.",
+    path: override?.canonicalUrl || "/",
+    image: override?.ogImage || undefined,
+    noIndex: Boolean(override?.noIndex),
+    keywords: override?.keywords ?? [
+      `hackathons ${current}`,
+      `hackathons ${next}`,
+      "upcoming hackathons",
+      "online hackathons",
+      "global hackathons",
+      "hackathon hosting platform",
+    ],
+  });
+}
 
 const HOME_FAQS = [
   {
-    q: "What is HACKSYRA by Innovation Hacks?",
-    a: "HACKSYRA is a global innovation platform and hackathon ecosystem enabling students, developers, colleges, startups, and enterprises to discover, join, judge, and host hackathons worldwide in real time.",
+    q: "What is HACKSYRA?",
+    a: "HACKSYRA is a global hackathon discovery, team collaboration, judging, and event hosting platform operated by INNOVATION HACKS GLOBAL ECOSYSTEM PRIVATE LIMITED.",
   },
   {
-    q: "How can organizers host a global hackathon on HACKSYRA?",
-    a: "Anyone can build and publish a live hackathon across 8 guided steps—configuring registration tickets, 3D prize showcases, Brevo judge invitations, starter kit emails, and automated winner announcements.",
+    q: "How do I participate in a hackathon on HACKSYRA?",
+    a: "Create a free account, browse upcoming hackathons on /hackathons, register solo or with a team, submit your project while the submission window is open, and receive verified certificates after winners are announced.",
   },
   {
-    q: "Is HACKSYRA free for students and builders?",
-    a: "Yes. Creating a builder profile, forming teams, discovering open global hackathons, submitting projects, and earning verified certificates is completely free for participants.",
+    q: "How can I organize a hackathon?",
+    a: "Anyone can launch a live hackathon at ₹0 listing cost across 8 autosaved steps—covering dates, rules, prizes, judging panels, starter kit emails, and free or Razorpay-powered tickets.",
+  },
+  {
+    q: "Can colleges host hackathons on HACKSYRA?",
+    a: "Yes. Colleges, universities, student clubs, startups, and enterprises can host online, hybrid, or in-person hackathons with QR check-in passes, weighted rubrics, and automated verifiable certificates.",
+  },
+  {
+    q: "Is HACKSYRA free for students and beginners?",
+    a: "Yes. Creating a builder profile, discovering free hackathons, forming teams, submitting projects, and earning permanent QR-verified certificates is completely free.",
+  },
+  {
+    q: "How do hackathon prizes and payouts work?",
+    a: "Organizers display cash and non-cash prize totals transparently. Paid registration tickets use Razorpay checkout with a ₹3 flat GST and 2% platform fee (98% ticket payout to the organizer).",
   },
 ];
 
@@ -54,6 +79,7 @@ export default async function HomePage() {
       const snap = await adminDb()
         .collection(COLLECTIONS.HACKATHONS)
         .where("isListed", "==", true)
+        .select("name", "slug", "summary", "tagline")
         .limit(12)
         .get();
       for (const d of snap.docs) {
@@ -71,7 +97,16 @@ export default async function HomePage() {
     }
   }
 
-  const schemas: unknown[] = [buildFaqJsonLd(HOME_FAQS)];
+  const schemas: unknown[] = [
+    buildWebPageJsonLd({
+      type: "WebPage",
+      title: "HACKSYRA — Global Hackathon Platform",
+      description:
+        "Discover upcoming online and hybrid hackathons worldwide, team up with builders, and host hackathons at zero cost.",
+      path: "/",
+    }),
+    buildFaqJsonLd(HOME_FAQS),
+  ];
   if (featuredList.length > 0) {
     schemas.push(buildItemListJsonLd("Live Global Hackathons on HACKSYRA", featuredList));
   }

@@ -260,20 +260,28 @@ export function LiveTestimonials() {
 
 const FAQS = [
   {
-    q: "Who can host a hackathon on HACKSYRA?",
-    a: "Anyone with a verified account—college clubs, developer communities, startups, or enterprises. Click Host a Hackathon, complete the 9-step wizard, pay the small listing fee, and submit for quick admin approval.",
+    q: "What is HACKSYRA?",
+    a: "HACKSYRA is a global hackathon discovery, team collaboration, judging, and event hosting platform operated by INNOVATION HACKS GLOBAL ECOSYSTEM PRIVATE LIMITED.",
   },
   {
-    q: "Why is there a small listing fee for organizers?",
-    a: "The small listing fee keeps HACKSYRA free of spam and ensures every public hackathon is backed by a verified organizer before going live.",
+    q: "How do I participate in a hackathon on HACKSYRA?",
+    a: "Create a free account, browse upcoming hackathons on /hackathons, register solo or with a team, submit your project while the submission window is open, and receive verified certificates after winners are announced.",
   },
   {
-    q: "How do paid hackathon registrations and payouts work?",
-    a: "All ticket payments are processed securely through Razorpay in INR with server-side HMAC verification, atomic seat reservation, and QR tickets. Organizer ticket revenue is tracked transparently in your Payments console.",
+    q: "How can I organize a hackathon?",
+    a: "Anyone can launch a live hackathon at ₹0 listing cost across 8 autosaved steps—covering dates, rules, prizes, judging panels, starter kit emails, and free or Razorpay-powered tickets.",
   },
   {
-    q: "How do deadlines and status transitions stay accurate?",
-    a: "Every hackathon stores exact UTC timestamps alongside its event timezone. Automated background ticks and server-side deadline guards ensure registrations and submissions close strictly on time.",
+    q: "Can colleges host hackathons on HACKSYRA?",
+    a: "Yes. Colleges, universities, student clubs, startups, and enterprises can host online, hybrid, or in-person hackathons with QR check-in passes, weighted rubrics, and automated verifiable certificates.",
+  },
+  {
+    q: "Is HACKSYRA free for students and beginners?",
+    a: "Yes. Creating a builder profile, discovering free hackathons, forming teams, submitting projects, and earning permanent QR-verified certificates is completely free.",
+  },
+  {
+    q: "How do hackathon prizes and payouts work?",
+    a: "Organizers display cash and non-cash prize totals transparently. Paid registration tickets use Razorpay checkout with a ₹3 flat GST and 2% platform fee (98% ticket payout to the organizer).",
   },
 ];
 

@@ -4,7 +4,8 @@ import { pageMetadata } from "@/lib/seo";
 
 export const metadata: Metadata = pageMetadata({
   title: "Privacy Policy",
-  description: "How Innovation Hacks collects, uses, and protects your data on the HACKSYRA global innovation platform.",
+  description:
+    "How INNOVATION HACKS GLOBAL ECOSYSTEM PRIVATE LIMITED collects, uses, and protects your data on HACKSYRA.",
   path: "/privacy",
 });
 
@@ -14,7 +15,7 @@ export default function PrivacyPage() {
       <div className="space-y-2">
         <span className="section-tag">Legal</span>
         <h1 className="font-display font-bold text-3xl sm:text-4xl text-slate-900">Privacy Policy</h1>
-        <p className="text-xs text-slate-500">Last updated: November 2026 · Operated by Innovation Hacks</p>
+        <p className="text-xs text-slate-500">Last updated: December 2026 · Operated by INNOVATION HACKS GLOBAL ECOSYSTEM PRIVATE LIMITED</p>
       </div>
 
       <div className="card p-6 sm:p-8 space-y-6 text-sm text-slate-700 leading-relaxed">

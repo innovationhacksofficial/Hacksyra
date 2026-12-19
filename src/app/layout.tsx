@@ -12,32 +12,37 @@ import { AuthProvider } from "@/components/providers/AuthProvider";
 import { QueryProvider } from "@/components/providers/QueryProvider";
 import { WorkspaceDataWarmup } from "@/components/providers/WorkspaceDataWarmup";
 import { Toaster } from "@/components/ui/Toaster";
+import { AnalyticsProvider } from "@/components/analytics/AnalyticsProvider";
 import {
   buildOrganizationJsonLd,
   buildSoftwareAppJsonLd,
   buildWebsiteJsonLd,
+  getActiveSeoYears,
   getSiteUrl,
   GLOBAL_SEO_KEYWORDS,
+  PARENT_COMPANY_LEGAL_NAME,
+  PARENT_COMPANY_URL,
   serializeJsonLd,
 } from "@/lib/seo";
 
 const siteUrl = getSiteUrl();
+const { current: currentYear, next: nextYear } = getActiveSeoYears();
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
   title: {
-    default: "HACKSYRA — Global Innovation & 1st Hackathon Platform | Discover, Build & Host",
-    template: "%s | HACKSYRA — Global Innovation Platform",
+    default: `HACKSYRA — Global Hackathon Platform (${currentYear} & ${nextYear}) | Discover, Build & Host`,
+    template: "%s | HACKSYRA",
   },
   description:
-    "HACKSYRA by Innovation Hacks is the global innovation platform and global 1st hackathon ecosystem. Discover online & global hackathons, build in teams, showcase projects, get judged, and host live hackathons in minutes.",
+    `HACKSYRA by ${PARENT_COMPANY_LEGAL_NAME} is a global hackathon platform. Discover online & global hackathons, build in teams, showcase projects, get judged, and host live hackathons at zero cost.`,
   applicationName: "HACKSYRA",
   category: "technology",
   classification: "Global Innovation Platform & Hackathon Ecosystem",
   keywords: GLOBAL_SEO_KEYWORDS,
-  authors: [{ name: "Innovation Hacks", url: "https://innovationhacks.in" }],
-  creator: "Innovation Hacks",
-  publisher: "Innovation Hacks",
+  authors: [{ name: PARENT_COMPANY_LEGAL_NAME, url: PARENT_COMPANY_URL }],
+  creator: PARENT_COMPANY_LEGAL_NAME,
+  publisher: PARENT_COMPANY_LEGAL_NAME,
   alternates: {
     canonical: "/",
   },
@@ -130,6 +135,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               <WorkspaceDataWarmup />
               {children}
               <Toaster />
+              <AnalyticsProvider />
             </QueryProvider>
           </AuthProvider>
         </ThemeProvider>

@@ -2,10 +2,10 @@ import type { MetadataRoute } from "next";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "HACKSYRA — Global Innovation & 1st Hackathon Platform",
+    name: "HACKSYRA — Global Innovation & Hackathon Platform",
     short_name: "HACKSYRA",
     description:
-      "Global innovation platform by Innovation Hacks to discover hackathons worldwide, form teams, showcase projects, and host events in minutes.",
+      "Global innovation platform by INNOVATION HACKS GLOBAL ECOSYSTEM PRIVATE LIMITED to discover hackathons worldwide, form teams, showcase projects, and host events at zero cost.",
     start_url: "/",
     display: "standalone",
     background_color: "#FFFFFF",

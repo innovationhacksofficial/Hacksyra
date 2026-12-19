@@ -63,6 +63,8 @@ export const COLLECTIONS = {
   TESTIMONIALS: "testimonials",
   EMAIL_LOG: "emailLog",
   PAYOUTS: "payouts",
+  SEO_OVERRIDES: "seoOverrides",
+  SEO_REDIRECTS: "seoRedirects",
 } as const;
 
 /** Well-known singleton document ids */
