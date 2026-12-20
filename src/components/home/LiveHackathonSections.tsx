@@ -24,7 +24,7 @@ import {
   Code2,
 } from "lucide-react";
 import { useListedHackathons } from "@/lib/data/hooks";
-import { computeLiveStatus } from "@/lib/domain/status";
+import { computeLiveStatus, compareHackathonsUpcomingFirst, isRegistrationClosed } from "@/lib/domain/status";
 import { toDate, toMillis } from "@/lib/domain/dates";
 import { formatMoney, getHackathonPrizeSummary } from "@/lib/domain/money";
 import { CardSkeleton, EmptyState, ErrorState, NotConfigured } from "@/components/ui";
@@ -83,6 +83,12 @@ function getTimeRemainingBadge(h: WithId<Hackathon>, now: number): { label: stri
     return {
       label: "Judging live",
       tone: "bg-gradient-to-r from-violet-600 to-indigo-600 text-white shadow-[0_4px_12px_-2px_rgba(124,58,237,0.4)]",
+    };
+  }
+  if (isRegistrationClosed(h, now)) {
+    return {
+      label: "Registration closed",
+      tone: "bg-gradient-to-r from-rose-600 to-rose-500 text-white shadow-[0_4px_12px_-2px_rgba(225,29,72,0.38)]",
     };
   }
   if (status === "published") {
@@ -174,6 +180,7 @@ function formatCategoryTag(raw: string): { label: string; style: string; icon: "
 function HackathonRowCard({ hackathon: h }: { hackathon: WithId<Hackathon> }) {
   const now = Date.now();
   const status = computeLiveStatus(h, now);
+  const regClosed = isRegistrationClosed(h, now);
   const badge = getTimeRemainingBadge(h, now);
 
   const prizeSummary = getHackathonPrizeSummary(h);
@@ -191,7 +198,9 @@ function HackathonRowCard({ hackathon: h }: { hackathon: WithId<Hackathon> }) {
       ? "from-amber-400 via-orange-500 to-amber-500"
       : status === "judging"
         ? "from-violet-500 via-indigo-600 to-blue-600"
-        : "from-[#1A5CFF] via-[#0284C7] to-emerald-500";
+        : regClosed
+          ? "from-rose-500 via-rose-400 to-slate-400"
+          : "from-[#1A5CFF] via-[#0284C7] to-emerald-500";
 
   const primaryTag = formatCategoryTag(h.category);
   const extraTags = (h.technologies ?? [])
@@ -253,6 +262,12 @@ function HackathonRowCard({ hackathon: h }: { hackathon: WithId<Hackathon> }) {
                 <span className="w-1.5 h-1.5 rounded-full bg-white" />
                 {badge.label}
               </span>
+              {regClosed && status === "ongoing" && (
+                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-[11px] font-bold">
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                  Live now
+                </span>
+              )}
               <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#F4F8FF] border border-[#DCE9FF] text-xs font-semibold text-[#0A1A3A]">
                 {h.mode === "online" ? (
                   <Wifi size={13} className="text-[#1A5CFF]" />
@@ -326,10 +341,12 @@ function HackathonRowCard({ hackathon: h }: { hackathon: WithId<Hackathon> }) {
             className={`inline-flex items-center justify-center gap-2 w-full sm:w-auto px-5 py-2.5 rounded-full text-white text-xs font-bold shadow-md group-hover:shadow-lg group-hover:scale-[1.02] transition-all ${
               status === "results_announced"
                 ? "bg-gradient-to-r from-amber-500 via-orange-500 to-[#1A5CFF]"
-                : "bg-gradient-to-r from-[#0B3FD9] via-[#1A5CFF] to-[#0EA5E9]"
+                : regClosed
+                  ? "bg-gradient-to-r from-slate-700 to-[#1565D8]"
+                  : "bg-gradient-to-r from-[#0B3FD9] via-[#1A5CFF] to-[#0EA5E9]"
             }`}
           >
-            <span>{status === "results_announced" ? "View Winners" : "Explore & Join"}</span>
+            <span>{status === "results_announced" ? "View Winners" : regClosed ? "View Details" : "Explore & Join"}</span>
             <ArrowRight size={14} className="group-hover:translate-x-0.5 transition-transform" />
           </span>
         </div>
@@ -360,6 +377,8 @@ export function LiveHackathonSections() {
 
     if (tab === "ending_soon") {
       res = [...res].sort((a, b) => (toMillis(a.registrationCloseDate) ?? 0) - (toMillis(b.registrationCloseDate) ?? 0));
+    } else {
+      res = [...res].sort((a, b) => compareHackathonsUpcomingFirst(a, b, now));
     }
     return res.slice(0, 8);
   }, [hackathons, tab]);

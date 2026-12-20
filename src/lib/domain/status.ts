@@ -111,6 +111,53 @@ export function isRegistrationOpenAt(h: TimelineDates, now = Date.now()): boolea
   return (open == null || now >= open) && (close == null || now < close);
 }
 
+/** True when registration has closed while the event has not yet entered judging/results/completed. */
+export function isRegistrationClosed(
+  h: TimelineDates & { resultsPublished?: boolean },
+  now = Date.now()
+): boolean {
+  const status = computeLiveStatus(h, now);
+  if (status === "registration_closed") return true;
+  if (status === "ongoing") {
+    const close = toMillis(h.registrationCloseDate);
+    return close != null && now >= close;
+  }
+  return false;
+}
+
+/**
+ * Tiered sort placing upcoming & registration-open hackathons FIRST (soonest first),
+ * followed by registration-closed / ongoing events, then judging, then completed/announced.
+ */
+export function compareHackathonsUpcomingFirst(
+  a: TimelineDates & { resultsPublished?: boolean },
+  b: TimelineDates & { resultsPublished?: boolean },
+  now = Date.now()
+): number {
+  const tier = (h: TimelineDates & { resultsPublished?: boolean }): number => {
+    const st = computeLiveStatus(h, now);
+    if (st === "results_announced" || st === "completed" || st === "archived") return 4;
+    if (st === "judging") return 3;
+    if (st === "registration_closed" || (st === "ongoing" && !isRegistrationOpenAt(h, now))) return 2;
+    if (st === "approved" || st === "published") return 1;
+    return 0; // registration_open or ongoing with registration still open
+  };
+
+  const ta = tier(a);
+  const tb = tier(b);
+  if (ta !== tb) return ta - tb;
+
+  const startA = toMillis(a.startDate) ?? Number.MAX_SAFE_INTEGER;
+  const startB = toMillis(b.startDate) ?? Number.MAX_SAFE_INTEGER;
+  if (ta <= 1) {
+    if (startA !== startB) return startA - startB;
+    const closeA = toMillis(a.registrationCloseDate) ?? Number.MAX_SAFE_INTEGER;
+    const closeB = toMillis(b.registrationCloseDate) ?? Number.MAX_SAFE_INTEGER;
+    return closeA - closeB;
+  }
+  return startB - startA;
+}
+
 export function isSubmissionOpenAt(h: TimelineDates, now = Date.now()): boolean {
   const open = toMillis(h.submissionOpenDate) ?? toMillis(h.startDate);
   const close = toMillis(h.submissionCloseDate) ?? toMillis(h.endDate);

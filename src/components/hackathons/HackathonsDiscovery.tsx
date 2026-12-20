@@ -28,7 +28,7 @@ import { COLLECTIONS } from "@/lib/firebase/collections";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { useListedHackathons } from "@/lib/data/hooks";
 import { useLiveQuery } from "@/lib/data/live";
-import { computeLiveStatus, isRegistrationOpenAt } from "@/lib/domain/status";
+import { computeLiveStatus, compareHackathonsUpcomingFirst, isRegistrationClosed, isRegistrationOpenAt } from "@/lib/domain/status";
 import { formatInZone, toDate, toMillis } from "@/lib/domain/dates";
 import { formatMoney, getHackathonPrizeSummary } from "@/lib/domain/money";
 import { CATEGORIES } from "@/lib/domain/hackathon-schema";
@@ -37,7 +37,7 @@ import { Button, CardSkeleton, EmptyState, ErrorState, NotConfigured, Select, Sh
 import type { Bookmark as BookmarkDoc, Hackathon, HackathonMode, HackathonSortOption } from "@/types";
 import type { WithId } from "@/lib/data/live";
 
-type StatusFilter = "upcoming" | "open" | "ended";
+type StatusFilter = "upcoming" | "open" | "closed" | "ended";
 
 function formatShortDateRange(h: Hackathon): string {
   const start = toDate(h.startDate);
@@ -47,15 +47,19 @@ function formatShortDateRange(h: Hackathon): string {
   return end ? `${fmt.format(start)} – ${fmt.format(end)}` : fmt.format(start);
 }
 
-function getDeadlinePill(h: Hackathon, nowMs: number): { label: string; tone: "emerald" | "amber" | "slate" } {
-  const status = computeLiveStatus(h, nowMs || undefined);
+function getDeadlinePill(h: Hackathon, nowMs: number): { label: string; tone: "emerald" | "amber" | "rose" | "slate" } {
+  const now = nowMs || Date.now();
+  const status = computeLiveStatus(h, now);
   const isEnded = status === "completed" || status === "results_announced" || status === "archived" || status === "judging";
   const isUpcoming = status === "approved" || status === "published";
   if (isEnded) {
-    return { label: status === "judging" ? "Judging in progress" : "Completed", tone: "slate" };
+    return { label: status === "judging" ? "Judging in progress" : status === "results_announced" ? "Winners announced" : "Completed", tone: "slate" };
+  }
+  if (isRegistrationClosed(h, now)) {
+    return { label: "Registration closed", tone: "rose" };
   }
   const targetMs = toMillis(
-    status === "ongoing" || status === "registration_closed"
+    status === "ongoing"
       ? h.submissionCloseDate ?? h.endDate
       : h.registrationCloseDate ?? h.endDate
   );
@@ -99,6 +103,7 @@ function HorizontalHackathonRow({
   const pillStyles = {
     emerald: "bg-emerald-600 text-white",
     amber: "bg-amber-500 text-white",
+    rose: "bg-rose-600 text-white",
     slate: "bg-slate-600 text-white",
   }[pill.tone];
 
@@ -110,7 +115,9 @@ function HorizontalHackathonRow({
             ? "bg-gradient-to-b from-emerald-500 to-[#1565D8]"
             : pill.tone === "amber"
               ? "bg-gradient-to-b from-amber-400 to-orange-500"
-              : "bg-slate-300"
+              : pill.tone === "rose"
+                ? "bg-gradient-to-b from-rose-500 to-slate-400"
+                : "bg-slate-300"
         }`}
       />
       <div className="p-5 sm:p-6 pl-6 sm:pl-7 grid grid-cols-1 lg:grid-cols-12 gap-5 items-center">
@@ -162,6 +169,12 @@ function HorizontalHackathonRow({
                 <span className="w-1.5 h-1.5 rounded-full bg-white/95" />
                 {pill.label}
               </span>
+              {pill.tone === "rose" && status === "ongoing" && (
+                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-bold">
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                  Live
+                </span>
+              )}
               <span className="inline-flex items-center gap-1 text-slate-600 font-medium capitalize">
                 {h.mode === "online" ? <Globe size={14} className="text-[#1565D8]" /> : h.mode === "hybrid" ? <Wifi size={14} className="text-[#1565D8]" /> : <MapPin size={14} className="text-[#1565D8]" />}
                 {h.mode === "offline" ? "In-person" : h.mode}
@@ -334,13 +347,16 @@ export function HackathonsDiscovery() {
     const list = (hackathons ?? []).filter((h) => {
       if (selectedModes.length > 0 && !selectedModes.includes(h.mode)) return false;
       if (selectedStatuses.length > 0) {
-        const live = computeLiveStatus(h, nowMs || undefined);
+        const now = nowMs || Date.now();
+        const live = computeLiveStatus(h, now);
         const mapped: StatusFilter =
           live === "approved" || live === "published"
             ? "upcoming"
             : live === "completed" || live === "results_announced" || live === "archived" || live === "judging"
               ? "ended"
-              : "open";
+              : isRegistrationClosed(h, now)
+                ? "closed"
+                : "open";
         if (!selectedStatuses.includes(mapped)) return false;
       }
       if (category !== "all" && h.category !== category) return false;
@@ -359,7 +375,7 @@ export function HackathonsDiscovery() {
       if (sort === "most_participants") return (b.registrationCount ?? 0) - (a.registrationCount ?? 0);
       if (sort === "largest_prize") return (b.totalPrizeInPaise ?? 0) - (a.totalPrizeInPaise ?? 0);
       if (sort === "newest") return (toMillis(b.createdAt) ?? 0) - (toMillis(a.createdAt) ?? 0);
-      return (toMillis(a.startDate) ?? 0) - (toMillis(b.startDate) ?? 0);
+      return compareHackathonsUpcomingFirst(a, b, nowMs || Date.now());
     });
   }, [hackathons, queryText, selectedModes, selectedStatuses, category, price, soloOnly, sort, nowMs]);
 
@@ -416,6 +432,7 @@ export function HackathonsDiscovery() {
           [
             { value: "upcoming", label: "Upcoming", dot: "bg-amber-500" },
             { value: "open", label: "Open / Live", dot: "bg-emerald-500" },
+            { value: "closed", label: "Registration closed", dot: "bg-rose-500" },
             { value: "ended", label: "Ended", dot: "bg-slate-400" },
           ] as { value: StatusFilter; label: string; dot: string }[]
         ).map((st) => (

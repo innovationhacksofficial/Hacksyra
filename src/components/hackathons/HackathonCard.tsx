@@ -10,7 +10,7 @@ import { COLLECTIONS } from "@/lib/firebase/collections";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { formatMoney, getHackathonPrizeSummary } from "@/lib/domain/money";
 import { formatInZone, toDate } from "@/lib/domain/dates";
-import { computeLiveStatus } from "@/lib/domain/status";
+import { computeLiveStatus, isRegistrationClosed } from "@/lib/domain/status";
 import { Countdown, StatusBadge, Avatar } from "@/components/ui";
 import { useToast } from "@/components/ui/Toaster";
 import type { Hackathon } from "@/types";
@@ -39,6 +39,7 @@ export function HackathonCard({
   const [savingBookmark, setSavingBookmark] = useState(false);
 
   const liveStatus = computeLiveStatus(h);
+  const regClosed = isRegistrationClosed(h);
   const prizeSummary = getHackathonPrizeSummary(h);
   const prizeLabel = prizeSummary.compactLabel;
   const ticketLabel = h.isFree
@@ -107,6 +108,11 @@ export function HackathonCard({
         <div className="absolute top-3 left-3 right-3 flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5 flex-wrap">
             <StatusBadge status={liveStatus} className="shadow-xs" />
+            {regClosed && liveStatus === "ongoing" && (
+              <span className="badge bg-rose-600 text-white border-rose-600 shadow-xs">
+                Registration closed
+              </span>
+            )}
             {h.isFeatured && (
               <span className="badge bg-white text-[#1565D8] border-white shadow-xs">Featured</span>
             )}
