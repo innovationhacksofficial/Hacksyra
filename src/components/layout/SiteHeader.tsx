@@ -114,30 +114,37 @@ export function SiteHeader() {
   return (
     <>
       <header
-        className={`fixed top-0 inset-x-0 z-nav transition-colors duration-150 safe-top ${
+        className={`fixed top-0 inset-x-0 z-nav font-jakarta transition-[background-color,box-shadow,border-color] duration-200 safe-top ${
           scrolled
-            ? "bg-white/[0.98] border-b border-slate-200/90 shadow-sm"
-            : "bg-white/[0.98] border-b border-slate-200/60"
+            ? "bg-white/[0.97] backdrop-blur-md border-b border-[#E3EEFF] shadow-[0_6px_24px_-12px_rgba(5,11,44,0.12)]"
+            : "bg-white/[0.96] backdrop-blur-sm border-b border-slate-100 shadow-[0_2px_16px_-10px_rgba(5,11,44,0.08)]"
         }`}
       >
-        <div className="container-app h-[60px] md:h-[68px] flex items-center justify-between gap-2 sm:gap-3">
-          {/* Brand */}
+        <div className="w-full max-w-[1440px] mx-auto px-3 sm:px-6 lg:px-8 xl:px-10 h-[58px] md:h-[64px] flex items-center justify-between gap-1.5 sm:gap-3">
+          {/* Brand — unmodified spherical HACKSYRA logo */}
           <Link href="/" className="flex items-center gap-2 sm:gap-2.5 group shrink-0">
-            <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-white border border-slate-200 shadow-xs flex items-center justify-center p-1 group-hover:scale-105 group-hover:border-[#1565D8]/40 transition-all">
-              <Image src="/logos/ih_logo.png" alt="Innovation Hacks" width={32} height={32} className="w-full h-full object-contain" />
+            <div className="w-8 h-8 sm:w-10 sm:h-10 flex items-center justify-center shrink-0 transition-transform duration-200 group-hover:scale-105">
+              <Image
+                src="/logos/ih_logo.png"
+                alt="HACKSYRA — Innovation Hacks"
+                width={40}
+                height={40}
+                priority
+                className="w-full h-full object-contain"
+              />
             </div>
-            <div className="flex flex-col">
-              <span className="font-display font-bold text-base sm:text-xl tracking-tight text-slate-900 leading-none">
-                HACK<span className="text-[#1565D8]">SYRA</span>
+            <div className="flex flex-col leading-none">
+              <span className="font-jakarta font-black text-[16px] sm:text-[21px] tracking-[-0.03em] text-[#050B2C]">
+                HACK<span className="text-[#0047FF]">SYRA</span>
               </span>
-              <span className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider mt-0.5 hidden sm:block">
+              <span className="text-[9px] sm:text-[9.5px] font-semibold text-[#475569] uppercase tracking-[0.18em] mt-[3px] hidden sm:block">
                 Innovation Hacks
               </span>
             </div>
           </Link>
 
           {/* Desktop nav links */}
-          <nav aria-label="Main navigation" className="hidden lg:flex items-center gap-1">
+          <nav aria-label="Main navigation" className="hidden lg:flex items-center gap-0.5 xl:gap-1.5">
             {PUBLIC_NAV.filter((item) => !(isAdmin && item.href === "/host")).map((item) => {
               const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
               return (
@@ -145,8 +152,10 @@ export function SiteHeader() {
                   key={item.href}
                   href={item.href}
                   prefetch={true}
-                  className={`relative px-3.5 py-2 rounded-xl text-sm font-bold transition-colors ${
-                    active ? "text-[#1565D8] bg-[#EEF4FF]" : "text-slate-700 hover:text-slate-900 hover:bg-[#EEF4FF]/60"
+                  className={`relative px-2.5 xl:px-3.5 py-2 rounded-full text-[13.5px] xl:text-[14.5px] font-bold transition-colors duration-150 whitespace-nowrap ${
+                    active
+                      ? "text-[#0047FF] bg-[#E3EEFF]/80"
+                      : "text-[#050B2C] hover:text-[#0047FF] hover:bg-[#F5F8FF]"
                   }`}
                 >
                   {item.label}
@@ -156,18 +165,20 @@ export function SiteHeader() {
           </nav>
 
           {/* Actions */}
-          <div className="flex items-center gap-2">
-            {/* Search trigger */}
+          <div className="flex items-center gap-1.5 sm:gap-2 xl:gap-2.5 shrink-0">
+            {/* Rounded Search bar with Ctrl K shortcut (compact at 390px & 1024px, expanded at md & xl+) */}
             <button
               type="button"
               onClick={() => setSearchOpen(true)}
               aria-label="Open global search"
-              className="flex items-center gap-2 h-9 sm:h-10 px-3 sm:px-3.5 rounded-full bg-gradient-to-b from-white to-[#F4F8FF] hover:from-[#EEF4FF] hover:to-white border border-[#B3D1FF] text-slate-700 hover:border-[#1565D8] hover:text-[#1565D8] shadow-[0_3px_10px_-3px_rgba(21,101,216,0.14)] hover:shadow-[0_8px_18px_-5px_rgba(21,101,216,0.28)] hover:-translate-y-0.5 active:scale-[0.97] text-sm font-bold transition-all duration-200 shrink-0 cursor-pointer"
+              className="flex items-center justify-center sm:justify-start gap-2 h-9 sm:h-10 w-9 sm:w-auto px-0 sm:px-3.5 lg:px-3 xl:px-4 xl:min-w-[235px] rounded-full bg-[#F5F8FF] hover:bg-white border border-slate-300/80 hover:border-[#0066FF] text-[#475569] hover:text-[#0047FF] shadow-[inset_0_1px_2px_rgba(5,11,44,0.03)] hover:shadow-[0_6px_18px_-8px_rgba(0,71,255,0.28)] transition-[background-color,border-color,color,box-shadow] duration-200 shrink-0 cursor-pointer"
             >
-              <Search size={15} className="text-[#1565D8]" />
-              <span className="hidden md:inline text-xs font-semibold text-slate-600">Search...</span>
-              <kbd className="hidden xl:inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-white border border-slate-200/90 shadow-2xs text-[10px] font-mono text-slate-400">
-                ⌘K
+              <Search size={15} className="text-[#475569] shrink-0" />
+              <span className="hidden md:inline lg:hidden xl:inline text-[13px] font-medium text-[#475569] truncate flex-1 text-left">
+                Search hackathons, projects...
+              </span>
+              <kbd className="hidden xl:inline-flex items-center px-2 py-0.5 rounded-md bg-white border border-slate-200 text-[10.5px] font-medium text-[#475569] shadow-[0_1px_1px_rgba(5,11,44,0.05)]">
+                Ctrl K
               </kbd>
             </button>
 
@@ -175,7 +186,7 @@ export function SiteHeader() {
             {isAdmin ? (
               <Link
                 href="/admin"
-                className="relative overflow-hidden hidden lg:inline-flex items-center justify-center gap-2 h-10 px-5 rounded-full bg-gradient-to-r from-[#EEF4FF] via-white to-[#E0F2FE] text-[#1565D8] hover:from-[#0936C4] hover:via-[#1565D8] hover:to-[#0EA5E9] hover:text-white border border-[#93C5FD] hover:border-transparent text-xs sm:text-sm font-extrabold whitespace-nowrap shrink-0 shadow-[0_6px_16px_-6px_rgba(21,101,216,0.28),inset_0_1px_0_rgba(255,255,255,0.9)] hover:shadow-[0_12px_26px_-6px_rgba(21,101,216,0.52)] hover:-translate-y-0.5 active:scale-[0.97] transition-[transform,background-color,border-color,color] duration-200"
+                className="relative overflow-hidden hidden lg:inline-flex items-center justify-center gap-1.5 h-10 px-5 rounded-full bg-white text-[#0047FF] hover:bg-[#0047FF] hover:text-white border-[1.5px] border-[#0047FF] text-[13.5px] font-bold whitespace-nowrap shrink-0 shadow-[0_4px_14px_-6px_rgba(0,71,255,0.22)] hover:-translate-y-0.5 active:scale-[0.98] transition-[transform,background-color,color,box-shadow] duration-200"
               >
                 <ShieldCheck size={15} className="shrink-0" />
                 <span>Admin Panel</span>
@@ -183,9 +194,9 @@ export function SiteHeader() {
             ) : (
               <Link
                 href={hostHref}
-                className="relative overflow-hidden hidden lg:inline-flex items-center justify-center gap-2 h-10 px-5 rounded-full bg-gradient-to-r from-[#EEF4FF] via-white to-[#E0F2FE] text-[#1565D8] hover:from-[#0936C4] hover:via-[#1565D8] hover:to-[#0EA5E9] hover:text-white border border-[#93C5FD] hover:border-transparent text-xs sm:text-sm font-extrabold whitespace-nowrap shrink-0 shadow-[0_6px_16px_-6px_rgba(21,101,216,0.28),inset_0_1px_0_rgba(255,255,255,0.9)] hover:shadow-[0_12px_26px_-6px_rgba(21,101,216,0.52)] hover:-translate-y-0.5 active:scale-[0.97] transition-[transform,background-color,border-color,color] duration-200 before:content-[''] before:pointer-events-none before:absolute before:inset-y-0 before:-left-1/3 before:w-1/3 before:-skew-x-12 before:bg-gradient-to-r before:from-transparent before:via-white/35 before:to-transparent before:transition-transform before:duration-500 hover:before:translate-x-[420%]"
+                className="relative overflow-hidden hidden lg:inline-flex items-center justify-center gap-1.5 h-10 px-5 rounded-full bg-white text-[#0047FF] hover:bg-[#E3EEFF]/60 border-[1.5px] border-[#0066FF] hover:border-[#0047FF] text-[13.5px] font-bold whitespace-nowrap shrink-0 shadow-[0_4px_14px_-8px_rgba(0,71,255,0.28)] hover:shadow-[0_8px_20px_-6px_rgba(0,71,255,0.32)] hover:-translate-y-0.5 active:scale-[0.98] transition-[transform,background-color,border-color,box-shadow] duration-200"
               >
-                <Plus size={15} className="shrink-0" />
+                <Plus size={15} strokeWidth={2.5} className="shrink-0" />
                 <span>Host a Hackathon</span>
               </Link>
             )}
@@ -373,16 +384,16 @@ export function SiteHeader() {
                 </div>
               </div>
             ) : (
-              <div className="flex items-center gap-1.5 sm:gap-2">
+              <div className="flex items-center gap-1 sm:gap-2">
                 <Link
                   href="/login"
-                  className="inline-flex items-center px-4 sm:px-5 h-9 sm:h-10 rounded-full border border-[#B3D1FF] bg-gradient-to-b from-white to-[#F4F8FF] hover:border-[#1565D8] hover:from-[#EEF4FF] hover:to-white text-xs sm:text-sm font-extrabold text-[#1565D8] shadow-[0_4px_12px_-4px_rgba(21,101,216,0.18),inset_0_1px_0_rgba(255,255,255,0.9)] hover:shadow-[0_10px_22px_-6px_rgba(21,101,216,0.3)] hover:-translate-y-0.5 active:scale-[0.97] transition-all duration-200 whitespace-nowrap"
+                  className="inline-flex items-center px-2 sm:px-3.5 h-9 sm:h-10 rounded-full text-[12.5px] sm:text-[14px] font-bold text-[#050B2C] hover:text-[#0047FF] hover:bg-[#F5F8FF] transition-colors duration-150 whitespace-nowrap"
                 >
                   Log in
                 </Link>
                 <Link
                   href="/signup"
-                  className="relative overflow-hidden inline-flex items-center gap-1.5 px-4 sm:px-5 h-9 sm:h-10 rounded-full bg-gradient-to-r from-[#0936C4] via-[#1565D8] to-[#0EA5E9] hover:from-[#072B9E] hover:via-[#1252B3] hover:to-[#0284C7] text-white text-xs sm:text-sm font-extrabold border border-[#1D4ED8]/70 shadow-[0_10px_24px_-6px_rgba(21,101,216,0.58),inset_0_1px_0_rgba(255,255,255,0.42),inset_0_-2px_0_rgba(9,54,196,0.26)] hover:shadow-[0_14px_30px_-6px_rgba(21,101,216,0.72),0_0_0_3px_rgba(21,101,216,0.14)] hover:-translate-y-0.5 active:scale-[0.97] transition-all duration-200 whitespace-nowrap before:content-[''] before:pointer-events-none before:absolute before:inset-y-0 before:-left-1/3 before:w-1/3 before:-skew-x-12 before:bg-gradient-to-r before:from-transparent before:via-white/30 before:to-transparent before:transition-transform before:duration-500 hover:before:translate-x-[420%]"
+                  className="relative overflow-hidden inline-flex items-center gap-1.5 px-3 sm:px-5 h-9 sm:h-10 rounded-full bg-gradient-to-r from-[#0047FF] via-[#0066FF] to-[#009DFF] hover:from-[#003BE0] hover:via-[#0055EE] hover:to-[#008CE6] text-white text-[12.5px] sm:text-[14px] font-bold shadow-[0_8px_20px_-6px_rgba(0,71,255,0.55),inset_0_1px_0_rgba(255,255,255,0.3)] hover:shadow-[0_12px_26px_-6px_rgba(0,71,255,0.7)] hover:-translate-y-0.5 active:scale-[0.97] transition-[transform,box-shadow] duration-200 whitespace-nowrap before:content-[''] before:pointer-events-none before:absolute before:inset-y-0 before:-left-1/3 before:w-1/3 before:-skew-x-12 before:bg-gradient-to-r before:from-transparent before:via-white/30 before:to-transparent before:transition-transform before:duration-500 hover:before:translate-x-[420%]"
                 >
                   <UserPlus size={14} className="hidden xs:inline" />
                   <span>Sign up</span>
@@ -393,10 +404,10 @@ export function SiteHeader() {
         </div>
 
         {/* Mobile & Tablet stylish navigation pills row */}
-        <div className="lg:hidden border-t border-slate-100/90 bg-white/95">
+        <div className="lg:hidden border-t border-[#E3EEFF]/80 bg-white/95">
           <nav
             aria-label="Mobile quick links"
-            className="container-app py-1.5 flex items-center gap-1.5 overflow-x-auto scrollbar-none"
+            className="w-full max-w-[1440px] mx-auto px-4 py-1.5 flex items-center gap-1.5 overflow-x-auto scrollbar-none"
           >
             {PUBLIC_NAV.filter((item) => !(isAdmin && item.href === "/host")).map((item) => {
               const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
@@ -405,10 +416,10 @@ export function SiteHeader() {
                   key={item.href}
                   href={item.href}
                   prefetch={true}
-                  className={`shrink-0 px-3 py-1.5 rounded-full text-xs font-bold border transition-all ${
+                  className={`shrink-0 px-3 py-1.5 rounded-full text-xs font-bold border transition-colors ${
                     active
-                      ? "bg-[#1565D8] text-white border-[#1565D8] shadow-xs"
-                      : "bg-slate-50 text-slate-700 border-slate-200 hover:border-[#1565D8]/50 hover:bg-[#EEF4FF] hover:text-[#1565D8]"
+                      ? "bg-[#0047FF] text-white border-[#0047FF] shadow-xs"
+                      : "bg-[#F5F8FF] text-[#050B2C] border-[#E3EEFF] hover:border-[#0066FF]/50 hover:text-[#0047FF]"
                   }`}
                 >
                   {item.label}
