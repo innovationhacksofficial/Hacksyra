@@ -741,7 +741,7 @@ function JudgingInner() {
               <p className="text-xs text-slate-600">
                 {activeHackathon?.resultsPublished
                   ? "Winners are live on the hackathon page! Re-selecting and publishing updates the announcement."
-                  : "Winners are only announced when you publish them here. Select winners manually or click Auto-Pick Top Scored to pre-fill rankings before announcing."}
+                  : "Winners are only announced when you publish them here (no auto-announcement). Participation certificates are automatically issued and emailed to all participants on the Winners Announcement date & time."}
               </p>
               {(activeHackathon?.judgingEndDate || activeHackathon?.resultsAnnouncementDate) && (
                 <div className="flex flex-wrap items-center gap-2 pt-1 text-[11px] font-bold">

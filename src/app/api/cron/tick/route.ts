@@ -9,6 +9,7 @@ import { pickReminderWindow } from "@/lib/domain/reminders";
 import { releaseExpiredReservations } from "@/lib/server/registrations";
 import { rollupShardedCounterToParent } from "@/lib/server/sharded-counters";
 import { triggerJudgingStartedNotificationsForHackathon } from "@/lib/server/judging-notify";
+import { triggerAutoParticipationCertificatesForHackathon } from "@/lib/server/certificates";
 import { cleanupExpiredPostWinnerData } from "@/lib/server/retention-cleanup";
 import { notify } from "@/lib/server/notify";
 import { audit } from "@/lib/server/audit";
@@ -78,6 +79,7 @@ export async function GET(req: NextRequest) {
   let statusTransitions = 0;
   let remindersSent = 0;
   let judgingStartEmailsSent = 0;
+  let autoParticipationCertsIssued = 0;
 
   for (const doc of liveSnap.docs) {
     const h = doc.data() as Hackathon;
@@ -146,6 +148,14 @@ export async function GET(req: NextRequest) {
     // Automated Brevo email trigger when judging period starts (default ON)
     const jRes = await triggerJudgingStartedNotificationsForHackathon({ ...h, id: doc.id }, { now });
     judgingStartEmailsSent += jRes.emailSentCount;
+
+    // Automated participation certificates on Winners Announcement date & time
+    // (Winners themselves remain strictly manual / organizer-only.)
+    const pRes = await triggerAutoParticipationCertificatesForHackathon(
+      { ...h, id: doc.id },
+      { now }
+    ).catch(() => ({ triggered: false, issued: 0, notified: 0 }));
+    autoParticipationCertsIssued += pRes.issued;
   }
 
   // Roll up sharded hackathon registration counters and organizer payout ledgers in parallel
@@ -180,6 +190,7 @@ export async function GET(req: NextRequest) {
         statusTransitions,
         remindersSent,
         judgingStartEmailsSent,
+        autoParticipationCertsIssued,
         autoAnnouncedHackathons: 0,
         retentionPurged,
       },

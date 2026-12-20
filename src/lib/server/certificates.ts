@@ -3,6 +3,10 @@ import { nanoid } from "nanoid";
 import { adminDb, FieldValue, Timestamp } from "@/lib/firebase/admin";
 import { COLLECTIONS } from "@/lib/firebase/collections";
 import { publicEnv } from "@/lib/env";
+import { toMillis } from "@/lib/domain/dates";
+import { isLive } from "@/lib/domain/status";
+import { notify } from "@/lib/server/notify";
+import { audit } from "@/lib/server/audit";
 import type { CertificateType, Hackathon } from "@/types";
 
 export type CertificateRecipientTarget = {
@@ -22,7 +26,7 @@ export async function issueCertificatesBatch(params: {
   organizerFallbackName?: string;
   issuedAt?: Timestamp | FirebaseFirestore.FieldValue;
   targets: CertificateRecipientTarget[];
-}): Promise<{ issued: number; serialByUserId: Map<string, string> }> {
+}): Promise<{ issued: number; serialByUserId: Map<string, string>; newlyIssuedSerialByUserId: Map<string, string> }> {
   const db = adminDb();
   const base = publicEnv.appUrl.replace(/\/$/, "");
   const year = new Date().getFullYear();
@@ -47,6 +51,7 @@ export async function issueCertificatesBatch(params: {
   }
 
   const toWrite: Array<{ serial: string; target: CertificateRecipientTarget }> = [];
+  const newlyIssuedSerialByUserId = new Map<string, string>();
   for (const target of params.targets) {
     if (!target.userId) continue;
     const key = `${target.userId}:${target.type}`;
@@ -54,6 +59,7 @@ export async function issueCertificatesBatch(params: {
     existingKeys.add(key);
     const serial = `HS-${year}-${nanoid(8).toUpperCase()}`;
     serialByUserId.set(target.userId, serial);
+    newlyIssuedSerialByUserId.set(target.userId, serial);
     toWrite.push({ serial, target });
   }
 
@@ -81,7 +87,116 @@ export async function issueCertificatesBatch(params: {
     await batch.commit();
   }
 
-  return { issued: toWrite.length, serialByUserId };
+  return { issued: toWrite.length, serialByUserId, newlyIssuedSerialByUserId };
+}
+
+/**
+ * Automatically issues participation certificates and emails confirmed/checked-in participants
+ * once a hackathon's Winners Announcement date & time (`resultsAnnouncementDate`) arrives.
+ * Idempotent per `resultsAnnouncementDate` timestamp — never announces winners automatically.
+ */
+export async function triggerAutoParticipationCertificatesForHackathon(
+  hackathonOrId: string | (Hackathon & { id?: string }),
+  opts: { now?: number } = {}
+): Promise<{ triggered: boolean; issued: number; notified: number }> {
+  const db = adminDb();
+  const now = opts.now ?? Date.now();
+  const id = typeof hackathonOrId === "string" ? hackathonOrId : hackathonOrId.id;
+  if (!id) return { triggered: false, issued: 0, notified: 0 };
+
+  const h: Hackathon | null =
+    typeof hackathonOrId === "string"
+      ? await db
+          .collection(COLLECTIONS.HACKATHONS)
+          .doc(id)
+          .get()
+          .then((s) => (s.exists ? ({ ...(s.data() as Hackathon), id: s.id } as Hackathon) : null))
+      : { ...hackathonOrId, id };
+
+  if (!h?.name || !isLive(h.status)) {
+    return { triggered: false, issued: 0, notified: 0 };
+  }
+
+  const resultsMs = toMillis(h.resultsAnnouncementDate);
+  if (resultsMs == null || now < resultsMs) {
+    return { triggered: false, issued: 0, notified: 0 };
+  }
+
+  const regsSnap = await db
+    .collection(COLLECTIONS.REGISTRATIONS)
+    .where("hackathonId", "==", id)
+    .select("userId", "userName", "status")
+    .get();
+
+  const targetMap = new Map<string, CertificateRecipientTarget>();
+  for (const d of regsSnap.docs) {
+    const r = d.data() as { userId?: string; userName?: string; status?: string };
+    if (!r.userId || !["confirmed", "checked_in"].includes(String(r.status ?? ""))) continue;
+    targetMap.set(r.userId, {
+      userId: r.userId,
+      name: (r.userName || "").trim() || "Participant",
+      type: "participation",
+    });
+  }
+
+  const targets = Array.from(targetMap.values());
+  if (targets.length === 0) {
+    return { triggered: false, issued: 0, notified: 0 };
+  }
+
+  const logKey = `${id}_participation_certs_${resultsMs}`;
+  const logRef = db.collection(COLLECTIONS.REMINDER_LOG).doc(logKey);
+  const claimed = await db.runTransaction(async (tx) => {
+    const s = await tx.get(logRef);
+    if (s.exists) return false;
+    tx.set(logRef, {
+      hackathonId: id,
+      event: "participation_certs_auto",
+      resultsAnnouncementMs: resultsMs,
+      sentAt: FieldValue.serverTimestamp(),
+    });
+    return true;
+  });
+
+  if (!claimed) {
+    return { triggered: false, issued: 0, notified: 0 };
+  }
+
+  const { issued, newlyIssuedSerialByUserId } = await issueCertificatesBatch({
+    hackathonId: id,
+    hackathon: h,
+    issuedAt: Timestamp.fromMillis(resultsMs),
+    targets,
+  });
+
+  await Promise.allSettled(
+    Array.from(newlyIssuedSerialByUserId.entries()).map(([uid, serial]) =>
+      notify({
+        userId: uid,
+        type: "certificate_ready",
+        title: `Your participation certificate for ${h.name} is ready!`,
+        message: `Thank you for participating in ${h.name}! Your verified participation certificate (#${serial}) is ready to download in My Certificates.`,
+        linkUrl: "/dashboard/certificates",
+        hackathonId: id,
+        email: {
+          subject: `Participation Certificate Ready: ${h.name}`,
+          replyTo: "support@innovationhacks.in",
+        },
+      })
+    )
+  );
+
+  if (issued > 0) {
+    await audit({
+      actorId: "cron",
+      action: "certificates.auto_issued_on_results_date",
+      resource: "certificates",
+      resourceId: id,
+      metadata: { issued, resultsAnnouncementMs: resultsMs },
+    });
+  }
+
+  return { triggered: true, issued, notified: newlyIssuedSerialByUserId.size };
 }
 
 /**
