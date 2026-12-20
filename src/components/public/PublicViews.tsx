@@ -495,7 +495,7 @@ export function HostClient() {
     { icon: Zap, title: "8-Step Autosaved Wizard", description: "Configure tracks, cash/swag prizes, schedules, eligibility, and custom forms without losing progress." },
     { icon: CreditCard, title: "Razorpay Checkout & Coupons", description: "Launch free or paid ticket tiers with 15-minute seat reservations, percentage/flat coupons, and GST invoices." },
     { icon: QrCode, title: "Built-in QR Check-In", description: "Scan attendee passes from any phone camera right inside the Organizer Console." },
-    { icon: Users, title: "Team Formation & Real-Time Chat", description: "Invite-code teams, captain transfer, open recruitment, and synced Firestore team channels." },
+    { icon: Users, title: "Team Formation & Real-Time Chat", description: "Invite-code teams, captain transfer, open recruitment, and real-time team channels." },
     { icon: Gavel, title: "Weighted & Blind Judging", description: "Custom percentage rubrics, conflict-of-interest handling, and instant rank computation." },
     { icon: BarChart3, title: "Live Analytics & Certificates", description: "Real-time registration charts, one-click winner blasts, and verifiable PDF certificates." },
   ];

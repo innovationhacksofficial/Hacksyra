@@ -133,7 +133,7 @@ function MessagesInner() {
             <div className="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between gap-2 bg-slate-50/60">
               <div>
                 <h2 className="font-display font-bold text-base text-slate-900">{activeTeam?.name}</h2>
-                <p className="text-xs text-slate-500">{activeTeam?.memberIds.length} members · Live Firestore Sync</p>
+                <p className="text-xs text-slate-500">{activeTeam?.memberIds.length} members · Live Team Chat</p>
               </div>
               <span className="badge-green text-[11px]">Live</span>
             </div>

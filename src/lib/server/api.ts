@@ -8,6 +8,7 @@ import { SESSION_COOKIE, type SessionUser } from "@/lib/auth/server";
 import { normalizeRole } from "@/lib/auth/roles";
 import { rateLimit } from "@/lib/server/ratelimit";
 import { cacheGetJson, cacheSetJson } from "@/lib/server/redis";
+import { friendlyErrorMessage } from "@/lib/errors";
 import type { UserRole } from "@/types";
 
 // ─────────────────────────────────────────────────────────────
@@ -101,11 +102,15 @@ export function errorResponse(err: unknown, requestId?: string): NextResponse {
     if (err.status >= 500) {
       console.error(`[api:${rid}] ${err.code}:`, err.message);
     }
+    const clientMessage =
+      err.status >= 500
+        ? friendlyErrorMessage(err.message, "Service is temporarily unavailable. Please try again shortly.")
+        : friendlyErrorMessage(err.message, "Unable to complete that request. Please try again.");
     return NextResponse.json(
       {
         error: {
           code: err.code,
-          message: err.message,
+          message: clientMessage,
           ...(err.details ? { details: err.details } : {}),
           ...(err.status >= 500 ? { requestId: rid } : {}),
         },
@@ -127,12 +132,14 @@ export function errorResponse(err: unknown, requestId?: string): NextResponse {
   }
   if (err instanceof AdminNotConfiguredError) {
     console.error(`[api:${rid}] AdminNotConfiguredError:`, err.message);
-    const safeMsg =
-      process.env.NODE_ENV === "production"
-        ? "Platform service is temporarily unavailable. Please try again shortly."
-        : "Firebase Admin SDK is not configured on the server yet. Add FIREBASE_ADMIN_CLIENT_EMAIL and FIREBASE_ADMIN_PRIVATE_KEY to .env.local.";
     return NextResponse.json(
-      { error: { code: "not_configured", message: safeMsg, requestId: rid } },
+      {
+        error: {
+          code: "not_configured",
+          message: "Service is temporarily unavailable. Please try again shortly.",
+          requestId: rid,
+        },
+      },
       { status: 503, headers: resHeaders }
     );
   }

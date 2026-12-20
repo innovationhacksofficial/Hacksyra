@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { AlertCircle, Inbox, RefreshCw } from "lucide-react";
 import { Button } from "./Button";
 import { OrbLoader } from "./OrbLoader";
+import { friendlyErrorMessage } from "@/lib/errors";
 
 export function Skeleton({ className = "h-4 w-full" }: { className?: string }) {
   const inlineCompact = /\b(h-[1-9]|w-1[0-6]|w-20)\b/.test(className);
@@ -90,13 +91,16 @@ export function ErrorState({
   message?: string;
   onRetry?: () => void;
 }) {
+  const safeMessage = message
+    ? friendlyErrorMessage(message, "We couldn't load this right now. Please try again shortly.")
+    : undefined;
   return (
     <div className="card p-6 sm:p-8 border-red-200 bg-red-50/40 text-center flex flex-col items-center">
       <div className="w-11 h-11 rounded-2xl bg-red-100 text-red-600 flex items-center justify-center mb-3">
         <AlertCircle size={20} />
       </div>
       <h3 className="font-display font-bold text-base text-slate-900">{title}</h3>
-      {message && <p className="text-sm text-slate-600 mt-1 max-w-md">{message}</p>}
+      {safeMessage && <p className="text-sm text-slate-600 mt-1 max-w-md">{safeMessage}</p>}
       {onRetry && (
         <Button variant="secondary" size="sm" onClick={onRetry} leftIcon={<RefreshCw size={14} />} className="mt-4">
           Try again

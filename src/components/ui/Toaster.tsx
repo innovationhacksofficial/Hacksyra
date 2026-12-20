@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback } from "react";
 import { CheckCircle, XCircle, Info, AlertTriangle, X } from "lucide-react";
+import { friendlyErrorMessage } from "@/lib/errors";
 
 type ToastType = "success" | "error" | "info" | "warning";
 
@@ -17,7 +18,17 @@ type ToastItem = ToastInput & { id: string };
 const listeners = new Set<(t: ToastItem) => void>();
 
 export function pushToast(input: ToastInput) {
-  const item: ToastItem = { ...input, id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}` };
+  const safeInput: ToastInput =
+    input.type === "error"
+      ? {
+          ...input,
+          title: friendlyErrorMessage(input.title, "Something went wrong"),
+          ...(input.message
+            ? { message: friendlyErrorMessage(input.message, "Please try again in a moment.") }
+            : {}),
+        }
+      : input;
+  const item: ToastItem = { ...safeInput, id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}` };
   listeners.forEach((fn) => fn(item));
 }
 

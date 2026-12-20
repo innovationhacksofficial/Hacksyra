@@ -3,6 +3,7 @@
 import type { User as FirebaseUser } from "firebase/auth";
 import { createServerSession } from "@/components/providers/AuthProvider";
 import { isAdminRole, homeForRole, normalizeRole, resolvePostSignInPath, safeNext } from "@/lib/auth/roles";
+import { friendlyErrorMessage } from "@/lib/errors";
 import type { AccountType, UserRole } from "@/types";
 
 /**
@@ -93,7 +94,6 @@ const MESSAGES: Record<string, string> = {
 export function authErrorMessage(err: unknown): string {
   const code = (err as { code?: string })?.code;
   if (code && MESSAGES[code]) return MESSAGES[code];
-  if (err instanceof Error && err.message && !err.message.startsWith("Firebase:")) return err.message;
-  return "Something went wrong. Please try again.";
+  return friendlyErrorMessage(err, "Something went wrong. Please try again.");
 }
 

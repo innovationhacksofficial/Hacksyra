@@ -17,6 +17,7 @@ import {
   type DocumentSnapshot,
 } from "firebase/firestore";
 import { firebaseReady } from "@/lib/firebase/client";
+import { friendlyErrorMessage } from "@/lib/errors";
 
 export type WithId<T> = T & { id: string };
 
@@ -54,15 +55,16 @@ export function useLiveQuery<T>(
     try {
       q = build();
     } catch (e) {
-      setError(e as Error);
+      if (process.env.NODE_ENV !== "production") console.warn("[live] query build error", keyStr, e);
+      setError(new Error(friendlyErrorMessage(e, "Unable to load live updates right now. Please try again.")));
       return;
     }
     const unsub = onSnapshot(
       q,
       (snap) => qc.setQueryData(queryKey, snap.docs.map((d) => mapDoc<T>(d))),
       (e) => {
-        console.warn("[live] query error", keyStr, e);
-        setError(e);
+        if (process.env.NODE_ENV !== "production") console.warn("[live] query error", keyStr, e);
+        setError(new Error(friendlyErrorMessage(e, "Unable to load live updates right now. Please try again.")));
       }
     );
     return unsub;
@@ -106,15 +108,16 @@ export function useLiveDoc<T>(
     try {
       ref = build();
     } catch (e) {
-      setError(e as Error);
+      if (process.env.NODE_ENV !== "production") console.warn("[live] doc build error", keyStr, e);
+      setError(new Error(friendlyErrorMessage(e, "Unable to load this item right now. Please try again.")));
       return;
     }
     const unsub = onSnapshot(
       ref,
       (snap) => qc.setQueryData(queryKey, snap.exists() ? mapDoc<T>(snap) : null),
       (e) => {
-        console.warn("[live] doc error", keyStr, e);
-        setError(e);
+        if (process.env.NODE_ENV !== "production") console.warn("[live] doc error", keyStr, e);
+        setError(new Error(friendlyErrorMessage(e, "Unable to load this item right now. Please try again.")));
       }
     );
     return unsub;
