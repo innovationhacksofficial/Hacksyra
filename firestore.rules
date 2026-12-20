@@ -26,7 +26,9 @@ service cloud.firestore {
     function hackathonServerFields() {
       return ['isListed', 'listingFee', 'review', 'approvedBy', 'approvedAt', 'rejectionReason',
               'isFeatured', 'isStaffPick', 'featuredUntil', 'registrationCount', 'teamCount',
-              'submissionCount', 'viewCount', 'resultsPublished', 'isSeed', 'status'];
+              'submissionCount', 'viewCount', 'resultsPublished', 'resultsPublishedAt', 'isSeed', 'status',
+              'payoutSettledInPaise', 'dataPurgedAt', 'dataRetentionDeleteAt',
+              'coOrganizerIds', 'judgeUids', 'judgeEmails', 'judgeInvites', 'inviteCode'];
     }
     function editableStatus(s) { return s in ['draft', 'payment_pending', 'more_info_required', 'rejected']; }
 
@@ -35,8 +37,9 @@ service cloud.firestore {
       allow read: if signedIn() && (uid() == userId || isAdmin());
       allow create: if false; // created by /api/users/bootstrap
       allow update: if signedIn() && uid() == userId && noneOf([
-        'uid', 'email', 'username', 'roles', 'isBanned', 'isActive', 'emailVerified',
-        'followersCount', 'followingCount', 'hackathonsJoined', 'projectsPublished', 'createdAt', 'planId'
+        'uid', 'email', 'username', 'roles', 'userType', 'isBanned', 'isActive', 'emailVerified',
+        'followersCount', 'followingCount', 'hackathonsJoined', 'projectsPublished', 'createdAt', 'planId',
+        'deletedAt', 'role'
       ]);
       allow delete: if false;
     }
@@ -45,7 +48,9 @@ service cloud.firestore {
       allow get: if (signedIn() && (uid() == userId || isAdmin())) || (resource != null && resource.data.isPublic == true);
       allow list: if resource.data.isPublic == true || (signedIn() && (uid() == userId || isAdmin()));
       allow update: if signedIn() && uid() == userId && noneOf([
-        'uid', 'username', 'hackathonsJoined', 'projectsPublished', 'achievements'
+        'uid', 'username', 'userType', 'roles', 'role', 'isVerified', 'hackathonsJoined', 'projectsPublished', 'achievements',
+        'followersCount', 'followingCount', 'isBanned', 'isActive', 'deletedAt', 'planId', 'isFeatured', 'isStaffPick',
+        'createdAt', 'likesReceived', 'winsCount'
       ]);
       allow create, delete: if false;
     }
@@ -72,8 +77,13 @@ service cloud.firestore {
       allow create: if signedIn()
         && request.resource.data.organizerId == uid()
         && request.resource.data.status == 'draft'
-        && !request.resource.data.keys().hasAny(['isListed', 'listingFee', 'review', 'approvedBy', 'approvedAt',
-              'isFeatured', 'isStaffPick', 'registrationCount', 'teamCount', 'submissionCount', 'resultsPublished', 'isSeed']);
+        && !request.resource.data.keys().hasAny([
+              'isListed', 'listingFee', 'review', 'approvedBy', 'approvedAt', 'rejectionReason',
+              'isFeatured', 'isStaffPick', 'featuredUntil', 'registrationCount', 'teamCount',
+              'submissionCount', 'viewCount', 'resultsPublished', 'resultsPublishedAt', 'isSeed',
+              'payoutSettledInPaise', 'dataPurgedAt', 'dataRetentionDeleteAt',
+              'coOrganizerIds', 'judgeUids', 'judgeEmails', 'judgeInvites'
+           ]);
 
       // Owners edit freely only while not live/under review, and never server fields.
       allow update: if ownsHackathon(resource.data)
@@ -89,24 +99,42 @@ service cloud.firestore {
       }
       match /discussions/{tid} {
         allow read: if hackathon(hid).isListed == true || ownsHackathon(hackathon(hid)) || isAdmin();
-        allow create: if signedIn() && request.resource.data.authorId == uid()
+        allow create: if signedIn()
+          && (hackathon(hid).isListed == true || ownsHackathon(hackathon(hid)) || isAdmin())
+          && request.resource.data.authorId == uid()
           && request.resource.data.title is string && request.resource.data.title.size() <= 200
           && request.resource.data.body is string && request.resource.data.body.size() <= 5000
-          && request.resource.data.replyCount == 0;
+          && request.resource.data.replyCount == 0
+          && (!('isAnswered' in request.resource.data) || request.resource.data.isAnswered == false)
+          && (!('isPinned' in request.resource.data) || request.resource.data.isPinned == false);
         allow update: if signedIn() && (
-             (resource.data.authorId == uid() && onlyChanges(['title', 'body', 'updatedAt', 'isAnswered']))
+             (resource.data.authorId == uid()
+              && onlyChanges(['title', 'body', 'updatedAt', 'isAnswered'])
+              && request.resource.data.title is string && request.resource.data.title.size() <= 200
+              && request.resource.data.body is string && request.resource.data.body.size() <= 5000)
           || (ownsHackathon(hackathon(hid)) && onlyChanges(['isAnswered', 'updatedAt'])));
         allow delete: if signedIn() && (resource.data.authorId == uid() || isModerator());
 
         match /replies/{rid} {
           allow read: if hackathon(hid).isListed == true || ownsHackathon(hackathon(hid)) || isAdmin();
           allow create: if false; // via API (keeps replyCount + isOrganizer honest)
-          allow update: if signedIn() && resource.data.authorId == uid() && onlyChanges(['body', 'updatedAt']);
+          allow update: if signedIn() && resource.data.authorId == uid()
+            && onlyChanges(['body', 'updatedAt'])
+            && request.resource.data.body is string && request.resource.data.body.size() > 0 && request.resource.data.body.size() <= 3000;
           allow delete: if signedIn() && (resource.data.authorId == uid() || isModerator());
         }
       }
       match /judges/{judgeId} {
-        allow read: if signedIn() && (uid() == judgeId || resource.data.email == request.auth.token.email || ownsHackathon(hackathon(hid)) || isAdmin());
+        allow read: if signedIn() && (
+          uid() == judgeId
+          || (request.auth.token.email_verified == true && resource.data.email == request.auth.token.email)
+          || ownsHackathon(hackathon(hid))
+          || isAdmin()
+        );
+        allow write: if false;
+      }
+      match /private/{docId} {
+        allow read: if ownsHackathon(hackathon(hid)) || isAdmin();
         allow write: if false;
       }
     }
@@ -133,27 +161,27 @@ service cloud.firestore {
     }
 
     match /orders/{id} {
-      allow get: if signedIn() && (resource == null || resource.data.userId == uid() || resource.data.organizerId == uid() || isAdmin());
+      allow get: if signedIn() && (resource != null && (resource.data.userId == uid() || resource.data.organizerId == uid() || isAdmin()));
       allow list: if signedIn() && (resource.data.userId == uid() || resource.data.organizerId == uid() || isAdmin());
       allow write: if false;
     }
     match /payments/{id} {
-      allow get: if signedIn() && (resource == null || resource.data.userId == uid() || resource.data.organizerId == uid() || isAdmin());
+      allow get: if signedIn() && (resource != null && (resource.data.userId == uid() || resource.data.organizerId == uid() || isAdmin()));
       allow list: if signedIn() && (resource.data.userId == uid() || resource.data.organizerId == uid() || isAdmin());
       allow write: if false;
     }
     match /invoices/{id} {
-      allow get: if signedIn() && (resource == null || resource.data.userId == uid() || isAdmin());
+      allow get: if signedIn() && (resource != null && (resource.data.userId == uid() || isAdmin()));
       allow list: if signedIn() && (resource.data.userId == uid() || isAdmin());
       allow write: if false;
     }
     match /refunds/{id} {
-      allow get: if signedIn() && (resource == null || resource.data.userId == uid() || resource.data.organizerId == uid() || isAdmin());
+      allow get: if signedIn() && (resource != null && (resource.data.userId == uid() || resource.data.organizerId == uid() || isAdmin()));
       allow list: if signedIn() && (resource.data.userId == uid() || resource.data.organizerId == uid() || isAdmin());
       allow write: if false;
     }
     match /tickets/{id} {
-      allow get: if signedIn() && (resource == null || resource.data.userId == uid() || resource.data.organizerId == uid() || isAdmin());
+      allow get: if signedIn() && (resource != null && (resource.data.userId == uid() || resource.data.organizerId == uid() || isAdmin()));
       allow list: if signedIn() && (resource.data.userId == uid() || resource.data.organizerId == uid() || isAdmin());
       allow write: if false;
     }
@@ -165,7 +193,8 @@ service cloud.firestore {
 
     // ── teams ──────────────────────────────────────────────────────────────
     match /teams/{teamId} {
-      allow read: if resource.data.isPublic == true || signedIn();
+      allow read: if resource.data.isPublic == true
+                  || (signedIn() && (uid() in resource.data.memberIds || isAdmin()));
       allow write: if false; // create/join/leave/transfer via API
 
       match /private/{docId} {
@@ -185,7 +214,12 @@ service cloud.firestore {
       }
     }
     match /teamInvitations/{id} {
-      allow read: if signedIn() && (resource.data.inviterId == uid() || resource.data.inviteeEmail == request.auth.token.email || resource.data.inviteeId == uid());
+      allow read: if signedIn() && (
+        resource.data.inviterId == uid()
+        || (request.auth.token.email_verified == true && resource.data.inviteeEmail == request.auth.token.email)
+        || resource.data.inviteeId == uid()
+        || isAdmin()
+      );
       allow write: if false;
     }
 
@@ -195,18 +229,36 @@ service cloud.firestore {
                   || (signedIn() && (uid() in resource.data.memberIds || isAdmin()));
       allow create: if signedIn()
         && request.resource.data.ownerId == uid()
-        && uid() in request.resource.data.memberIds
+        && request.resource.data.memberIds is list
+        && request.resource.data.memberIds.size() == 1
+        && request.resource.data.memberIds[0] == uid()
         && request.resource.data.likesCount == 0
-        && request.resource.data.viewsCount == 0;
+        && request.resource.data.viewsCount == 0
+        && (!('bookmarksCount' in request.resource.data) || request.resource.data.bookmarksCount == 0)
+        && (!('linkedHackathons' in request.resource.data) || request.resource.data.linkedHackathons.size() == 0);
       allow update: if signedIn() && uid() in resource.data.memberIds
-        && noneOf(['ownerId', 'likesCount', 'viewsCount', 'bookmarksCount', 'linkedHackathons', 'createdAt']);
+        && noneOf(['ownerId', 'memberIds', 'likesCount', 'viewsCount', 'bookmarksCount', 'linkedHackathons', 'createdAt',
+                   'isWinner', 'rank', 'awards', 'isFeatured', 'isStaffPick', 'featuredUntil', 'teamId', 'submissionId',
+                   'moderationStatus', 'isSeed']);
       allow delete: if signedIn() && resource.data.ownerId == uid();
 
-      match /likes/{likerId} { allow read: if true; allow write: if false; } // via API (counter)
+      match /likes/{likerId} {
+        allow read: if (get(/databases/$(database)/documents/projects/$(pid)).data.isPublic == true
+                        && get(/databases/$(database)/documents/projects/$(pid)).data.status == 'published')
+                    || (signedIn() && (uid() in get(/databases/$(database)/documents/projects/$(pid)).data.memberIds || isAdmin()));
+        allow write: if false; // via API (counter)
+      }
       match /comments/{cid} {
-        allow read: if true;
-        allow create: if signedIn() && request.resource.data.authorId == uid()
-          && request.resource.data.body is string && request.resource.data.body.size() <= 2000;
+        allow read: if (get(/databases/$(database)/documents/projects/$(pid)).data.isPublic == true
+                        && get(/databases/$(database)/documents/projects/$(pid)).data.status == 'published')
+                    || (signedIn() && (uid() in get(/databases/$(database)/documents/projects/$(pid)).data.memberIds || isAdmin()));
+        allow create: if signedIn()
+          && ((get(/databases/$(database)/documents/projects/$(pid)).data.isPublic == true
+               && get(/databases/$(database)/documents/projects/$(pid)).data.status == 'published')
+              || uid() in get(/databases/$(database)/documents/projects/$(pid)).data.memberIds
+              || isAdmin())
+          && request.resource.data.authorId == uid()
+          && request.resource.data.body is string && request.resource.data.body.size() > 0 && request.resource.data.body.size() <= 2000;
         allow delete: if signedIn() && (resource.data.authorId == uid() || isModerator());
         allow update: if false;
       }
@@ -230,7 +282,11 @@ service cloud.firestore {
       allow write: if false;
     }
     match /winners/{id}      { allow read: if true; allow write: if false; }
-    match /certificates/{id} { allow read: if true; allow write: if false; }
+    match /certificates/{id} {
+      allow get: if true; // public single-serial QR verification
+      allow list: if signedIn() && (resource.data.userId == uid() || resource.data.organizerId == uid() || isAdmin());
+      allow write: if false;
+    }
 
     // ── social ─────────────────────────────────────────────────────────────
     match /notifications/{id} {
@@ -249,12 +305,30 @@ service cloud.firestore {
     }
     match /follows/{id}           { allow read: if true; allow write: if false; } // via API (counters)
     match /moderationReports/{id} {
-      allow create: if signedIn() && request.resource.data.reporterId == uid() && request.resource.data.status == 'open';
-      allow read, update: if isModerator();
+      allow create: if signedIn()
+        && request.resource.data.reporterId == uid()
+        && request.resource.data.status == 'open'
+        && request.resource.data.reason is string
+        && request.resource.data.reason.size() > 0
+        && request.resource.data.reason.size() <= 2000
+        && !request.resource.data.keys().hasAny(['resolvedBy', 'resolution', 'moderatorNotes', 'severity', 'resolvedAt']);
+      allow read: if isModerator();
+      allow update: if isModerator() && noneOf(['reporterId', 'createdAt']);
       allow delete: if false;
     }
-    match /mentorSessions/{id}  { allow read: if signedIn(); allow write: if false; }
-    match /organizations/{id}   { allow read: if true; allow write: if false; }
+    match /mentorSessions/{id}  {
+      allow read: if signedIn() && (
+        resource.data.mentorId == uid()
+        || resource.data.participantId == uid()
+        || resource.data.organizerId == uid()
+        || isAdmin()
+      );
+      allow write: if false;
+    }
+    match /organizations/{id}   {
+      allow read: if signedIn() && (resource.data.ownerId == uid() || isAdmin());
+      allow write: if false;
+    }
 
     // ── server-only / admin-readable ───────────────────────────────────────
     match /auditLogs/{id}      { allow read: if isAdmin(); allow write: if false; }

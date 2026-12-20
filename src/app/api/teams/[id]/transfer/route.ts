@@ -11,26 +11,33 @@ export const POST = route<z.infer<typeof Body>, { id: string }>(
   async ({ user, body, params }) => {
     const db = adminDb();
     const tRef = db.collection(COLLECTIONS.TEAMS).doc(params.id);
-    const tSnap = await tRef.get();
-    if (!tSnap.exists) throw Errors.notFound("Team not found.");
-    const team = tSnap.data() as Team;
 
-    if (team.captainId !== user!.uid) throw Errors.forbidden("Only the team captain can transfer captaincy.");
-    if (!team.memberIds.includes(body.newCaptainId)) throw Errors.badRequest("Selected user is not in your team.");
+    await db.runTransaction(async (tx) => {
+      const tSnap = await tx.get(tRef);
+      if (!tSnap.exists) throw Errors.notFound("Team not found.");
+      const team = tSnap.data() as Team;
 
-    const now = FieldValue.serverTimestamp();
-    const batch = db.batch();
-    batch.update(tRef, { captainId: body.newCaptainId, updatedAt: now });
-    batch.update(db.collection(COLLECTIONS.REGISTRATIONS).doc(`${team.hackathonId}_${user!.uid}`), {
-      registrationType: "team_member",
-      updatedAt: now,
+      if (team.status === "dissolved" || team.status === "locked") {
+        throw Errors.conflict(`Cannot transfer captaincy on a ${team.status} team.`);
+      }
+      if (team.captainId !== user!.uid) throw Errors.forbidden("Only the team captain can transfer captaincy.");
+      if (body.newCaptainId === user!.uid) throw Errors.badRequest("You are already the captain.");
+      if (!team.memberIds.includes(body.newCaptainId)) throw Errors.badRequest("Selected user is not in your team.");
+
+      const oldRegRef = db.collection(COLLECTIONS.REGISTRATIONS).doc(`${team.hackathonId}_${user!.uid}`);
+      const newRegRef = db.collection(COLLECTIONS.REGISTRATIONS).doc(`${team.hackathonId}_${body.newCaptainId}`);
+      const [oldRegSnap, newRegSnap] = await Promise.all([tx.get(oldRegRef), tx.get(newRegRef)]);
+
+      const now = FieldValue.serverTimestamp();
+      tx.update(tRef, { captainId: body.newCaptainId, updatedAt: now });
+      if (oldRegSnap.exists) {
+        tx.update(oldRegRef, { registrationType: "team_member", updatedAt: now });
+      }
+      if (newRegSnap.exists) {
+        tx.update(newRegRef, { registrationType: "team_captain", updatedAt: now });
+      }
     });
-    batch.update(db.collection(COLLECTIONS.REGISTRATIONS).doc(`${team.hackathonId}_${body.newCaptainId}`), {
-      registrationType: "team_captain",
-      updatedAt: now,
-    });
-    await batch.commit();
+
     return { ok: true };
   }
 );
-

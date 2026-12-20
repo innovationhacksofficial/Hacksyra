@@ -14,15 +14,24 @@ export const POST = route<undefined, { id: string }>(
     const sub = subSnap.data()!;
     if (!(sub.memberIds as string[]).includes(user!.uid)) throw Errors.forbidden();
 
-    const hSnap = await db.collection(COLLECTIONS.HACKATHONS).doc(sub.hackathonId).get();
-    const h = hSnap.data() as Hackathon;
-    if (!isSubmissionOpenAt(h)) throw Errors.gone("Submissions can't be withdrawn after the deadline.");
-
-    const now = FieldValue.serverTimestamp();
-    await Promise.all([
-      subRef.update({ status: "withdrawn", isPublic: false, updatedAt: now }),
-      hSnap.ref.update({ submissionCount: FieldValue.increment(-1), updatedAt: now }),
-    ]);
+    await db.runTransaction(async (tx) => {
+      const hRef = db.collection(COLLECTIONS.HACKATHONS).doc(sub.hackathonId);
+      const [freshSub, hSnap] = await Promise.all([tx.get(subRef), tx.get(hRef)]);
+      if (!freshSub.exists) throw Errors.notFound("Submission not found.");
+      const s = freshSub.data()!;
+      if (!(s.memberIds as string[]).includes(user!.uid)) throw Errors.forbidden();
+      if (s.status === "withdrawn") return;
+      if (s.status === "winner") throw Errors.conflict("Winning submissions cannot be withdrawn.");
+      if (!hSnap.exists) throw Errors.notFound("Hackathon not found.");
+      const h = hSnap.data() as Hackathon;
+      if (h.resultsPublished || !isSubmissionOpenAt(h)) {
+        throw Errors.gone("Submissions can't be withdrawn after the deadline.");
+      }
+      const now = FieldValue.serverTimestamp();
+      tx.update(subRef, { status: "withdrawn", isPublic: false, updatedAt: now });
+      const curCount = Number((h as { submissionCount?: number }).submissionCount ?? 0);
+      tx.update(hRef, { submissionCount: Math.max(0, curCount - 1), updatedAt: now });
+    });
     return { ok: true };
   }
 );

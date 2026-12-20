@@ -3,6 +3,7 @@ import { nanoid } from "nanoid";
 import { adminDb, FieldValue, Timestamp } from "@/lib/firebase/admin";
 import { COLLECTIONS, SUB } from "@/lib/firebase/collections";
 import { isAdminRole } from "@/lib/auth/roles";
+import { isLive } from "@/lib/domain/status";
 import { audit } from "@/lib/server/audit";
 import { notify } from "@/lib/server/notify";
 import { route, Errors } from "@/lib/server/api";
@@ -36,6 +37,9 @@ export const POST = route<z.infer<typeof Body>, { id: string }>(
     if (!isAdminRole(user!.role) && h.organizerId !== user!.uid && !(h.coOrganizerIds ?? []).includes(user!.uid)) {
       throw Errors.forbidden();
     }
+    if (!isLive(h.status) && h.status !== "results_announced" && h.status !== "completed") {
+      throw Errors.conflict("Winners can only be announced for a live or completed hackathon.");
+    }
 
     const now = FieldValue.serverTimestamp();
     const batch = db.batch();
@@ -47,12 +51,18 @@ export const POST = route<z.infer<typeof Body>, { id: string }>(
     const winnerUserIds = new Set<string>();
     const summaryLines: string[] = [];
 
+    const seenSubmissionIds = new Set<string>();
     for (let i = 0; i < body.winners.length; i++) {
       const w = body.winners[i];
+      if (seenSubmissionIds.has(w.submissionId)) continue;
+      seenSubmissionIds.add(w.submissionId);
       const subRef = db.collection(COLLECTIONS.SUBMISSIONS).doc(w.submissionId);
       const subSnap = await subRef.get();
       if (!subSnap.exists) continue;
       const sub = subSnap.data()!;
+      if (sub.hackathonId !== params.id) {
+        throw Errors.badRequest("Winner submission does not belong to this hackathon.");
+      }
       const wid = `win_${nanoid(10)}`;
       const rank = w.rank ?? i + 1;
       batch.set(db.collection(COLLECTIONS.WINNERS).doc(wid), {

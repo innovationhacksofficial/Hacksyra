@@ -1,39 +1,79 @@
 import { z } from "zod";
-import { adminDb } from "@/lib/firebase/admin";
+import { adminAuth, adminDb } from "@/lib/firebase/admin";
 import { COLLECTIONS } from "@/lib/firebase/collections";
+import { isRealValue, publicEnv } from "@/lib/env";
 import { Errors, route } from "@/lib/server/api";
 
 const Body = z.object({
   identifier: z.string().trim().min(2).max(120),
+  password: z.string().min(1).max(256),
 });
 
+/**
+ * POST /api/auth/resolve-identifier
+ * Authenticates a username + password server-side and returns a Firebase custom token
+ * without ever disclosing the account's email address or whether the username exists.
+ */
 export const POST = route(
-  { auth: "none", body: Body, rateLimit: { limit: 300, windowSec: 60, name: "resolve-identifier" } },
+  { auth: "none", body: Body, rateLimit: { limit: 15, windowSec: 60, name: "resolve-identifier" } },
   async ({ body }) => {
     const raw = body.identifier.trim();
-    // Direct email login
+    const invalidCreds = () => Errors.unauthorized("Invalid username or password.");
+
+    // Direct email should sign in directly via Firebase client SDK.
     if (raw.includes("@") && !raw.startsWith("@") && raw.includes(".")) {
-      return { email: raw.toLowerCase(), matchedBy: "email" as const };
+      throw Errors.badRequest("Use email sign-in directly.");
     }
 
     const username = raw.replace(/^@+/, "").toLowerCase();
     if (!/^[a-z0-9_]{3,20}$/.test(username)) {
-      throw Errors.badRequest("Enter a valid email address or HACKSYRA username.");
+      throw invalidCreds();
     }
 
     const db = adminDb();
     const lock = await db.collection(COLLECTIONS.USERNAMES).doc(username).get();
     if (!lock.exists) {
-      throw Errors.notFound(`No HACKSYRA account found for @${username}.`);
+      throw invalidCreds();
     }
 
     const uid = (lock.data() as { uid?: string })?.uid;
-    if (!uid) throw Errors.notFound(`No HACKSYRA account found for @${username}.`);
+    if (!uid) throw invalidCreds();
 
     const userDoc = await db.collection(COLLECTIONS.USERS).doc(uid).get();
     const email = (userDoc.data() as { email?: string } | undefined)?.email?.trim().toLowerCase();
-    if (!email) throw Errors.notFound(`No email associated with @${username}.`);
+    if (!email) throw invalidCreds();
 
-    return { email, username, matchedBy: "username" as const };
+    const apiKey = publicEnv.firebase.apiKey;
+    if (!isRealValue(apiKey) && !publicEnv.useEmulators) {
+      throw Errors.notConfigured("Firebase Auth");
+    }
+
+    const authEndpoint = publicEnv.useEmulators
+      ? `http://${publicEnv.emulatorHost}:9099/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${encodeURIComponent(apiKey || "demo-key")}`
+      : `https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${encodeURIComponent(apiKey!)}`;
+
+    const verifyRes = await fetch(authEndpoint, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email, password: body.password, returnSecureToken: false }),
+      signal: AbortSignal.timeout(8000),
+    });
+
+    if (!verifyRes.ok) {
+      throw invalidCreds();
+    }
+
+    const verified = (await verifyRes.json().catch(() => null)) as { localId?: string } | null;
+    if (!verified?.localId || verified.localId !== uid) {
+      throw invalidCreds();
+    }
+
+    const rec = await adminAuth().getUser(uid);
+    if (rec.disabled) {
+      throw Errors.forbidden("Your account has been suspended.");
+    }
+
+    const customToken = await adminAuth().createCustomToken(uid);
+    return { customToken };
   }
 );

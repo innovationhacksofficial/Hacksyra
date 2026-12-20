@@ -25,9 +25,12 @@ export const GET = route(
         .get(),
     ]);
     if (!tSnap.exists) throw Errors.notFound("Ticket tier not found.");
+    const t = tSnap.data()!;
+    if (t.hackathonId !== body.hackathonId) {
+      throw Errors.badRequest("Ticket tier does not belong to this hackathon.");
+    }
     if (cQ.empty) return { ok: false, reason: "Coupon code not found." };
 
-    const t = tSnap.data()!;
     const c = cQ.docs[0].data();
     return computeRegistrationPricing(
       {

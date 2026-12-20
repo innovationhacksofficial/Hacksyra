@@ -1,5 +1,7 @@
 import "server-only";
-import { nanoid } from "nanoid";
+import { customAlphabet } from "nanoid";
+
+const certSerialId = customAlphabet("ABCDEFGHJKLMNPQRSTUVWXYZ23456789", 10);
 import { adminDb, FieldValue, Timestamp } from "@/lib/firebase/admin";
 import { COLLECTIONS } from "@/lib/firebase/collections";
 import { publicEnv } from "@/lib/env";
@@ -57,7 +59,7 @@ export async function issueCertificatesBatch(params: {
     const key = `${target.userId}:${target.type}`;
     if (existingKeys.has(key)) continue;
     existingKeys.add(key);
-    const serial = `HS-${year}-${nanoid(8).toUpperCase()}`;
+    const serial = `HS-${year}-${certSerialId()}`;
     serialByUserId.set(target.userId, serial);
     newlyIssuedSerialByUserId.set(target.userId, serial);
     toWrite.push({ serial, target });

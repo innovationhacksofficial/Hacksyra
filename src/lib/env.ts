@@ -126,6 +126,7 @@ export const serverEnv = {
     return (
       process.env.PAYMENTS_DEV_BYPASS === "true" &&
       useEmulators &&
+      process.env.NODE_ENV !== "production" &&
       process.env.VERCEL_ENV !== "production"
     );
   },

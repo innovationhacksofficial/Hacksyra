@@ -135,21 +135,25 @@ export default function AdminHackathonsPage() {
               header: "Actions",
               cell: (h) => (
                 <div className="flex flex-wrap items-center gap-1.5">
-                  <Button variant="secondary" size="sm" href={`/organizer/create?id=${h.id}`} leftIcon={<Edit3 size={12} />} className="!rounded-full">
-                    Edit
-                  </Button>
-                  <Button variant="secondary" size="sm" href={`/organizer/participants?hackathonId=${h.id}`} leftIcon={<Users size={12} />} className="!rounded-full">
-                    People
-                  </Button>
-                  <Button variant="secondary" size="sm" href={`/organizer/submissions?hackathonId=${h.id}`} leftIcon={<FileCode2 size={12} />} className="!rounded-full">
-                    Subs
-                  </Button>
-                  <Button variant="secondary" size="sm" href={`/organizer/judging?hackathonId=${h.id}`} leftIcon={<Gavel size={12} />} className="!rounded-full">
-                    Judging
-                  </Button>
-                  <Button variant="secondary" size="sm" href={`/organizer/payments?hackathonId=${h.id}`} leftIcon={<Wallet size={12} />} className="!rounded-full">
-                    Payouts
-                  </Button>
+                  {isSuperAdmin && (
+                    <>
+                      <Button variant="secondary" size="sm" href={`/organizer/create?id=${h.id}`} leftIcon={<Edit3 size={12} />} className="!rounded-full">
+                        Edit
+                      </Button>
+                      <Button variant="secondary" size="sm" href={`/organizer/participants?hackathonId=${h.id}`} leftIcon={<Users size={12} />} className="!rounded-full">
+                        People
+                      </Button>
+                      <Button variant="secondary" size="sm" href={`/organizer/submissions?hackathonId=${h.id}`} leftIcon={<FileCode2 size={12} />} className="!rounded-full">
+                        Subs
+                      </Button>
+                      <Button variant="secondary" size="sm" href={`/organizer/judging?hackathonId=${h.id}`} leftIcon={<Gavel size={12} />} className="!rounded-full">
+                        Judging
+                      </Button>
+                      <Button variant="secondary" size="sm" href={`/organizer/payments?hackathonId=${h.id}`} leftIcon={<Wallet size={12} />} className="!rounded-full">
+                        Payouts
+                      </Button>
+                    </>
+                  )}
                   <Button variant={h.isFeatured ? "primary" : "secondary"} size="sm" onClick={() => toggleFeature(h)} className="!rounded-full" title="Toggle Featured">
                     <Star size={13} />
                   </Button>

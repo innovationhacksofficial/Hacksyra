@@ -24,6 +24,10 @@ export const POST = route<z.infer<typeof Body>, { id: string }>(
     if (!hSnap.exists || !tSnap.exists) throw Errors.notFound("Discussion thread not found.");
     const h = hSnap.data()!;
     const isOrganizer = h.organizerId === user!.uid || (h.coOrganizerIds ?? []).includes(user!.uid);
+    const isAdmin = user!.role === "admin" || user!.role === "super_admin";
+    if (!h.isListed && !isOrganizer && !isAdmin) {
+      throw Errors.forbidden("You cannot reply to discussions on a private or unlisted hackathon.");
+    }
     const authorName = (uSnap.data()?.displayName as string) || user!.name || "Builder";
 
     const rid = `rep_${nanoid(10)}`;

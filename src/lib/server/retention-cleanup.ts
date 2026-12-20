@@ -35,18 +35,29 @@ export async function cleanupExpiredPostWinnerData(now = Date.now()): Promise<{
   deletedSnapshots: number;
 }> {
   const db = adminDb();
-  const snap = await db
-    .collection(COLLECTIONS.HACKATHONS)
-    .where("resultsPublished", "==", true)
-    .limit(100)
-    .get();
+  const docs: FirebaseFirestore.QueryDocumentSnapshot[] = [];
+  let cursor: FirebaseFirestore.QueryDocumentSnapshot | undefined;
+  // Paginate past already-purged hackathons so cleanup never permanently starves after 100 events.
+  for (let page = 0; page < 10; page++) {
+    let q = db
+      .collection(COLLECTIONS.HACKATHONS)
+      .where("resultsPublished", "==", true)
+      .orderBy("updatedAt", "desc")
+      .limit(100);
+    if (cursor) q = q.startAfter(cursor);
+    const snap = await q.get();
+    if (snap.empty) break;
+    docs.push(...snap.docs);
+    cursor = snap.docs[snap.docs.length - 1];
+    if (snap.docs.length < 100) break;
+  }
 
   let hackathonsPurged = 0;
   let deletedRegistrations = 0;
   let deletedSubmissions = 0;
   let deletedSnapshots = 0;
 
-  for (const hDoc of snap.docs) {
+  for (const hDoc of docs) {
     const h = hDoc.data() as Hackathon;
     if (h.dataPurgedAt) continue;
 

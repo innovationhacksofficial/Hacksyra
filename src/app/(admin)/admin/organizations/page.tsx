@@ -6,6 +6,7 @@ import { Building2, CheckCircle2, Eye, Landmark, QrCode, XCircle } from "lucide-
 import { clientDb } from "@/lib/firebase/client";
 import { COLLECTIONS } from "@/lib/firebase/collections";
 import { useLiveQuery } from "@/lib/data/live";
+import { safeExternalHref } from "@/lib/security";
 import { api } from "@/lib/api-client";
 import { QrDisplay } from "@/components/payments/QrDisplay";
 import { Button, ConfirmDialog, DataList, EmptyState, Input, ListSkeleton, Modal, PageHeader, StatusBadge, useToast } from "@/components/ui";
@@ -131,10 +132,10 @@ export default function AdminOrganizationsPage() {
                 <span className="text-slate-400 font-bold uppercase block">Phone / WhatsApp</span>
                 <span className="font-semibold text-slate-900">{inspectOrg.payoutDetails?.phone || "Not provided"}</span>
               </div>
-              {inspectOrg.website && (
+              {inspectOrg.website && safeExternalHref(inspectOrg.website) && (
                 <div className="sm:col-span-2">
                   <span className="text-slate-400 font-bold uppercase block">Website</span>
-                  <a href={inspectOrg.website} target="_blank" rel="noopener noreferrer" className="text-[#1565D8] hover:underline break-all">
+                  <a href={safeExternalHref(inspectOrg.website)} target="_blank" rel="noopener noreferrer" className="text-[#1565D8] hover:underline break-all">
                     {inspectOrg.website}
                   </a>
                 </div>

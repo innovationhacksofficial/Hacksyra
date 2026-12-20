@@ -6,6 +6,7 @@ import { nextStatusOnApprove } from "@/lib/domain/admin-logic";
 import { isLive, EDITABLE_STATUSES } from "@/lib/domain/status";
 import { toDate } from "@/lib/domain/dates";
 import { RESERVED_SLUGS, SLUG_RE, buildSearchKeywords, slugify } from "@/lib/domain/slug";
+import { safeHttpUrl } from "@/lib/security";
 import { route, Errors } from "@/lib/server/api";
 import { audit } from "@/lib/server/audit";
 import { triggerJudgingStartedNotificationsForHackathon } from "@/lib/server/judging-notify";
@@ -83,7 +84,6 @@ const ALLOWED_KEYS = new Set([
   "isBlindJudging",
   "notifyJudgesOnJudgingStart",
   "hasParticipationCertificates",
-  "judgeInvites",
   "completedSteps",
   "completionPercentage",
 ]);
@@ -126,10 +126,19 @@ export const POST = route<z.infer<typeof Body>, { id: string }>(
     if (!owns) throw Errors.forbidden();
 
     const currentlyLive = isLive(h.status);
-    if (!currentlyLive && !EDITABLE_STATUSES.includes(h.status) && h.status !== "pending_review") {
+    if (h.status === "pending_review" && !isAdminRole(user!.role)) {
+      throw Errors.conflict("Hackathon cannot be edited while under admin review.");
+    }
+    if (h.status === "results_announced" || h.status === "completed") {
+      if (!isAdminRole(user!.role)) {
+        throw Errors.conflict(`Hackathon cannot be edited after results are announced ("${h.status}").`);
+      }
+    }
+    if (!currentlyLive && !EDITABLE_STATUSES.includes(h.status)) {
       throw Errors.conflict(`Hackathon cannot be edited while status is "${h.status}".`);
     }
 
+    const URL_FIELDS = new Set(["whatsappUrl", "discordUrl", "coverImage", "logoImage", "organizerPhotoURL", "website"]);
     const update: Record<string, unknown> = {};
     let timelineOrVisibilityChanged = false;
 
@@ -137,7 +146,18 @@ export const POST = route<z.infer<typeof Body>, { id: string }>(
       if (!ALLOWED_KEYS.has(k)) continue;
       let val = rawVal;
 
-      if (k === "slug") {
+      if (URL_FIELDS.has(k) && typeof rawVal === "string" && rawVal.trim()) {
+        const cleanUrl = safeHttpUrl(rawVal);
+        if (!cleanUrl) throw Errors.badRequest(`Field "${k}" must be a valid http:// or https:// URL.`);
+        val = cleanUrl;
+      } else if (k === "bannerImages" && Array.isArray(rawVal)) {
+        val = rawVal.map((item) => {
+          if (typeof item !== "string" || !item.trim()) return "";
+          const clean = safeHttpUrl(item);
+          if (!clean) throw Errors.badRequest("All banner image URLs must be valid http:// or https:// URLs.");
+          return clean;
+        }).filter(Boolean).slice(0, 12);
+      } else if (k === "slug") {
         const cleanSlug = slugify(String(rawVal ?? ""));
         if (!SLUG_RE.test(cleanSlug) || RESERVED_SLUGS.has(cleanSlug)) {
           throw Errors.badRequest("URL slug must be 3–60 lowercase letters, numbers, or hyphens (and not reserved).");
@@ -218,6 +238,16 @@ export const POST = route<z.infer<typeof Body>, { id: string }>(
       const next = nextStatusOnApprove(mergedForStatus);
       update.status = next.status;
       update.isListed = next.isListed;
+    }
+
+    // Move inviteCode into private server-only subcollection instead of world-readable hackathon doc.
+    if (typeof update.inviteCode === "string") {
+      const code = update.inviteCode.trim();
+      await hRef.collection("private").doc("access").set(
+        { inviteCode: code, updatedAt: FieldValue.serverTimestamp() },
+        { merge: true }
+      );
+      update.inviteCode = FieldValue.delete();
     }
 
     if (slugChanged || update.slug) {

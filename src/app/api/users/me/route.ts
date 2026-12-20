@@ -3,6 +3,7 @@ import { adminAuth, adminDb, FieldValue } from "@/lib/firebase/admin";
 import { COLLECTIONS } from "@/lib/firebase/collections";
 import { SESSION_COOKIE, sessionCookieOptions } from "@/lib/auth/server";
 import { audit } from "@/lib/server/audit";
+import { cacheDel } from "@/lib/server/redis";
 import { route } from "@/lib/server/api";
 
 export const DELETE = route(
@@ -33,6 +34,7 @@ export const DELETE = route(
     ]);
 
     await audit({ actorId: uid, actorEmail: user!.email, action: "user.deleted_self", resource: "users", resourceId: uid, req });
+    await cacheDel(`ustate:${uid}`);
     await adminAuth().deleteUser(uid).catch(() => {});
     const jar = await cookies();
     jar.set(SESSION_COOKIE, "", sessionCookieOptions(0));

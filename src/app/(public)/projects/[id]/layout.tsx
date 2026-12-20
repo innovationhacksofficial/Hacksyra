@@ -22,14 +22,15 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
       technologies?: string[];
       isPublic?: boolean;
     };
-    if (!p.title) return fallback;
+    if (!p.title || p.isPublic === false) {
+      return { ...fallback, robots: { index: false, follow: false } };
+    }
     return pageMetadata({
       title: `${p.title} — Project Showcase`,
       description: p.tagline || `View ${p.title} built for global hackathons on HACKSYRA.`,
       path: `/projects/${id}`,
       image: p.coverImage || undefined,
       keywords: [p.title, ...(p.technologies ?? [])],
-      noIndex: p.isPublic === false,
     });
   } catch {
     return fallback;

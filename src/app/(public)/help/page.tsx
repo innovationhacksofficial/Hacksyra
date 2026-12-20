@@ -4,6 +4,8 @@ import { buildBreadcrumbJsonLd, buildFaqJsonLd, pageMetadata, serializeJsonLd } 
 import { getSeoOverride } from "@/lib/server/seo";
 import { HELP_FAQS } from "@/lib/content/help-faqs";
 
+export const revalidate = 1800;
+
 export async function generateMetadata(): Promise<Metadata> {
   const override = await getSeoOverride("page", "/help");
   return pageMetadata({

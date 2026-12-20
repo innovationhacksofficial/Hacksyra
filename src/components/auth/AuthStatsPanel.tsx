@@ -1,6 +1,6 @@
 "use client";
 
-import type { CSSProperties } from "react";
+import { memo, type CSSProperties } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { ShieldCheck, Users, Trophy, Award, Rocket } from "lucide-react";
@@ -9,20 +9,18 @@ import { formatMoney } from "@/lib/domain/money";
 import { Skeleton } from "@/components/ui";
 import { RobotMascot, type RobotMood, type RobotPrivacy } from "@/components/auth/RobotMascot";
 
-export function AuthStatsPanel({
+export const AuthStatsPanel = memo(function AuthStatsPanel({
   side,
   itemClass,
   enterDelayBase,
   robotMood = "neutral",
   robotPrivacy = "open",
-  onItemEnd,
 }: {
   side: "login" | "signup";
   itemClass: string;
   enterDelayBase: string;
   robotMood?: RobotMood;
   robotPrivacy?: RobotPrivacy;
-  onItemEnd?: (el: HTMLElement) => void;
 }) {
   const { data: stats, isLoading } = usePlatformStats();
 
@@ -70,8 +68,6 @@ export function AuthStatsPanel({
         <div
           className={`auth-item ${itemClass} space-y-3`}
           style={itemStyle(0)}
-          onAnimationEnd={(e) => onItemEnd?.(e.currentTarget)}
-          onTransitionEnd={(e) => onItemEnd?.(e.currentTarget)}
         >
           <Link href="/" className={`inline-flex items-center gap-3 ${alignRight ? "flex-row-reverse" : ""}`}>
             <div className="w-12 h-12 rounded-2xl bg-white p-1.5 shadow-lg shrink-0">
@@ -97,8 +93,6 @@ export function AuthStatsPanel({
         <div
           className={`auth-item ${itemClass} max-w-[380px]`}
           style={itemStyle(1)}
-          onAnimationEnd={(e) => onItemEnd?.(e.currentTarget)}
-          onTransitionEnd={(e) => onItemEnd?.(e.currentTarget)}
         >
           <h2 className="font-bold text-3xl lg:text-[36px] uppercase tracking-tight leading-[1.15] text-white">
             {isLogin ? "WELCOME BACK!" : "JOIN HACKSYRA!"}
@@ -114,8 +108,6 @@ export function AuthStatsPanel({
         <div
           className={`auth-item ${itemClass} py-1`}
           style={itemStyle(2)}
-          onAnimationEnd={(e) => onItemEnd?.(e.currentTarget)}
-          onTransitionEnd={(e) => onItemEnd?.(e.currentTarget)}
         >
           <RobotMascot mood={robotMood} privacy={robotPrivacy} />
         </div>
@@ -124,8 +116,6 @@ export function AuthStatsPanel({
         <div
           className={`auth-item ${itemClass} w-full max-w-[380px]`}
           style={itemStyle(3)}
-          onAnimationEnd={(e) => onItemEnd?.(e.currentTarget)}
-          onTransitionEnd={(e) => onItemEnd?.(e.currentTarget)}
         >
           <p className="text-[11px] font-bold uppercase tracking-widest text-blue-100/85 mb-2">
             Live platform pulse
@@ -170,4 +160,4 @@ export function AuthStatsPanel({
       </div>
     </div>
   );
-}
+});

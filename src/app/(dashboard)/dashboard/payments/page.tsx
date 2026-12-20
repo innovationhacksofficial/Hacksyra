@@ -9,6 +9,7 @@ import { COLLECTIONS } from "@/lib/firebase/collections";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { useLiveQuery } from "@/lib/data/live";
 import { sortByTime } from "@/lib/data/hooks";
+import { downloadCsvFile } from "@/lib/security";
 import { formatMoney } from "@/lib/domain/money";
 import { formatInZone, toDate } from "@/lib/domain/dates";
 import { Button, DataList, EmptyState, ErrorState, ListSkeleton, PageHeader, StatusBadge } from "@/components/ui";
@@ -26,25 +27,20 @@ export default function DashboardPaymentsPage() {
 
   function exportCsv() {
     if (!orders?.length) return;
-    const rows = [
-      ["Order Number", "Kind", "Event", "Total (INR)", "Status", "Provider", "Date"].join(","),
-      ...orders.map((o) =>
-        [
-          o.orderNumber,
-          o.kind,
-          JSON.stringify(o.hackathonName ?? ""),
-          (o.total / 100).toFixed(2),
-          o.status,
-          o.paymentProvider ?? "",
-          toDate(o.createdAt)?.toISOString() ?? "",
-        ].join(",")
-      ),
-    ];
-    const blob = new Blob([rows.join("\n")], { type: "text/csv;charset=utf-8;" });
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob);
-    a.download = "hacksyra-my-payments.csv";
-    a.click();
+    downloadCsvFile(
+      "hacksyra-my-payments.csv",
+      ["Order Number", "Kind", "Event", "Total", "Currency", "Status", "Provider", "Date"],
+      orders.map((o) => [
+        o.orderNumber,
+        o.kind,
+        o.hackathonName ?? "",
+        (o.total / 100).toFixed(2),
+        o.currency || "INR",
+        o.status,
+        o.paymentProvider ?? "",
+        toDate(o.createdAt)?.toISOString() ?? "",
+      ])
+    );
   }
 
   return (

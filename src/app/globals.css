@@ -510,7 +510,6 @@
   width: max-content !important;
   max-width: none !important;
   animation: marquee 45s linear infinite;
-  will-change: transform;
 }
 .marquee-track:hover {
   animation-play-state: paused;
@@ -551,16 +550,15 @@
 
 @keyframes heroPillShimmer {
   0% {
-    transform: translateX(-130%) skewX(-18deg);
+    transform: translate3d(-130%, 0, 0) skewX(-18deg);
   }
   55%, 100% {
-    transform: translateX(230%) skewX(-18deg);
+    transform: translate3d(230%, 0, 0) skewX(-18deg);
   }
 }
 
 .hero-pill-shimmer {
-  animation: heroPillShimmer 3.2s ease-in-out infinite;
-  will-change: transform;
+  animation: heroPillShimmer 4.5s ease-in-out infinite;
 }
 
 /* Hide Next.js Dev indicator in local dev */

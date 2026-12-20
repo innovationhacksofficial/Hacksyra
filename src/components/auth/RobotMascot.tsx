@@ -1,11 +1,11 @@
 "use client";
 
-import { useId } from "react";
+import { memo, useId } from "react";
 
 export type RobotMood = "neutral" | "error" | "happy";
 export type RobotPrivacy = "open" | "closed" | "peek";
 
-export function RobotMascot({
+export const RobotMascot = memo(function RobotMascot({
   mood = "neutral",
   privacy = "open",
   compact = false,
@@ -90,20 +90,25 @@ export function RobotMascot({
       {/* Spinning HACKSYRA 3D Orb Logo */}
       <div className="mascot-shake relative z-[2]" data-mood={mood}>
         <div
-          className="mascot-eyes rounded-full shadow-[0_14px_34px_rgba(7,22,51,0.55)] ring-2 ring-white/40 overflow-hidden"
+          className="mascot-eyes relative rounded-full ring-2 ring-white/40 overflow-hidden"
           style={{ width: orbSize, height: orbSize }}
         >
-          <img
-            src="/logos/ih_logo.png"
-            alt="HACKSYRA Logo"
-            width={orbSize}
-            height={orbSize}
-            className={`orb-logo-spin w-full h-full rounded-full object-cover block transition-transform duration-300 ${
+          <div
+            className={`w-full h-full transition-[transform,opacity] duration-300 ${
               mood === "happy" ? "scale-110" : privacy === "closed" ? "opacity-85 scale-95" : ""
             }`}
-          />
+          >
+            <img
+              src="/logos/ih_logo.png"
+              alt="HACKSYRA Logo"
+              width={orbSize}
+              height={orbSize}
+              decoding="async"
+              className="orb-logo-spin w-full h-full rounded-full object-cover block"
+            />
+          </div>
         </div>
       </div>
     </div>
   );
-}
+});

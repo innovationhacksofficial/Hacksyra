@@ -1,7 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { AlertCircle, Inbox, RefreshCw, Wrench } from "lucide-react";
+import { AlertCircle, Inbox, RefreshCw } from "lucide-react";
 import { Button } from "./Button";
 import { OrbLoader } from "./OrbLoader";
 
@@ -106,27 +106,8 @@ export function ErrorState({
   );
 }
 
-export function NotConfigured({
-  service,
-  hint,
-}: {
-  service: string;
-  hint?: string;
-}) {
-  return (
-    <div className="card p-6 border-amber-200 bg-amber-50/50 flex flex-col sm:flex-row items-start sm:items-center gap-4">
-      <div className="w-11 h-11 rounded-2xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
-        <Wrench size={20} />
-      </div>
-      <div className="flex-1">
-        <h3 className="font-display font-bold text-sm sm:text-base text-slate-900">
-          {service} is not configured in this environment
-        </h3>
-        <p className="text-xs sm:text-sm text-slate-600 mt-1">
-          {hint ?? "Check your .env.local keys (or start the local Firebase emulators with npm run emulators) and see README.md."}
-        </p>
-      </div>
-    </div>
-  );
+export function NotConfigured(_props: { service: string; hint?: string }) {
+  // Never expose internal environment/setup banners or secret hints in the UI.
+  return null;
 }
 

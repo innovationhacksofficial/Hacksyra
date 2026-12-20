@@ -1,6 +1,8 @@
 import { z } from "zod";
 import { adminAuth } from "@/lib/firebase/admin";
 import { canGrantRole } from "@/lib/domain/admin-logic";
+import { isAdminRole, normalizeRole } from "@/lib/auth/roles";
+import { cacheDel } from "@/lib/server/redis";
 import { setUserRole } from "@/lib/server/users";
 import { audit } from "@/lib/server/audit";
 import { route, Errors } from "@/lib/server/api";
@@ -19,8 +21,15 @@ export const POST = route<z.infer<typeof Body>, { uid: string }>(
     if (params.uid === user!.uid && body.role !== user!.role) {
       throw Errors.badRequest("You cannot change your own role from here.");
     }
+    const target = await adminAuth().getUser(params.uid).catch(() => null);
+    if (!target) throw Errors.notFound("User not found.");
+    const currentTargetRole = normalizeRole(target.customClaims?.role);
+    if (isAdminRole(currentTargetRole) && user!.role !== "super_admin") {
+      throw Errors.forbidden("Only super_admin can modify admin or super_admin accounts.");
+    }
     await setUserRole(params.uid, body.role as UserRole);
     await adminAuth().revokeRefreshTokens(params.uid);
+    await cacheDel(`ustate:${params.uid}`);
     await audit({ actorId: user!.uid, actorEmail: user!.email, action: "user.role_changed", resource: "users", resourceId: params.uid, metadata: { role: body.role }, req });
     return { ok: true, role: body.role };
   }

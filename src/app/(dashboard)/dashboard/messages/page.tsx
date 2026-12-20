@@ -48,12 +48,13 @@ function MessagesInner() {
 
   const activeTeam = (teams ?? []).find((t) => t.id === selectedTeamId) ?? teams?.[0] ?? null;
 
-  const { data: messages } = useLiveQuery<TeamMessage>(
+  const { data: rawMessages } = useLiveQuery<TeamMessage>(
     ["team-messages", activeTeam?.id ?? null],
     activeTeam && firebaseReady()
-      ? () => query(collection(clientDb(), COLLECTIONS.TEAMS, activeTeam.id, SUB.MESSAGES), orderBy("createdAt", "asc"), limit(120))
+      ? () => query(collection(clientDb(), COLLECTIONS.TEAMS, activeTeam.id, SUB.MESSAGES), orderBy("createdAt", "desc"), limit(120))
       : null
   );
+  const messages = rawMessages ? [...rawMessages].reverse() : undefined;
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });

@@ -15,7 +15,7 @@ import { formatMoney } from "@/lib/domain/money";
 import { RESOURCE_ARTICLES } from "@/lib/content/resources";
 import { DISCOVERY_HUBS } from "@/lib/content/discovery-hubs";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 1800;
 
 export async function GET() {
   const base = getSiteUrl();

@@ -2,7 +2,7 @@ import "server-only";
 import { adminDb, FieldValue } from "@/lib/firebase/admin";
 import { COLLECTIONS } from "@/lib/firebase/collections";
 import { sendEmail } from "@/lib/email/send";
-import { renderEmail, type EmailLayoutInput } from "@/lib/email/layout";
+import { escapeHtml, renderEmail, type EmailLayoutInput } from "@/lib/email/layout";
 import type { NotificationType } from "@/types";
 
 export type NotifyInput = {
@@ -50,7 +50,7 @@ export async function notify(input: NotifyInput): Promise<void> {
       tag: input.type,
       html: renderEmail({
         title: input.title,
-        bodyHtml: `<p>${input.message.replace(/</g, "&lt;")}</p>`,
+        bodyHtml: `<p>${escapeHtml(input.message)}</p>`,
         cta: input.linkUrl ? { label: "Open HACKSYRA", url: input.linkUrl } : undefined,
         ...input.email.layout,
       }),

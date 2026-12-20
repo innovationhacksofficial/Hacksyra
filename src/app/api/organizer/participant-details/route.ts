@@ -24,7 +24,10 @@ export const GET = route(
     }
 
     const regSnap = await db.collection(COLLECTIONS.REGISTRATIONS).doc(`${hackathonId}_${participantUid}`).get();
-    const registration = regSnap.exists ? (regSnap.data() as Registration) : null;
+    if (!regSnap.exists) {
+      throw Errors.notFound("This user is not registered for this hackathon.");
+    }
+    const registration = regSnap.data() as Registration;
 
     const [userDocSnap, orderSnap] = await Promise.all([
       db.collection(COLLECTIONS.USERS).doc(participantUid).get().catch(() => null),

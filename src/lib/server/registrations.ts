@@ -34,21 +34,28 @@ export async function releaseExpiredReservations(max = 25): Promise<number> {
   for (const doc of snap.docs) {
     const r = doc.data() as { hackathonId: string; userId: string; tierId?: string; orderId?: string };
     await db.runTransaction(async (tx) => {
-      const fresh = await tx.get(doc.ref);
+      // ALL reads MUST execute before ANY writes in Firestore transactions.
+      const tierRef = r.tierId ? db.collection(COLLECTIONS.TICKET_TIERS).doc(r.tierId) : null;
+      const orderRef = r.orderId ? db.collection(COLLECTIONS.ORDERS).doc(r.orderId) : null;
+      const regRef = db.collection(COLLECTIONS.REGISTRATIONS).doc(`${r.hackathonId}_${r.userId}`);
+      const [fresh, tierSnap, orderSnap, regSnap] = await Promise.all([
+        tx.get(doc.ref),
+        tierRef ? tx.get(tierRef) : Promise.resolve(null),
+        orderRef ? tx.get(orderRef) : Promise.resolve(null),
+        tx.get(regRef),
+      ]);
       if (!fresh.exists || fresh.data()?.status !== "active") return;
       const now = FieldValue.serverTimestamp();
       tx.update(doc.ref, { status: "expired", expiredAt: now });
-      if (r.tierId) {
-        tx.update(db.collection(COLLECTIONS.TICKET_TIERS).doc(r.tierId), {
+      if (tierRef && tierSnap?.exists) {
+        tx.update(tierRef, {
           reserved: FieldValue.increment(-1),
           updatedAt: now,
         });
       }
-      if (r.orderId) {
-        tx.update(db.collection(COLLECTIONS.ORDERS).doc(r.orderId), { status: "expired", updatedAt: now });
+      if (orderRef && orderSnap?.exists) {
+        tx.update(orderRef, { status: "expired", updatedAt: now });
       }
-      const regRef = db.collection(COLLECTIONS.REGISTRATIONS).doc(`${r.hackathonId}_${r.userId}`);
-      const regSnap = await tx.get(regRef);
       if (regSnap.exists && regSnap.data()?.status === "awaiting_payment") {
         tx.update(regRef, {
           status: "cancelled",
@@ -66,6 +73,7 @@ export async function releaseExpiredReservations(max = 25): Promise<number> {
 export async function createOrRetryRegistration(params: {
   uid: string;
   email?: string;
+  emailVerified?: boolean;
   name?: string;
   hackathonId: string;
   tierId?: string;
@@ -96,8 +104,17 @@ export async function createOrRetryRegistration(params: {
   // Visibility + live status check
   if (!isLive(h.status)) throw Errors.forbidden("This hackathon is not open for registration.");
   if (h.visibility === "private") throw Errors.forbidden("This hackathon is private.");
-  if (h.visibility === "invite_only" && h.inviteCode && params.inviteCode?.trim() !== h.inviteCode) {
-    throw Errors.forbidden("A valid invite code is required to register for this hackathon.");
+  if (h.visibility === "invite_only") {
+    const accessSnap = await hRef.collection("private").doc("access").get();
+    const expected = String(accessSnap.data()?.inviteCode ?? h.inviteCode ?? "").trim();
+    const provided = (params.inviteCode ?? "").trim();
+    if (!expected || !provided || expected.length !== provided.length) {
+      throw Errors.forbidden("A valid invite code is required to register for this hackathon.");
+    }
+    const { timingSafeEqual } = await import("node:crypto");
+    if (!timingSafeEqual(Buffer.from(provided), Buffer.from(expected))) {
+      throw Errors.forbidden("A valid invite code is required to register for this hackathon.");
+    }
   }
 
   // Strict server-side deadline check
@@ -107,6 +124,9 @@ export async function createOrRetryRegistration(params: {
 
   // Eligibility checks
   if (h.emailDomainRestrictions?.length) {
+    if (!params.emailVerified) {
+      throw Errors.forbidden("Please verify your email address to register for this domain-restricted hackathon.");
+    }
     const email = (params.email ?? "").toLowerCase();
     const domain = email.split("@")[1] ?? "";
     const ok = h.emailDomainRestrictions.some((d) => domain === d.toLowerCase().replace(/^@/, ""));
@@ -586,49 +606,63 @@ export async function createOrRetryRegistration(params: {
 export async function cancelRegistration(params: { registrationId: string; uid: string; email?: string; reason?: string }) {
   const db = adminDb();
   const regRef = db.collection(COLLECTIONS.REGISTRATIONS).doc(params.registrationId);
-  const regSnap = await regRef.get();
-  if (!regSnap.exists) throw Errors.notFound("Registration not found.");
-  const reg = regSnap.data()!;
-  if (reg.userId !== params.uid) throw Errors.forbidden();
 
-  const hSnap = await db.collection(COLLECTIONS.HACKATHONS).doc(reg.hackathonId).get();
-  const h = hSnap.data() as Hackathon | undefined;
-  const startMs = toMillis(h?.startDate);
-  if (startMs && Date.now() >= startMs) {
-    throw Errors.gone("Registrations can't be cancelled after the hackathon starts.");
-  }
+  const pre = await db.runTransaction(async (tx) => {
+    const regSnap = await tx.get(regRef);
+    if (!regSnap.exists) throw Errors.notFound("Registration not found.");
+    const reg = regSnap.data()!;
+    if (reg.userId !== params.uid) throw Errors.forbidden();
+    if (["cancelled", "refunded", "rejected", "checked_in"].includes(String(reg.status))) {
+      throw Errors.conflict(`Registration in status "${reg.status}" cannot be self-cancelled.`);
+    }
+    const hRef = db.collection(COLLECTIONS.HACKATHONS).doc(reg.hackathonId);
+    const hSnap = await tx.get(hRef);
+    const h = hSnap.data() as Hackathon | undefined;
+    const startMs = toMillis(h?.startDate);
+    if (startMs && Date.now() >= startMs) {
+      throw Errors.gone("Registrations can't be cancelled after the hackathon starts.");
+    }
+    const wasConfirmed = reg.status === "confirmed";
+    const now = FieldValue.serverTimestamp();
+    tx.update(regRef, {
+      status: "cancelled",
+      cancellationReason: params.reason || "Cancelled by participant",
+      cancelledAt: now,
+      statusHistory: FieldValue.arrayUnion({ status: "cancelled", timestamp: Timestamp.now(), actorId: params.uid }),
+      updatedAt: now,
+    });
+    if (reg.ticketId) {
+      tx.update(db.collection(COLLECTIONS.TICKETS).doc(reg.ticketId), { status: "cancelled", updatedAt: now });
+    }
+    if (wasConfirmed && hSnap.exists) {
+      const curCount = Number((h as { registrationCount?: number } | undefined)?.registrationCount ?? 0);
+      tx.update(hRef, { registrationCount: Math.max(0, curCount - 1), updatedAt: now });
+    }
+    return { orderId: reg.orderId as string | undefined };
+  });
 
-  // Refund if an order was paid
-  if (reg.orderId) {
-    const payQ = await db.collection(COLLECTIONS.PAYMENTS).where("orderId", "==", reg.orderId).where("status", "==", "captured").limit(1).get();
+  // Refund only the caller's own captured registration payment if one exists
+  if (pre.orderId) {
+    const payQ = await db
+      .collection(COLLECTIONS.PAYMENTS)
+      .where("orderId", "==", pre.orderId)
+      .where("status", "==", "captured")
+      .limit(1)
+      .get();
     if (!payQ.empty) {
-      await refundPayment({
-        paymentId: payQ.docs[0].id,
-        actorId: params.uid,
-        actorEmail: params.email,
-        isAdmin: true, // self-cancellation before start triggers refund
-        reason: params.reason || "Participant cancelled before event start",
-      });
+      const pay = payQ.docs[0].data() as { kind?: string; userId?: string };
+      if (pay.kind === "registration" && pay.userId === params.uid) {
+        await refundPayment({
+          paymentId: payQ.docs[0].id,
+          actorId: params.uid,
+          actorEmail: params.email,
+          isAdmin: true,
+          reason: params.reason || "Participant cancelled before event start",
+        });
+      }
     }
   }
 
-  const wasConfirmed = reg.status === "confirmed";
-  const now = FieldValue.serverTimestamp();
-  const batch = db.batch();
-  batch.update(regRef, {
-    status: "cancelled",
-    cancellationReason: params.reason || "Cancelled by participant",
-    cancelledAt: now,
-    statusHistory: FieldValue.arrayUnion({ status: "cancelled", timestamp: Timestamp.now(), actorId: params.uid }),
-    updatedAt: now,
-  });
-  if (reg.ticketId) {
-    batch.update(db.collection(COLLECTIONS.TICKETS).doc(reg.ticketId), { status: "cancelled", updatedAt: now });
-  }
-  if (wasConfirmed && h) {
-    batch.update(hSnap!.ref, { registrationCount: FieldValue.increment(-1), updatedAt: now });
-  }
-  await batch.commit();
   await audit({ actorId: params.uid, actorEmail: params.email, action: "registration.cancelled", resource: "registrations", resourceId: params.registrationId });
   return { ok: true };
 }
@@ -643,89 +677,107 @@ export async function decideRegistration(params: {
 }) {
   const db = adminDb();
   const regRef = db.collection(COLLECTIONS.REGISTRATIONS).doc(params.registrationId);
-  const regSnap = await regRef.get();
-  if (!regSnap.exists) throw Errors.notFound("Registration not found.");
-  const reg = regSnap.data()!;
-  if (!params.isAdmin && reg.organizerId !== params.actorId) throw Errors.forbidden();
 
-  const hSnap = await db.collection(COLLECTIONS.HACKATHONS).doc(reg.hackathonId).get();
-  const h = hSnap.data() as Hackathon;
+  const txOut = await db.runTransaction(async (tx) => {
+    const regSnap = await tx.get(regRef);
+    if (!regSnap.exists) throw Errors.notFound("Registration not found.");
+    const reg = regSnap.data()!;
+    const hRef = db.collection(COLLECTIONS.HACKATHONS).doc(reg.hackathonId);
+    const hSnap = await tx.get(hRef);
+    if (!hSnap.exists) throw Errors.notFound("Hackathon not found.");
+    const h = hSnap.data() as Hackathon;
 
-  const now = FieldValue.serverTimestamp();
-  if (params.decision === "reject") {
-    await regRef.update({
-      status: "rejected",
-      rejectionReason: params.reason ?? "Application not selected",
-      statusHistory: FieldValue.arrayUnion({ status: "rejected", timestamp: Timestamp.now(), actorId: params.actorId, note: params.reason }),
+    const isOwner = h.organizerId === params.actorId || (h.coOrganizerIds ?? []).includes(params.actorId);
+    if (!params.isAdmin && !isOwner) throw Errors.forbidden();
+
+    const curStatus = String(reg.status);
+    if (params.decision === "reject") {
+      if (!["pending_approval", "waitlisted"].includes(curStatus)) {
+        throw Errors.conflict(`Cannot reject registration in status "${curStatus}".`);
+      }
+      const now = FieldValue.serverTimestamp();
+      tx.update(regRef, {
+        status: "rejected",
+        rejectionReason: params.reason ?? "Application not selected",
+        statusHistory: FieldValue.arrayUnion({ status: "rejected", timestamp: Timestamp.now(), actorId: params.actorId, note: params.reason }),
+        updatedAt: now,
+      });
+      return { status: "rejected" as const, reg, h, ticketId: undefined as string | undefined };
+    }
+
+    if (!["pending_approval", "waitlisted"].includes(curStatus)) {
+      throw Errors.conflict(`Cannot approve registration in status "${curStatus}".`);
+    }
+    if (h.registrationCapacity != null && Number(h.registrationCount ?? 0) >= h.registrationCapacity) {
+      throw Errors.conflict("Hackathon has reached full registration capacity.");
+    }
+
+    const ticketId = reg.ticketId || `tkt_${nanoid(12)}`;
+    let qrCode: string | null = null;
+    try {
+      if (serverEnv.ticketQrSecret) qrCode = signTicket(ticketId);
+    } catch {
+      /* optional */
+    }
+    const now = FieldValue.serverTimestamp();
+    tx.update(regRef, {
+      status: "confirmed",
+      ticketId,
+      approvedBy: params.actorId,
+      approvedAt: now,
+      statusHistory: FieldValue.arrayUnion({ status: "confirmed", timestamp: Timestamp.now(), actorId: params.actorId }),
       updatedAt: now,
     });
-    await notify({
-      userId: reg.userId,
-      type: "event_update",
-      title: `Application update for ${h.name}`,
-      message: params.reason ? `Your registration wasn't approved: ${params.reason}` : "Your registration application wasn't selected.",
-      linkUrl: `/hackathons/${h.slug}`,
+    tx.set(db.collection(COLLECTIONS.TICKETS).doc(ticketId), {
+      id: ticketId,
+      ticketNumber: `TKT-${Date.now().toString(36).toUpperCase()}-${nanoid(4).toUpperCase()}`,
+      registrationId: regRef.id,
       hackathonId: h.id,
-      email: { subject: `Application update: ${h.name}` },
+      hackathonName: h.name,
+      hackathonSlug: h.slug,
+      organizerId: h.organizerId,
+      userId: reg.userId,
+      attendeeName: reg.userName ?? "",
+      attendeeEmail: reg.userEmail ?? "",
+      tierName: "Approved Pass",
+      status: "active",
+      qrCode,
+      createdAt: now,
+      updatedAt: now,
+    });
+    tx.update(hRef, { registrationCount: FieldValue.increment(1), updatedAt: now });
+    return { status: "confirmed" as const, reg, h, ticketId };
+  });
+
+  if (txOut.status === "rejected") {
+    await notify({
+      userId: txOut.reg.userId,
+      type: "event_update",
+      title: `Application update for ${txOut.h.name}`,
+      message: params.reason ? `Your registration wasn't approved: ${params.reason}` : "Your registration application wasn't selected.",
+      linkUrl: `/hackathons/${txOut.h.slug}`,
+      hackathonId: txOut.h.id,
+      email: { subject: `Application update: ${txOut.h.name}` },
     });
     return { status: "rejected" };
   }
 
-  // Approve application
-  const ticketId = reg.ticketId || `tkt_${nanoid(12)}`;
-  let qrCode: string | null = null;
-  try {
-    if (serverEnv.ticketQrSecret) qrCode = signTicket(ticketId);
-  } catch {
-    /* optional */
-  }
-
-  const batch = db.batch();
-  batch.update(regRef, {
-    status: "confirmed",
-    ticketId,
-    approvedBy: params.actorId,
-    approvedAt: now,
-    statusHistory: FieldValue.arrayUnion({ status: "confirmed", timestamp: Timestamp.now(), actorId: params.actorId }),
-    updatedAt: now,
-  });
-  batch.set(db.collection(COLLECTIONS.TICKETS).doc(ticketId), {
-    id: ticketId,
-    ticketNumber: `TKT-${Date.now().toString(36).toUpperCase()}-${nanoid(4).toUpperCase()}`,
-    registrationId: regRef.id,
-    hackathonId: h.id,
-    hackathonName: h.name,
-    hackathonSlug: h.slug,
-    organizerId: h.organizerId,
-    userId: reg.userId,
-    attendeeName: reg.userName ?? "",
-    attendeeEmail: reg.userEmail ?? "",
-    tierName: "Approved Pass",
-    status: "active",
-    qrCode,
-    createdAt: now,
-    updatedAt: now,
-  });
-  batch.update(hSnap.ref, { registrationCount: FieldValue.increment(1), updatedAt: now });
-  await batch.commit();
-
   await notify({
-    userId: reg.userId,
+    userId: txOut.reg.userId,
     type: "registration_confirmed",
-    title: `Approved for ${h.name}!`,
+    title: `Approved for ${txOut.h.name}!`,
     message: "Your registration is confirmed and your QR ticket is ready.",
     linkUrl: "/dashboard/tickets",
-    hackathonId: h.id,
-    email: { subject: `You're in: ${h.name}` },
+    hackathonId: txOut.h.id,
+    email: { subject: `You're in: ${txOut.h.name}` },
   });
-  return { status: "confirmed", ticketId };
+  return { status: "confirmed", ticketId: txOut.ticketId };
 }
 
 export async function checkInTicketByCode(params: { code: string; actorId: string; isAdmin: boolean }) {
   const db = adminDb();
   let ticketId = verifyTicketCode(params.code.trim());
 
-  // Allow manual check-in by ticketNumber (e.g. TKT-...)
   if (!ticketId) {
     const byNum = await db.collection(COLLECTIONS.TICKETS).where("ticketNumber", "==", params.code.trim().toUpperCase()).limit(1).get();
     if (!byNum.empty) ticketId = byNum.docs[0].id;
@@ -733,34 +785,38 @@ export async function checkInTicketByCode(params: { code: string; actorId: strin
   if (!ticketId) throw Errors.badRequest("Invalid or unrecognized ticket QR code.");
 
   const tRef = db.collection(COLLECTIONS.TICKETS).doc(ticketId);
-  const tSnap = await tRef.get();
-  if (!tSnap.exists) throw Errors.notFound("Ticket not found.");
-  const ticket = tSnap.data()!;
-
-  if (!params.isAdmin && ticket.organizerId !== params.actorId) {
-    throw Errors.forbidden("You can only check in attendees for your own hackathon.");
-  }
-  if (ticket.status === "cancelled" || ticket.status === "refunded") {
-    throw Errors.conflict(`This ticket is ${ticket.status}.`);
-  }
-  if (ticket.status === "used") {
-    return { ok: true, alreadyCheckedIn: true, attendeeName: ticket.attendeeName, ticketNumber: ticket.ticketNumber };
-  }
-
-  const now = FieldValue.serverTimestamp();
-  const batch = db.batch();
-  batch.update(tRef, { status: "used", checkedInAt: now, checkedInBy: params.actorId, updatedAt: now });
-  batch.update(db.collection(COLLECTIONS.REGISTRATIONS).doc(ticket.registrationId), {
-    status: "checked_in",
-    checkedInAt: now,
-    checkedInBy: params.actorId,
-    statusHistory: FieldValue.arrayUnion({ status: "checked_in", timestamp: Timestamp.now(), actorId: params.actorId }),
-    updatedAt: now,
+  const res = await db.runTransaction(async (tx) => {
+    const tSnap = await tx.get(tRef);
+    if (!tSnap.exists) throw Errors.notFound("Ticket not found.");
+    const ticket = tSnap.data()!;
+    const hSnap = await tx.get(db.collection(COLLECTIONS.HACKATHONS).doc(ticket.hackathonId));
+    const h = hSnap.data() as Hackathon | undefined;
+    const isOwner = ticket.organizerId === params.actorId || Boolean(h?.coOrganizerIds?.includes(params.actorId));
+    if (!params.isAdmin && !isOwner) {
+      throw Errors.forbidden("You can only check in attendees for your own hackathon.");
+    }
+    if (ticket.status === "cancelled" || ticket.status === "refunded") {
+      throw Errors.conflict(`This ticket is ${ticket.status}.`);
+    }
+    if (ticket.status === "used") {
+      return { ok: true, alreadyCheckedIn: true, attendeeName: ticket.attendeeName, ticketNumber: ticket.ticketNumber };
+    }
+    const now = FieldValue.serverTimestamp();
+    tx.update(tRef, { status: "used", checkedInAt: now, checkedInBy: params.actorId, updatedAt: now });
+    tx.update(db.collection(COLLECTIONS.REGISTRATIONS).doc(ticket.registrationId), {
+      status: "checked_in",
+      checkedInAt: now,
+      checkedInBy: params.actorId,
+      statusHistory: FieldValue.arrayUnion({ status: "checked_in", timestamp: Timestamp.now(), actorId: params.actorId }),
+      updatedAt: now,
+    });
+    return { ok: true, alreadyCheckedIn: false, attendeeName: ticket.attendeeName, ticketNumber: ticket.ticketNumber, amountCheck: formatMoney(0) };
   });
-  await batch.commit();
 
-  await audit({ actorId: params.actorId, action: "ticket.checked_in", resource: "tickets", resourceId: ticketId });
-  return { ok: true, alreadyCheckedIn: false, attendeeName: ticket.attendeeName, ticketNumber: ticket.ticketNumber, amountCheck: formatMoney(0) };
+  if (!res.alreadyCheckedIn) {
+    await audit({ actorId: params.actorId, action: "ticket.checked_in", resource: "tickets", resourceId: ticketId });
+  }
+  return res;
 }
 
 export async function isOrganizerRole(uid: string): Promise<boolean> {

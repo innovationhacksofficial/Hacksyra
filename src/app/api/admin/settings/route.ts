@@ -5,11 +5,21 @@ import { isValidListingFeePaise } from "@/lib/domain/admin-logic";
 import { audit } from "@/lib/server/audit";
 import { route, Errors } from "@/lib/server/api";
 
+const ALLOWED_FEATURE_FLAGS = new Set(["publicVoting", "mentorSessions", "maintenanceMode", "instantPublish"]);
+
 const Body = z.object({
   listingFeeInPaise: z.number().int().optional(),
-  supportEmail: z.string().email().optional(),
-  featureFlags: z.record(z.boolean()).optional(),
-  categories: z.array(z.object({ id: z.string().min(1), label: z.string().min(1) })).optional(),
+  supportEmail: z.string().email().max(120).optional(),
+  featureFlags: z
+    .record(z.boolean())
+    .refine((flags) => Object.keys(flags).length <= 20 && Object.keys(flags).every((k) => ALLOWED_FEATURE_FLAGS.has(k)), {
+      message: "Contains unsupported feature flag key.",
+    })
+    .optional(),
+  categories: z
+    .array(z.object({ id: z.string().regex(/^[a-z0-9_]{2,40}$/), label: z.string().trim().min(1).max(60) }))
+    .max(50)
+    .optional(),
 });
 
 export const PUT = route(

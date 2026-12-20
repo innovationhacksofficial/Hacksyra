@@ -254,6 +254,8 @@ export async function suspendHackathon(hid: string, actor: AdminActor, reason: s
     tx.update(hRef, {
       status: "suspended",
       isListed: false,
+      previousStatus: h.status,
+      previousIsListed: wasListed,
       rejectionReason: reason,
       "review.decision": "suspended",
       "review.message": reason,
@@ -296,15 +298,25 @@ export async function unsuspendHackathon(hid: string, actor: AdminActor): Promis
   const res = await db.runTransaction(async (tx) => {
     const snap = await tx.get(hRef);
     if (!snap.exists) throw Errors.notFound("Hackathon not found.");
-    const h = snap.data() as Hackathon;
+    const h = snap.data() as Hackathon & { previousStatus?: string; previousIsListed?: boolean };
     if (h.status !== "suspended") return { changed: false, status: h.status, isListed: Boolean(h.isListed), h };
 
-    const nextStatus = computeLiveStatus(h);
-    const isListed = h.visibility === "public";
+    const priorStatus = h.previousStatus;
+    const wasApprovedLive =
+      Boolean(h.approvedAt) &&
+      priorStatus !== "draft" &&
+      priorStatus !== "payment_pending" &&
+      priorStatus !== "more_info_required" &&
+      priorStatus !== "rejected" &&
+      priorStatus !== "pending_review";
+    const nextStatus = wasApprovedLive ? computeLiveStatus(h) : ((priorStatus as Hackathon["status"]) || "draft");
+    const isListed = wasApprovedLive ? Boolean(h.previousIsListed ?? h.visibility === "public") : false;
     const now = FieldValue.serverTimestamp();
     tx.update(hRef, {
       status: nextStatus,
       isListed,
+      previousStatus: FieldValue.delete(),
+      previousIsListed: FieldValue.delete(),
       rejectionReason: FieldValue.delete(),
       "review.history": FieldValue.arrayUnion({
         at: Timestamp.now(),
@@ -342,7 +354,6 @@ const HACKATHON_CHILD_COLLECTIONS = [
   COLLECTIONS.EVALUATIONS,
   COLLECTIONS.CRITERIA_SCORES,
   COLLECTIONS.WINNERS,
-  COLLECTIONS.CERTIFICATES,
   COLLECTIONS.TICKET_TIERS,
   COLLECTIONS.TICKETS,
   COLLECTIONS.SEAT_RESERVATIONS,

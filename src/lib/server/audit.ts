@@ -16,17 +16,40 @@ export type AuditInput = {
   req?: NextRequest;
 };
 
+function extractIp(req?: NextRequest): string | null {
+  if (!req) return null;
+  const realIp = req.headers.get("x-real-ip")?.trim();
+  if (realIp) return realIp.slice(0, 64);
+  const forwarded = req.headers.get("x-forwarded-for")?.split(",");
+  if (forwarded && forwarded.length > 0) {
+    return forwarded[forwarded.length - 1]?.trim().slice(0, 64) || null;
+  }
+  return null;
+}
+
+function capMetadata(meta?: Record<string, unknown>): Record<string, unknown> | undefined {
+  if (!meta) return undefined;
+  try {
+    const serialized = JSON.stringify(meta);
+    if (serialized.length <= 4096) return meta;
+    return { _truncated: true, size: serialized.length };
+  } catch {
+    return { _unserializable: true };
+  }
+}
+
 /** Writes an audit log entry. Never throws (audit failures must not break the action). */
 export async function audit(input: AuditInput): Promise<void> {
   try {
-    const { req, ...rest } = input;
+    const { req, metadata, ...rest } = input;
     await adminDb()
       .collection(COLLECTIONS.AUDIT_LOGS)
       .add({
         ...rest,
+        ...(metadata ? { metadata: capMetadata(metadata) } : {}),
         status: rest.status ?? "success",
-        ipAddress: req?.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? null,
-        userAgent: req?.headers.get("user-agent") ?? null,
+        ipAddress: extractIp(req),
+        userAgent: req?.headers.get("user-agent")?.slice(0, 256) ?? null,
         createdAt: FieldValue.serverTimestamp(),
         updatedAt: FieldValue.serverTimestamp(),
       });

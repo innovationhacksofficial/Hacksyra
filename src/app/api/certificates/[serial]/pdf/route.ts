@@ -94,22 +94,33 @@ async function resolveOrganizerLogoUrl(
   return fallbackHackLogo || null;
 }
 
+import { isSafeRemoteImageHost } from "@/lib/security";
+
+const MAX_LOGO_BYTES = 2 * 1024 * 1024;
+const PUBLIC_DIR = path.resolve(process.cwd(), "public");
+
 async function embedOrganizerLogo(pdf: PDFDocument, rawUrl: string | null): Promise<PDFImage | null> {
   if (!rawUrl) return null;
   try {
     let bytes: Uint8Array;
-    if (rawUrl.startsWith("/")) {
-      const localPath = path.join(process.cwd(), "public", rawUrl.replace(/^\/+/, ""));
+    if (rawUrl.startsWith("/") && !rawUrl.startsWith("//")) {
+      const localPath = path.resolve(PUBLIC_DIR, rawUrl.replace(/^\/+/, ""));
+      if (!localPath.startsWith(PUBLIC_DIR + path.sep)) return null;
       const buf = await readFile(localPath);
+      if (buf.length > MAX_LOGO_BYTES) return null;
       bytes = new Uint8Array(buf);
-    } else if (/^https?:\/\//i.test(rawUrl)) {
+    } else if (/^https:\/\//i.test(rawUrl) && isSafeRemoteImageHost(rawUrl)) {
       let fetchUrl = rawUrl;
       if (fetchUrl.includes("res.cloudinary.com/") && fetchUrl.includes("/image/upload/")) {
         fetchUrl = fetchUrl.replace("/image/upload/", "/image/upload/f_png,w_240,c_limit/");
       }
-      const res = await fetch(fetchUrl, { signal: AbortSignal.timeout(4000) });
+      const res = await fetch(fetchUrl, { signal: AbortSignal.timeout(4000), redirect: "error" });
       if (!res.ok) return null;
-      bytes = new Uint8Array(await res.arrayBuffer());
+      const contentLen = Number(res.headers.get("content-length") || "0");
+      if (contentLen > MAX_LOGO_BYTES) return null;
+      const buf = await res.arrayBuffer();
+      if (buf.byteLength > MAX_LOGO_BYTES) return null;
+      bytes = new Uint8Array(buf);
     } else {
       return null;
     }
@@ -145,7 +156,7 @@ export async function GET(req: NextRequest, context: { params: Promise<{ serial:
     if (cert.isRevoked) {
       return NextResponse.json(
         { error: { code: "revoked", message: "This certificate has been revoked." } },
-        { status: 410 }
+        { status: 410, headers: { ...rl.headers, "Cache-Control": "no-store" } }
       );
     }
 
@@ -371,7 +382,7 @@ export async function GET(req: NextRequest, context: { params: Promise<{ serial:
         ...rl.headers,
         "Content-Type": "application/pdf",
         "Content-Disposition": `attachment; filename="HACKSYRA-${cert.serialNumber}.pdf"`,
-        "Cache-Control": "public, s-maxage=300, stale-while-revalidate=600",
+        "Cache-Control": "public, s-maxage=60, stale-while-revalidate=120",
       },
     });
   } catch (err) {

@@ -84,32 +84,34 @@ export async function rollupShardedCounterToParent(
 ): Promise<void> {
   const db = adminDb();
   const parentRef = db.collection(parentCollection).doc(parentDocId);
-  const shardsSnap = await parentRef.collection("_shards").get();
-  if (shardsSnap.empty) return;
+  const shardsQuery = parentRef.collection("_shards").limit(200);
 
-  const sums: Record<string, number> = {};
-  for (const doc of shardsSnap.docs) {
-    const data = doc.data();
-    for (const f of fields) {
-      const val = Number((data?.[f] as number | undefined) ?? 0);
-      if (val !== 0) sums[f] = (sums[f] ?? 0) + val;
-    }
-  }
+  await db.runTransaction(async (tx) => {
+    const shardsSnap = await tx.get(shardsQuery);
+    if (shardsSnap.empty) return;
 
-  const batch = db.batch();
-  const incPayload: Record<string, unknown> = { updatedAt: FieldValue.serverTimestamp() };
-  let hasDelta = false;
-  for (const [f, total] of Object.entries(sums)) {
-    if (total !== 0) {
-      incPayload[f] = FieldValue.increment(total);
-      hasDelta = true;
+    const sums: Record<string, number> = {};
+    for (const doc of shardsSnap.docs) {
+      const data = doc.data();
+      for (const f of fields) {
+        const val = Number((data?.[f] as number | undefined) ?? 0);
+        if (val !== 0) sums[f] = (sums[f] ?? 0) + val;
+      }
     }
-  }
-  if (hasDelta) batch.set(parentRef, incPayload, { merge: true });
-  for (const doc of shardsSnap.docs) {
-    batch.delete(doc.ref);
-  }
-  await batch.commit();
+
+    const incPayload: Record<string, unknown> = { updatedAt: FieldValue.serverTimestamp() };
+    let hasDelta = false;
+    for (const [f, total] of Object.entries(sums)) {
+      if (total !== 0) {
+        incPayload[f] = FieldValue.increment(total);
+        hasDelta = true;
+      }
+    }
+    if (hasDelta) tx.set(parentRef, incPayload, { merge: true });
+    for (const doc of shardsSnap.docs) {
+      tx.delete(doc.ref);
+    }
+  });
 }
 
 // Per-instance guard preventing redundant expired-reservation sweeps on 100K hot registration spikes

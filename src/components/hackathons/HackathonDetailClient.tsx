@@ -153,9 +153,9 @@ function parsePrizePerks(p: EmbeddedPrize, currency: string): { text: string; ba
 
 function PodiumTrophyArt({ tone, elevated = false }: { tone: "gold" | "silver" | "bronze" | "blue"; elevated?: boolean }) {
   const imageMap: Partial<Record<"gold" | "silver" | "bronze" | "blue", { src: string; alt: string; glow: string }>> = {
-    gold: { src: "/prizes/1st-prize.png", alt: "1st Prize Trophy", glow: "rgba(251,191,36,0.42)" },
-    silver: { src: "/prizes/2nd-prize.png", alt: "2nd Prize Trophy", glow: "rgba(59,130,246,0.36)" },
-    bronze: { src: "/prizes/3rd-prize.png", alt: "3rd Prize Trophy", glow: "rgba(234,88,12,0.34)" },
+    gold: { src: "/prizes/1st-prize.webp", alt: "1st Prize Trophy", glow: "rgba(251,191,36,0.42)" },
+    silver: { src: "/prizes/2nd-prize.webp", alt: "2nd Prize Trophy", glow: "rgba(59,130,246,0.36)" },
+    bronze: { src: "/prizes/3rd-prize.webp", alt: "3rd Prize Trophy", glow: "rgba(234,88,12,0.34)" },
   };
   const trophyImg = imageMap[tone];
   if (trophyImg) {
@@ -672,10 +672,7 @@ export function HackathonDetailClient({ slug }: { slug: string }) {
   useEffect(() => {
     if (!h?.id) return;
     trackEvent("hackathon_view", { hackathon_id: h.id, slug: h.slug, mode: h.mode, is_free: Boolean(h.isFree) });
-    if (h.resultsPublished) return;
-    // Only keep persisted timeline status synced when a phase date has passed (winners remain manual-only).
-    void api(`/api/hackathons/${h.id}/winners/check-auto`, { method: "POST" }).catch(() => {});
-  }, [h?.id, h?.slug, h?.mode, h?.isFree, h?.resultsPublished]);
+  }, [h?.id, h?.slug, h?.mode, h?.isFree]);
 
   const { data: myBookmarks } = useLiveQuery<BookmarkDoc>(
     ["my-bookmarks", firebaseUser?.uid ?? null],
@@ -709,7 +706,7 @@ export function HackathonDetailClient({ slug }: { slug: string }) {
   const { data: rawTeams } = useLiveQuery<Team>(
     ["hack-teams", h?.id ?? null, firebaseUser?.uid ?? null],
     h?.id && firebaseUser?.uid
-      ? () => query(collection(clientDb(), COLLECTIONS.TEAMS), where("hackathonId", "==", h.id))
+      ? () => query(collection(clientDb(), COLLECTIONS.TEAMS), where("hackathonId", "==", h.id), where("isPublic", "==", true))
       : null
   );
   const teams = useMemo(() => sortByTime(rawTeams, (t) => t.createdAt, "desc"), [rawTeams]);

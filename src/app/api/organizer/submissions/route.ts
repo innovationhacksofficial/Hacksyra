@@ -8,15 +8,16 @@ import type { Hackathon, Project, SubmissionWithMeta, Team } from "@/types";
 export const GET = route(
   { auth: "required", rateLimit: { limit: 30, windowSec: 60, name: "org-submissions" } },
   async ({ user, req }) => {
-    // Automatically purge registrations & submissions 3+ days after winner announcement
-    const retention = await cleanupExpiredPostWinnerData().catch(() => null);
+    const isAdmin = isAdminRole(user!.role);
+    // Restrict global retention sweep to admins only; never run globally on every organizer GET.
     if (req.nextUrl.searchParams.get("sweepOnly") === "1") {
+      if (!isAdmin) return { ok: true, retention: null };
+      const retention = await cleanupExpiredPostWinnerData().catch(() => null);
       return { ok: true, retention };
     }
 
     const db = adminDb();
     const uid = user!.uid;
-    const isAdmin = isAdminRole(user!.role);
 
     const hackMap = new Map<string, Hackathon>();
     if (isAdmin) {

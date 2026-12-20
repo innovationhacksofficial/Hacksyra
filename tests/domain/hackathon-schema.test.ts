@@ -34,6 +34,7 @@ describe("validateAllWizardSteps", () => {
     description: "## About\nBuild something useful and ship a working demo with your team over 48 hours.",
     rules: "All code written during the event.",
     contactEmail: "team@example.com",
+    whatsappUrl: "https://chat.whatsapp.com/buildathon2026",
     eventTimezone: "Asia/Kolkata",
     registrationOpenDate: now + D,
     registrationCloseDate: now + 10 * D,

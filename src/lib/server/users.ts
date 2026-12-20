@@ -65,12 +65,8 @@ export async function bootstrapUser(params: {
   const isBootstrapAdmin = email && rec.emailVerified && serverEnv.adminEmails.includes(email);
   if (isBootstrapAdmin && role !== "super_admin") role = "super_admin";
   else if (!rec.customClaims?.role) {
-    role =
-      params.requestedRole === "organizer"
-        ? "organizer"
-        : params.requestedRole === "judge"
-          ? "judge"
-          : "participant";
+    // Never allow self-assigning privileged "judge" role during signup; judge access is granted via invite or admin.
+    role = params.requestedRole === "organizer" ? "organizer" : "participant";
   }
 
   const adminAccount = isAdminRole(role);
@@ -79,10 +75,10 @@ export async function bootstrapUser(params: {
     : role === "judge"
       ? ["judge"]
       : Array.from(new Set(["participant", role]));
-  const explicitUserType = adminAccount ? undefined : params.userType;
+  const explicitUserType = adminAccount || params.userType === "judge" ? undefined : params.userType;
   const defaultUserType: AccountType | undefined = adminAccount
     ? undefined
-    : explicitUserType ?? (role === "organizer" ? "organizer" : role === "judge" ? "judge" : "student");
+    : explicitUserType ?? (role === "organizer" ? "organizer" : "student");
 
   const userRef = db.collection(COLLECTIONS.USERS).doc(params.uid);
   const profileRef = db.collection(COLLECTIONS.USER_PROFILES).doc(params.uid);
@@ -199,8 +195,10 @@ export async function bootstrapUser(params: {
     const mail = welcomeEmail({ name: displayName, role, username: result.username });
     void sendEmail({ to: email, subject: mail.subject, html: mail.html, tag: "welcome" });
 
-    // If organizers already invited this email as a judge before signup, notify them immediately with the direct link
-    const invitedSnap = await db.collection(COLLECTIONS.HACKATHONS).where("judgeEmails", "array-contains", email).get().catch(() => null);
+    // Only auto-claim pending judge invites when the user's email address is verified.
+    const invitedSnap = rec.emailVerified
+      ? await db.collection(COLLECTIONS.HACKATHONS).where("judgeEmails", "array-contains", email).get().catch(() => null)
+      : null;
     if (invitedSnap && !invitedSnap.empty) {
       for (const hDoc of invitedSnap.docs) {
         const hData = hDoc.data() as Hackathon;

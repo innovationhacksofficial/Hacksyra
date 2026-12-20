@@ -2,6 +2,7 @@ import { z } from "zod";
 import { adminDb } from "@/lib/firebase/admin";
 import { COLLECTIONS } from "@/lib/firebase/collections";
 import { isAdminRole } from "@/lib/auth/roles";
+import { isLive } from "@/lib/domain/status";
 import { notify } from "@/lib/server/notify";
 import { audit } from "@/lib/server/audit";
 import { issueCertificatesBatch, type CertificateRecipientTarget } from "@/lib/server/certificates";
@@ -20,7 +21,15 @@ export const POST = route<z.infer<typeof Body>, { id: string }>(
     const hSnap = await db.collection(COLLECTIONS.HACKATHONS).doc(params.id).get();
     if (!hSnap.exists) throw Errors.notFound("Hackathon not found.");
     const h = hSnap.data() as Hackathon;
-    if (!isAdminRole(user!.role) && h.organizerId !== user!.uid) throw Errors.forbidden();
+    if (!isAdminRole(user!.role) && h.organizerId !== user!.uid && !(h.coOrganizerIds ?? []).includes(user!.uid)) {
+      throw Errors.forbidden();
+    }
+    if (!isLive(h.status) && h.status !== "results_announced" && h.status !== "completed") {
+      throw Errors.conflict("Certificates can only be issued for a live or completed hackathon.");
+    }
+    if ((body.type === "winner" || body.type === "runner_up") && !h.resultsPublished) {
+      throw Errors.conflict("Publish winners before issuing winner certificates.");
+    }
 
     const targets = new Map<string, CertificateRecipientTarget>();
 

@@ -18,6 +18,8 @@ export type SessionUser = {
   name?: string;
   picture?: string;
   role: UserRole;
+  /** Token issued-at timestamp (ms) used for fast revocation checks against `tokensValidAfterTime`. */
+  iatMs?: number;
 };
 
 export function sessionCookieOptions(
@@ -118,14 +120,17 @@ export async function requireJudgeUser(nextPath = "/judge"): Promise<SessionUser
   }
   const db = adminDb();
   const snap = await db.collection(COLLECTIONS.USERS).doc(user.uid).get().catch(() => null);
-  const docData = snap?.data() as { roles?: string[]; userType?: string; email?: string } | undefined;
-  const hasJudgeRole = Boolean(docData?.roles?.includes("judge") || docData?.userType === "judge");
+  const docData = snap?.data() as { roles?: string[]; isBanned?: boolean; isActive?: boolean; email?: string } | undefined;
+  if (docData?.isBanned || docData?.isActive === false) {
+    redirect("/login?error=banned");
+  }
+  const hasJudgeRole = Boolean(docData?.roles?.includes("judge"));
   if (hasJudgeRole) {
     return { ...user, role: "judge" };
   }
 
-  // Also allow users invited/assigned directly on any hackathon by UID or email (even if custom claims stayed organizer/student)
-  const cleanEmail = (user.email || docData?.email || "").trim().toLowerCase();
+  // Also allow users invited/assigned directly on any hackathon by UID or verified email
+  const cleanEmail = user.emailVerified ? (user.email || docData?.email || "").trim().toLowerCase() : "";
   const [byUidSnap, byEmailSnap] = await Promise.all([
     db.collection(COLLECTIONS.HACKATHONS).where("judgeUids", "array-contains", user.uid).limit(1).get().catch(() => null),
     cleanEmail

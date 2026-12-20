@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { collection, query, where, getDocs } from "firebase/firestore";
+import { collection, query, where, getDocs, limit } from "firebase/firestore";
 import { Search, Trophy, Code2, Users, ArrowRight, X, Clock, Rocket, ShieldCheck } from "lucide-react";
 import { clientDb, firebaseReady } from "@/lib/firebase/client";
 import { COLLECTIONS } from "@/lib/firebase/collections";
@@ -79,16 +79,17 @@ export function CommandSearch({ open, onClose }: { open: boolean; onClose: () =>
       try {
         const db = clientDb();
         const [hSnap, pSnap, bSnap] = await Promise.all([
-          getDocs(query(collection(db, COLLECTIONS.HACKATHONS), where("isListed", "==", true))).catch(() => null),
+          getDocs(query(collection(db, COLLECTIONS.HACKATHONS), where("isListed", "==", true), limit(50))).catch(() => null),
           firebaseUser?.uid
             ? getDocs(
                 query(
                   collection(db, COLLECTIONS.PROJECTS),
-                  where("memberIds", "array-contains", firebaseUser.uid)
+                  where("memberIds", "array-contains", firebaseUser.uid),
+                  limit(30)
                 )
               ).catch(() => null)
             : Promise.resolve(null),
-          getDocs(query(collection(db, COLLECTIONS.USER_PROFILES), where("isPublic", "==", true))).catch(() => null),
+          getDocs(query(collection(db, COLLECTIONS.USER_PROFILES), where("isPublic", "==", true), limit(50))).catch(() => null),
         ]);
 
         if (cancelled) return;

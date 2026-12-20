@@ -3,6 +3,7 @@ import { nanoid } from "nanoid";
 import { adminDb, FieldValue } from "@/lib/firebase/admin";
 import { COLLECTIONS } from "@/lib/firebase/collections";
 import { slugify } from "@/lib/domain/slug";
+import { safeHttpUrl } from "@/lib/security";
 import { route, Errors } from "@/lib/server/api";
 import { audit } from "@/lib/server/audit";
 import { notifyAdmins } from "@/lib/server/notify";
@@ -18,7 +19,12 @@ const PayoutDetailsSchema = z
     accountNumber: z.string().trim().max(40).optional().or(z.literal("")),
     ifscCode: z.string().trim().max(20).optional().or(z.literal("")),
     upiId: z.string().trim().max(120).optional().or(z.literal("")),
-    upiQrUrl: z.string().trim().url().optional().or(z.literal("")),
+    upiQrUrl: z
+      .string()
+      .trim()
+      .refine((v) => !v || Boolean(safeHttpUrl(v)), "Must be a valid http:// or https:// URL.")
+      .optional()
+      .or(z.literal("")),
     razorpayAccountId: z.string().trim().max(80).optional().or(z.literal("")),
   })
   .optional();
@@ -26,7 +32,12 @@ const PayoutDetailsSchema = z
 const Body = z.object({
   name: z.string().trim().min(2).max(100),
   type: z.enum(["college", "university", "company", "startup", "community", "nonprofit", "individual"]),
-  website: z.string().trim().url().optional().or(z.literal("")),
+  website: z
+    .string()
+    .trim()
+    .refine((v) => !v || Boolean(safeHttpUrl(v)), "Must be a valid http:// or https:// URL.")
+    .optional()
+    .or(z.literal("")),
   contactEmail: z.string().trim().email(),
   country: z.string().trim().min(2).max(60),
   description: z.string().trim().max(1000).optional(),
@@ -112,10 +123,26 @@ export const POST = route(
 
     const ref = existing.docs[0].ref;
     const prev = existing.docs[0].data();
+    const prevPayout = (prev.payoutDetails ?? {}) as Record<string, unknown>;
+    const payoutChanged =
+      (payoutDetails.payoutMode !== undefined && payoutDetails.payoutMode !== (prevPayout.payoutMode ?? "free")) ||
+      (payoutDetails.bankName !== undefined && payoutDetails.bankName !== (prevPayout.bankName ?? "")) ||
+      (payoutDetails.phone !== undefined && payoutDetails.phone !== (prevPayout.phone ?? "")) ||
+      (payoutDetails.email !== undefined && payoutDetails.email !== (prevPayout.email ?? "")) ||
+      (payoutDetails.upiQrUrl !== undefined && payoutDetails.upiQrUrl !== (prevPayout.upiQrUrl ?? "")) ||
+      (payoutDetails.accountNumber !== undefined && payoutDetails.accountNumber !== (prevPayout.accountNumber ?? "")) ||
+      (payoutDetails.ifscCode !== undefined && payoutDetails.ifscCode !== (prevPayout.ifscCode ?? "")) ||
+      (payoutDetails.upiId !== undefined && payoutDetails.upiId !== (prevPayout.upiId ?? "")) ||
+      (payoutDetails.accountHolderName !== undefined && payoutDetails.accountHolderName !== (prevPayout.accountHolderName ?? "")) ||
+      (payoutDetails.razorpayAccountId !== undefined && payoutDetails.razorpayAccountId !== (prevPayout.razorpayAccountId ?? ""));
+
+    // Require admin re-verification whenever payout bank/UPI/Razorpay details change on a verified org.
     const nextStatus =
-      body.submitForVerification && prev.verificationStatus !== "verified"
+      payoutChanged && prev.verificationStatus === "verified"
         ? "pending"
-        : prev.verificationStatus;
+        : body.submitForVerification && prev.verificationStatus !== "verified"
+          ? "pending"
+          : prev.verificationStatus;
 
     if (prev.verificationStatus === "suspended") {
       throw Errors.forbidden("This organization is currently suspended.");
@@ -130,15 +157,15 @@ export const POST = route(
       description: body.description || "",
       payoutDetails: { ...(prev.payoutDetails ?? {}), ...payoutDetails },
       verificationStatus: nextStatus,
-      ...(nextStatus === "pending" ? { verificationNote: null } : {}),
+      ...(nextStatus === "pending" ? { verificationNote: payoutChanged ? "Payout details changed — re-verification required." : null } : {}),
       updatedAt: now,
     });
-    await audit({ actorId: user!.uid, action: "organization.updated", resource: "organizations", resourceId: ref.id, req });
-    if (body.submitForVerification && prev.verificationStatus !== "pending" && nextStatus === "pending") {
+    await audit({ actorId: user!.uid, action: "organization.updated", resource: "organizations", resourceId: ref.id, metadata: { payoutChanged }, req });
+    if ((payoutChanged || body.submitForVerification) && prev.verificationStatus !== "pending" && nextStatus === "pending") {
       await notifyAdmins({
         type: "system",
-        title: "Organizer Verification Requested",
-        message: `${body.name} (${body.contactEmail}) submitted organizer & payout details for approval.`,
+        title: payoutChanged ? "Organizer Payout Details Changed — Re-verify" : "Organizer Verification Requested",
+        message: `${body.name} (${body.contactEmail}) updated organizer/payout details and requires admin review.`,
         linkUrl: "/admin/organizations",
       });
     }

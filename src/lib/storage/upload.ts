@@ -18,6 +18,7 @@ type CloudinarySignResponse = {
   signature: string;
   assetFolder: string;
   publicId: string;
+  allowedFormats?: string;
 };
 
 async function uploadToCloudinary(path: string, file: File, opts: UploadOpts): Promise<{ url: string; path: string }> {
@@ -34,10 +35,11 @@ async function uploadToCloudinary(path: string, file: File, opts: UploadOpts): P
   form.append("signature", sig.signature);
   form.append("asset_folder", sig.assetFolder);
   form.append("public_id", sig.publicId);
+  if (sig.allowedFormats) form.append("allowed_formats", sig.allowedFormats);
 
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
-    xhr.open("POST", `https://api.cloudinary.com/v1_1/${encodeURIComponent(sig.cloudName)}/auto/upload`);
+    xhr.open("POST", `https://api.cloudinary.com/v1_1/${encodeURIComponent(sig.cloudName)}/image/upload`);
 
     xhr.upload.onprogress = (ev) => {
       if (ev.lengthComputable && ev.total > 0) {

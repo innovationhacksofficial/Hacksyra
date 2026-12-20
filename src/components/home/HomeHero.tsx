@@ -153,7 +153,7 @@ export function HomeHero() {
               <div className="p-[3px] rounded-[25px] bg-white">
                 <div className="relative rounded-[22px] overflow-hidden bg-slate-900 ring-1 ring-[#1565D8]/20 aspect-video">
                   <Image
-                    src="/images/hacksyra_global_team_2026.png"
+                    src="/images/hacksyra_global_team_2026.webp"
                     alt="HACKSYRA 2026 — Global Hackathon Platform"
                     fill
                     priority

@@ -8,6 +8,8 @@ import {
 } from "@/lib/seo";
 import { getSeoOverride } from "@/lib/server/seo";
 
+export const revalidate = 1800;
+
 export async function generateMetadata(): Promise<Metadata> {
   const override = await getSeoOverride("page", "/about");
   return pageMetadata({

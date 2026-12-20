@@ -2,6 +2,7 @@ import { z } from "zod";
 import { nanoid } from "nanoid";
 import { adminDb, FieldValue } from "@/lib/firebase/admin";
 import { COLLECTIONS } from "@/lib/firebase/collections";
+import { safeUrl } from "@/lib/security";
 import { route, Errors } from "@/lib/server/api";
 import { audit } from "@/lib/server/audit";
 import { getGlobalSeoKeywords, getSiteUrl } from "@/lib/seo";
@@ -131,10 +132,10 @@ const OverrideBody = z.object({
 export const PUT = route<z.infer<typeof OverrideBody>>(
   { auth: ["admin", "super_admin"], body: OverrideBody, rateLimit: { limit: 30, windowSec: 60, name: "admin-seo-put" } },
   async ({ user, body, req }) => {
-    if (body.ogImage && !/^(https?:\/\/|\/)/i.test(body.ogImage)) {
+    if (body.ogImage && !safeUrl(body.ogImage, { allowRelative: true })) {
       throw Errors.badRequest("OG image must be an https:// URL or relative /path.");
     }
-    if (body.canonicalUrl && !/^(https?:\/\/|\/)/i.test(body.canonicalUrl)) {
+    if (body.canonicalUrl && !safeUrl(body.canonicalUrl, { allowRelative: true })) {
       throw Errors.badRequest("Canonical URL must be an https:// URL or relative /path.");
     }
     const id = toSeoOverrideKey(body.entityType, body.target);
@@ -190,8 +191,15 @@ export const POST = route<z.infer<typeof RedirectBody>>(
       await audit({ actorId: user!.uid, action: "seo.redirect_deleted", resource: "seoRedirects", resourceId: body.id, req });
       return { ok: true };
     }
-    if (!body.source.startsWith("/") || !/^(https?:\/\/|\/)/i.test(body.destination)) {
-      throw Errors.badRequest("Source must start with / and destination must be a valid URL or /path.");
+    if (
+      !body.source.startsWith("/") ||
+      body.source.startsWith("//") ||
+      !safeUrl(body.destination, { allowRelative: true })
+    ) {
+      throw Errors.badRequest("Source must start with single / and destination must be a valid URL or /path.");
+    }
+    if (body.source === body.destination) {
+      throw Errors.badRequest("Redirect source and destination cannot be identical.");
     }
     const id = `red_${nanoid(10)}`;
     await db.collection(COLLECTIONS.SEO_REDIRECTS).doc(id).set({

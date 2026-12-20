@@ -3,6 +3,7 @@
  * Brand: #1565D8, white surfaces, Space Grotesk-ish system stack.
  */
 import { publicEnv } from "@/lib/env";
+import { safeUrl } from "@/lib/security";
 
 export function escapeHtml(s: string): string {
   return s
@@ -29,7 +30,8 @@ export function renderEmail({ preheader, title, bodyHtml, cta, footerNote }: Ema
     isLocalhost && process.env.EMAIL_USE_LOCALHOST !== "true"
       ? "https://hacksyra.innovationhacks.in"
       : rawApp;
-  const ctaUrl = cta ? (cta.url.startsWith("http") ? cta.url : `${app}${cta.url}`) : "";
+  const rawCtaUrl = cta ? (cta.url.startsWith("http") ? cta.url : `${app}${cta.url.startsWith("/") ? cta.url : `/${cta.url}`}`) : "";
+  const ctaUrl = cta ? safeUrl(rawCtaUrl, { allowMailto: false, allowRelative: false }) ?? app : "";
   return `<!doctype html>
 <html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${escapeHtml(title)}</title></head>
@@ -47,7 +49,7 @@ export function renderEmail({ preheader, title, bodyHtml, cta, footerNote }: Ema
 <div style="font-size:15px;line-height:1.6;color:#334155;">${bodyHtml}</div>
 ${
   cta
-    ? `<div style="margin-top:24px;"><a href="${ctaUrl}" style="display:inline-block;background:#1565D8;color:#FFFFFF;text-decoration:none;font-weight:600;padding:12px 22px;border-radius:10px;font-size:15px;">${escapeHtml(cta.label)}</a></div>`
+    ? `<div style="margin-top:24px;"><a href="${escapeHtml(ctaUrl)}" style="display:inline-block;background:#1565D8;color:#FFFFFF;text-decoration:none;font-weight:600;padding:12px 22px;border-radius:10px;font-size:15px;">${escapeHtml(cta.label)}</a></div>`
     : ""
 }
 </td></tr>

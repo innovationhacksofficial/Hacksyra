@@ -11,7 +11,10 @@ const Body = z.object({
   inviteCode: z.string().optional(),
   trackId: z.string().optional(),
   currency: z.string().trim().max(6).optional(),
-  answers: z.record(z.string()).optional(),
+  answers: z
+    .record(z.string().max(2000))
+    .refine((obj) => Object.keys(obj).length <= 40, "Too many registration form answers.")
+    .optional(),
   age: z.number().int().optional(),
 });
 
@@ -21,6 +24,7 @@ export const POST = route(
     return createOrRetryRegistration({
       uid: user!.uid,
       email: user!.email,
+      emailVerified: Boolean(user!.emailVerified),
       name: user!.name,
       ...body,
     });

@@ -9,18 +9,22 @@ describe("role routing and admin isolation", () => {
     expect(isAdminRole("organizer")).toBe(false);
   });
 
-  it("routes admins strictly to /admin regardless of onboarding or non-admin next paths", () => {
+  it("isolates plain admins strictly to /admin while allowing super_admin everywhere", () => {
     expect(homeForRole("super_admin")).toBe("/admin");
+    expect(homeForRole("admin")).toBe("/admin");
     expect(resolvePostSignInPath("super_admin", null, true)).toBe("/admin");
-    expect(resolvePostSignInPath("super_admin", "/dashboard", false)).toBe("/admin");
+    expect(resolvePostSignInPath("super_admin", "/dashboard", false)).toBe("/dashboard");
+    expect(resolvePostSignInPath("admin", "/dashboard", false)).toBe("/admin");
     expect(resolvePostSignInPath("admin", "/organizer/create", true)).toBe("/admin");
+    expect(resolvePostSignInPath("admin", "/admin/users", false)).toBe("/admin/users");
     expect(resolvePostSignInPath("super_admin", "/admin/users", false)).toBe("/admin/users");
   });
 
-  it("routes regular users through onboarding on signup and preserves next paths", () => {
-    expect(resolvePostSignInPath("participant", null, true)).toBe("/onboarding");
-    expect(resolvePostSignInPath("participant", null, false)).toBe("/dashboard");
+  it("routes regular users to their role home and preserves safe next paths", () => {
+    expect(resolvePostSignInPath("participant", null, true)).toBe("/");
+    expect(resolvePostSignInPath("participant", null, false)).toBe("/");
     expect(resolvePostSignInPath("organizer", null, false)).toBe("/organizer");
+    expect(resolvePostSignInPath("judge", null, false)).toBe("/judge");
     expect(resolvePostSignInPath("participant", "/hackathons/demo", true)).toBe("/hackathons/demo");
   });
 });

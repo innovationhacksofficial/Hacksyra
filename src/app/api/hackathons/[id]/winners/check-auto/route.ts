@@ -6,7 +6,7 @@ import { route } from "@/lib/server/api";
 import type { Hackathon } from "@/types";
 
 export const POST = route<undefined, { id: string }>(
-  { auth: "none", rateLimit: { limit: 30, windowSec: 60, name: "check-auto-winners" } },
+  { auth: "required", rateLimit: { limit: 20, windowSec: 60, name: "check-auto-winners" } },
   async ({ params }) => {
     const now = Date.now();
     let participationCertsIssued = 0;

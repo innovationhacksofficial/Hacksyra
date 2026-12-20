@@ -17,6 +17,13 @@ export async function pingIndexNow(paths: string[]): Promise<{ sent: boolean; st
       paths
         .filter(Boolean)
         .map((p) => (p.startsWith("http") ? p : `${base}${p.startsWith("/") ? p : `/${p}`}`))
+        .filter((candidate) => {
+          try {
+            return new URL(candidate).host === host;
+          } catch {
+            return false;
+          }
+        })
     )
   ).slice(0, 1000);
 

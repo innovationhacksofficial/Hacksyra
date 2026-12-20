@@ -30,6 +30,15 @@ export const POST = route<z.infer<typeof Body>, { id: string }>(
       isAdminRole(user!.role);
     if (!owns) throw Errors.forbidden("Only the organizer can send a Starter Kit test email.");
 
+    // Prevent email relay/phishing: non-admins may only send test emails to their own verified account email.
+    if (!isAdminRole(user!.role)) {
+      const target = body.toEmail.trim().toLowerCase();
+      const ownEmail = (user!.email || "").trim().toLowerCase();
+      if (!ownEmail || target !== ownEmail) {
+        throw Errors.forbidden("Test emails can only be sent to your own signed-in account email.");
+      }
+    }
+
     const eventName = body.hackathonName?.trim() || h.name?.trim() || "HACKSYRA Hackathon";
     const fullSubject = body.subject.toLowerCase().includes(eventName.toLowerCase())
       ? `[TEST] ${body.subject}`
@@ -62,8 +71,8 @@ export const POST = route<z.infer<typeof Body>, { id: string }>(
     if (!res.sent) {
       throw Errors.badRequest(
         res.reason === "no_email_provider_configured"
-          ? "Email provider (Brevo/Resend) is not configured in .env.local."
-          : res.reason || "Could not send test email."
+          ? "Email delivery is temporarily unavailable. Please try again later."
+          : "Could not send test email."
       );
     }
 

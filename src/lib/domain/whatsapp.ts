@@ -48,6 +48,8 @@ export function buildWinnersWhatsAppText(opts: {
   return lines.join("\n");
 }
 
+import { safeHttpUrl } from "@/lib/security";
+
 export async function triggerWhatsAppWinnerShare(opts: {
   hackathonName: string;
   hackathonSlug?: string;
@@ -71,7 +73,8 @@ export async function triggerWhatsAppWinnerShare(opts: {
     }
   }
 
-  const groupUrl = opts.whatsappUrl?.trim();
+  const rawGroupUrl = opts.whatsappUrl?.trim();
+  const groupUrl = rawGroupUrl ? safeHttpUrl(rawGroupUrl) : undefined;
   const openedGroup = Boolean(!opts.directCompose && groupUrl);
   const targetUrl =
     !opts.directCompose && groupUrl

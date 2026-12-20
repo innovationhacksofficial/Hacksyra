@@ -2,15 +2,10 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { collection, orderBy, query } from "firebase/firestore";
 import { Award, Code2, Crown, Gavel, Medal, Trophy } from "lucide-react";
-import { clientDb, firebaseReady } from "@/lib/firebase/client";
-import { COLLECTIONS } from "@/lib/firebase/collections";
-import { useLiveQuery } from "@/lib/data/live";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { api } from "@/lib/api-client";
 import { Avatar, DataList, EmptyState, ListSkeleton, NotConfigured } from "@/components/ui";
-import type { SubmissionWithMeta, UserProfile } from "@/types";
 
 type LeaderboardBuilder = {
   uid: string;
@@ -53,20 +48,7 @@ export default function LeaderboardPage() {
   const [data, setData] = useState<LeaderboardResponse | null>(null);
   const [loading, setLoading] = useState(true);
 
-  // Subscribe to live public collections so any winner/evaluation/project/profile update triggers instant refresh
-  const { data: liveWinners } = useLiveQuery<LeaderboardWinner>(
-    ["leaderboard-live-winners"],
-    firebaseReady() ? () => query(collection(clientDb(), COLLECTIONS.WINNERS), orderBy("announcedAt", "desc")) : null
-  );
-  const { data: liveSubs } = useLiveQuery<SubmissionWithMeta>(
-    ["leaderboard-live-subs"],
-    firebaseReady() ? () => query(collection(clientDb(), COLLECTIONS.SUBMISSIONS)) : null
-  );
-  const { data: liveProfiles } = useLiveQuery<UserProfile>(
-    ["leaderboard-live-profiles"],
-    firebaseReady() ? () => query(collection(clientDb(), COLLECTIONS.USER_PROFILES)) : null
-  );
-
+  // Fetch cached server leaderboard periodically instead of opening 3 unbounded collection listeners.
   const loadLeaderboard = useCallback(async () => {
     try {
       const res = await api<LeaderboardResponse>("/api/leaderboard");
@@ -80,10 +62,7 @@ export default function LeaderboardPage() {
 
   useEffect(() => {
     void loadLeaderboard();
-  }, [loadLeaderboard, liveWinners, liveSubs, liveProfiles]);
-
-  useEffect(() => {
-    const id = window.setInterval(() => void loadLeaderboard(), 15000);
+    const id = window.setInterval(() => void loadLeaderboard(), 60_000);
     const onFocus = () => void loadLeaderboard();
     window.addEventListener("focus", onFocus);
     return () => {

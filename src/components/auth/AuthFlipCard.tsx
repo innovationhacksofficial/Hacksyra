@@ -14,11 +14,12 @@ import {
 } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useForm } from "react-hook-form";
+import { useForm, useWatch, type Control } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import {
   signInWithEmailAndPassword,
+  signInWithCustomToken,
   createUserWithEmailAndPassword,
   signInWithPopup,
   signInWithRedirect,
@@ -40,15 +41,12 @@ import {
   User as UserIcon,
   AtSign,
   Loader2,
-  Sun,
-  Moon,
 } from "lucide-react";
 import { clientAuth } from "@/lib/firebase/client";
 import { completeSignIn, authErrorMessage } from "@/lib/auth/client-flow";
 import { normalizeRole, resolvePostSignInPath } from "@/lib/auth/roles";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { publicEnv } from "@/lib/env";
-import { NotConfigured } from "@/components/ui";
 import { AuthStatsPanel } from "@/components/auth/AuthStatsPanel";
 import { PasswordStrength } from "@/components/auth/PasswordStrength";
 import type { RobotMood, RobotPrivacy } from "@/components/auth/RobotMascot";
@@ -175,14 +173,19 @@ const UnderlineInput = forwardRef<HTMLInputElement, UnderlineFieldProps>(functio
   );
 });
 
+function SignupPasswordStrength({ control }: { control: Control<SignupValues> }) {
+  const password = useWatch({ control, name: "password", defaultValue: "" });
+  return <PasswordStrength password={password || ""} />;
+}
+
 export function AuthFlipCard({ initialMode }: { initialMode: "login" | "signup" }) {
   const params = useSearchParams();
   const { firebaseUser, role: currentRole, loading, notConfigured } = useAuth();
 
   const nextParam = params.get("next");
-  const urlRole: AuthViewType = params.get("role") === "judge" ? "judge" : "student";
+  const urlRoleParam = params.get("role");
+  const urlRole: AuthViewType = urlRoleParam === "judge" ? "judge" : "student";
 
-  const [theme, setTheme] = useState<"light" | "dark">("light");
   const [mode, setMode] = useState<"login" | "signup">(initialMode);
   const [phase, setPhase] = useState<AnimPhase>("load-enter");
   const [exitingMode, setExitingMode] = useState<"login" | "signup" | null>(null);
@@ -209,6 +212,7 @@ export function AuthFlipCard({ initialMode }: { initialMode: "login" | "signup" 
   const oauthRunRef = useRef(0);
   const phaseTimerRef = useRef<number | null>(null);
   const moodTimerRef = useRef<number | null>(null);
+  const speedRef = useRef(1);
 
   const loginForm = useForm<LoginValues>({
     resolver: zodResolver(loginSchema),
@@ -220,44 +224,64 @@ export function AuthFlipCard({ initialMode }: { initialMode: "login" | "signup" 
     defaultValues: { displayName: "", username: "", email: "", password: "", confirmPassword: "" },
   });
 
-  // Settle initial load entrance animation
+  // Settle initial load entrance animation (cache --speed once to avoid forced style reads on flip)
   useEffect(() => {
     const speedRaw = rootRef.current ? getComputedStyle(rootRef.current).getPropertyValue("--speed") : "1";
     const speed = Number.parseFloat(speedRaw) || 1;
+    speedRef.current = speed;
     const t = window.setTimeout(() => setPhase("settled"), Math.round(1600 * speed));
     return () => window.clearTimeout(t);
   }, []);
 
-  // Cursor eye tracking (desktop mouse only; disabled on touch devices and reduced motion)
+  // Cursor eye tracking (zero layout reads per move, zero full-tree CSS var recalc)
   useEffect(() => {
+    const el = rootRef.current;
+    if (!el) return;
     const mqReduced = window.matchMedia("(prefers-reduced-motion: reduce)");
     const mqMouse = window.matchMedia("(hover: hover) and (pointer: fine)");
     let raf = 0;
     let px = 0;
     let py = 0;
+    let lastPx = Number.NaN;
+    let lastPy = Number.NaN;
+    let rect: DOMRect | null = null;
+    let eyes: HTMLElement[] = Array.from(el.querySelectorAll<HTMLElement>(".mascot-eyes"));
+
+    const refreshRect = () => {
+      rect = el.getBoundingClientRect();
+      eyes = Array.from(el.querySelectorAll<HTMLElement>(".mascot-eyes"));
+    };
 
     const onPointerMove = (e: PointerEvent) => {
-      if (e.pointerType === "touch" || !mqMouse.matches || mqReduced.matches || !rootRef.current) return;
-      const rect = rootRef.current.getBoundingClientRect();
+      if (e.pointerType === "touch" || !mqMouse.matches || mqReduced.matches) return;
+      if (!rect) refreshRect();
+      if (!rect) return;
       const nx = Math.max(-1, Math.min(1, ((e.clientX - rect.left) / Math.max(rect.width, 1)) * 2 - 1));
       const ny = Math.max(-1, Math.min(1, ((e.clientY - rect.top) / Math.max(rect.height, 1)) * 2 - 1));
       px = Math.round(nx * 40) / 10;
       py = Math.round(ny * 40) / 10;
+      if (px === lastPx && py === lastPy) return;
       if (!raf) {
         raf = window.requestAnimationFrame(() => {
           raf = 0;
-          if (rootRef.current) {
-            rootRef.current.style.setProperty("--px", `${px}px`);
-            rootRef.current.style.setProperty("--py", `${py}px`);
+          if (px === lastPx && py === lastPy) return;
+          lastPx = px;
+          lastPy = py;
+          const transform = `translate3d(${px}px, ${py}px, 0)`;
+          for (let i = 0; i < eyes.length; i += 1) {
+            eyes[i].style.transform = transform;
           }
         });
       }
     };
 
-    const el = rootRef.current;
-    el?.addEventListener("pointermove", onPointerMove, { passive: true });
+    el.addEventListener("pointerenter", refreshRect, { passive: true });
+    el.addEventListener("pointermove", onPointerMove, { passive: true });
+    window.addEventListener("resize", refreshRect, { passive: true });
     return () => {
-      el?.removeEventListener("pointermove", onPointerMove);
+      el.removeEventListener("pointerenter", refreshRect);
+      el.removeEventListener("pointermove", onPointerMove);
+      window.removeEventListener("resize", refreshRect);
       if (raf) window.cancelAnimationFrame(raf);
       if (phaseTimerRef.current) window.clearTimeout(phaseTimerRef.current);
       if (moodTimerRef.current) window.clearTimeout(moodTimerRef.current);
@@ -363,7 +387,9 @@ export function AuthFlipCard({ initialMode }: { initialMode: "login" | "signup" 
           return;
         }
         const safeNextForView =
-          loginUserType === "student" && nextParam?.startsWith("/organizer") ? null : nextParam;
+          loginUserType === "student" && urlRoleParam !== "organizer" && nextParam?.startsWith("/organizer")
+            ? null
+            : nextParam;
         const { redirectTo } = await completeSignIn(firebaseUser, {
           loginView: loginUserType,
           next: safeNextForView,
@@ -375,16 +401,12 @@ export function AuthFlipCard({ initialMode }: { initialMode: "login" | "signup" 
         setAuthError(authErrorMessage(err));
       }
     })();
-  }, [loading, checkingRedirect, firebaseUser, nextParam, currentRole]);
+  }, [loading, checkingRedirect, firebaseUser, nextParam, currentRole, loginUserType, urlRoleParam]);
 
   function cancelOAuth() {
     oauthRunRef.current += 1;
     setOauthLoading(null);
     activeSubmitRef.current = false;
-  }
-
-  function clearWillChange(el: HTMLElement) {
-    el.style.willChange = "auto";
   }
 
   const isSwitching = phase === "switching";
@@ -399,8 +421,7 @@ export function AuthFlipCard({ initialMode }: { initialMode: "login" | "signup" 
     setFocusKind("none");
     setRobotMood("neutral");
 
-    const speedRaw = rootRef.current ? getComputedStyle(rootRef.current).getPropertyValue("--speed") : "1";
-    const speed = Number.parseFloat(speedRaw) || 1;
+    const speed = speedRef.current;
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const isMobile = window.matchMedia("(max-width: 767px)").matches;
     const totalMs = reduced ? 220 : isMobile ? Math.round(700 * speed) : Math.round(2750 * speed);
@@ -428,21 +449,21 @@ export function AuthFlipCard({ initialMode }: { initialMode: "login" | "signup" 
     activeSubmitRef.current = true;
     try {
       const rawId = values.email.trim();
-      let resolvedEmail = rawId.toLowerCase();
+      let cred;
       if (!rawId.includes("@") || rawId.startsWith("@") || !rawId.includes(".")) {
         const res = await fetch("/api/auth/resolve-identifier", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ identifier: rawId }),
+          body: JSON.stringify({ identifier: rawId, password: values.password }),
         });
-        const json = (await res.json().catch(() => ({}))) as { email?: string; error?: { message?: string } };
-        if (!res.ok || !json.email) {
-          throw new Error(json.error?.message ?? "No HACKSYRA account found with that username.");
+        const json = (await res.json().catch(() => ({}))) as { customToken?: string; error?: { message?: string } };
+        if (!res.ok || !json.customToken) {
+          throw new Error(json.error?.message ?? "Invalid username or password.");
         }
-        resolvedEmail = json.email;
+        cred = await signInWithCustomToken(clientAuth(), json.customToken);
+      } else {
+        cred = await signInWithEmailAndPassword(clientAuth(), rawId.toLowerCase(), values.password);
       }
-
-      const cred = await signInWithEmailAndPassword(clientAuth(), resolvedEmail, values.password);
       setRobotMood("happy");
       const { redirectTo } = await completeSignIn(cred.user, {
         requestedRole: requestedRoleForView(loginUserType),
@@ -553,11 +574,9 @@ export function AuthFlipCard({ initialMode }: { initialMode: "login" | "signup" 
 
   if (notConfigured) {
     return (
-      <div className="bg-white rounded-2xl border border-slate-200 p-8 shadow-xl max-w-xl mx-auto">
-        <NotConfigured
-          service="Firebase Authentication"
-          hint="Configure NEXT_PUBLIC_FIREBASE_* in .env.local or enable NEXT_PUBLIC_USE_FIREBASE_EMULATORS=true and run npm run emulators."
-        />
+      <div className="bg-white rounded-2xl border border-slate-200 p-8 shadow-sm max-w-md mx-auto text-center">
+        <p className="font-display font-bold text-base text-slate-900">Sign-in is temporarily unavailable</p>
+        <p className="text-sm text-slate-500 mt-1.5">Please refresh or try again in a moment.</p>
       </div>
     );
   }
@@ -662,18 +681,7 @@ export function AuthFlipCard({ initialMode }: { initialMode: "login" | "signup" 
   );
 
   return (
-    <div ref={rootRef} className="auth-root" data-theme={theme}>
-      {/* Floating Light / Dark theme toggle top-right (sits in white form header on mobile to avoid overlapping top banner orb) */}
-      <button
-        type="button"
-        onClick={() => setTheme((t) => (t === "light" ? "dark" : "light"))}
-        aria-label={`Switch to ${theme === "light" ? "dark" : "light"} theme`}
-        className="absolute top-[154px] right-4 md:fixed md:top-4 md:right-5 z-30 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold border border-[var(--line)] bg-[var(--card)] text-[var(--text)] shadow-sm hover:border-[var(--accent)] transition-colors"
-      >
-        {theme === "light" ? <Moon size={13} className="text-[var(--accent)]" /> : <Sun size={13} className="text-[var(--accent)]" />}
-        <span>{theme === "light" ? "Dark Neon" : "Light Blue"}</span>
-      </button>
-
+    <div ref={rootRef} className="auth-root" data-theme="light">
       <div className="auth-card" data-mode={mode} data-sweep={sweepState}>
         {/* Twin 2px accent line layer + single clip-path diagonal sweep panel */}
         <div aria-hidden="true" className="auth-panel-edge" />
@@ -692,7 +700,6 @@ export function AuthFlipCard({ initialMode }: { initialMode: "login" | "signup" 
               enterDelayBase={signupPanel.enterDelayBase}
               robotMood={robotMood}
               robotPrivacy={robotPrivacy}
-              onItemEnd={clearWillChange}
             />
           </aside>
 
@@ -708,7 +715,6 @@ export function AuthFlipCard({ initialMode }: { initialMode: "login" | "signup" 
               enterDelayBase={loginPanel.enterDelayBase}
               robotMood={robotMood}
               robotPrivacy={robotPrivacy}
-              onItemEnd={clearWillChange}
             />
           </aside>
 
@@ -728,8 +734,6 @@ export function AuthFlipCard({ initialMode }: { initialMode: "login" | "signup" 
               <div
                 className={`auth-item ${loginFormMotion.itemClass}`}
                 style={itemStyle(0, 7, loginFormMotion.enterDelayBase)}
-                onAnimationEnd={(e) => clearWillChange(e.currentTarget)}
-                onTransitionEnd={(e) => clearWillChange(e.currentTarget)}
               >
                 <h1 className="font-bold text-3xl lg:text-[34px] uppercase tracking-tight text-[var(--text)]">
                   WELCOME BACK!
@@ -748,8 +752,6 @@ export function AuthFlipCard({ initialMode }: { initialMode: "login" | "signup" 
               <div
                 className={`auth-item ${loginFormMotion.itemClass}`}
                 style={itemStyle(1, 7, loginFormMotion.enterDelayBase)}
-                onAnimationEnd={(e) => clearWillChange(e.currentTarget)}
-                onTransitionEnd={(e) => clearWillChange(e.currentTarget)}
               >
                 {renderRoleTabs(loginUserType, setLoginUserType, !loginFormMotion.isActive)}
               </div>
@@ -758,8 +760,6 @@ export function AuthFlipCard({ initialMode }: { initialMode: "login" | "signup" 
               <div
                 className={`auth-item ${loginFormMotion.itemClass}`}
                 style={itemStyle(2, 7, loginFormMotion.enterDelayBase)}
-                onAnimationEnd={(e) => clearWillChange(e.currentTarget)}
-                onTransitionEnd={(e) => clearWillChange(e.currentTarget)}
               >
                 {renderOAuth("Continue", !loginFormMotion.isActive)}
                 <div className="flex items-center gap-3 pt-2.5">
@@ -775,8 +775,6 @@ export function AuthFlipCard({ initialMode }: { initialMode: "login" | "signup" 
               <div
                 className={`auth-item ${loginFormMotion.itemClass}`}
                 style={itemStyle(3, 7, loginFormMotion.enterDelayBase)}
-                onAnimationEnd={(e) => clearWillChange(e.currentTarget)}
-                onTransitionEnd={(e) => clearWillChange(e.currentTarget)}
               >
                 <UnderlineInput
                   label="Email or Username"
@@ -794,8 +792,6 @@ export function AuthFlipCard({ initialMode }: { initialMode: "login" | "signup" 
               <div
                 className={`auth-item ${loginFormMotion.itemClass} space-y-1`}
                 style={itemStyle(4, 7, loginFormMotion.enterDelayBase)}
-                onAnimationEnd={(e) => clearWillChange(e.currentTarget)}
-                onTransitionEnd={(e) => clearWillChange(e.currentTarget)}
               >
                 <UnderlineInput
                   label="Password"
@@ -835,8 +831,6 @@ export function AuthFlipCard({ initialMode }: { initialMode: "login" | "signup" 
               <div
                 className={`auth-item ${loginFormMotion.itemClass} pt-1`}
                 style={itemStyle(5, 7, loginFormMotion.enterDelayBase)}
-                onAnimationEnd={(e) => clearWillChange(e.currentTarget)}
-                onTransitionEnd={(e) => clearWillChange(e.currentTarget)}
               >
                 <button type="submit" disabled={formBusy || !loginFormMotion.isActive} className="auth-pill-btn">
                   {loginForm.formState.isSubmitting || autoRedirecting ? (
@@ -857,8 +851,6 @@ export function AuthFlipCard({ initialMode }: { initialMode: "login" | "signup" 
               <p
                 className={`auth-item ${loginFormMotion.itemClass} text-center text-sm text-[var(--muted)] pt-1`}
                 style={itemStyle(6, 7, loginFormMotion.enterDelayBase)}
-                onAnimationEnd={(e) => clearWillChange(e.currentTarget)}
-                onTransitionEnd={(e) => clearWillChange(e.currentTarget)}
               >
                 Don&apos;t have an account?{" "}
                 <button
@@ -889,8 +881,6 @@ export function AuthFlipCard({ initialMode }: { initialMode: "login" | "signup" 
               <div
                 className={`auth-item ${signupFormMotion.itemClass}`}
                 style={itemStyle(0, 8, signupFormMotion.enterDelayBase)}
-                onAnimationEnd={(e) => clearWillChange(e.currentTarget)}
-                onTransitionEnd={(e) => clearWillChange(e.currentTarget)}
               >
                 <h1 className="font-bold text-3xl lg:text-[34px] uppercase tracking-tight text-[var(--text)]">
                   SIGN UP
@@ -909,8 +899,6 @@ export function AuthFlipCard({ initialMode }: { initialMode: "login" | "signup" 
               <div
                 className={`auth-item ${signupFormMotion.itemClass}`}
                 style={itemStyle(1, 8, signupFormMotion.enterDelayBase)}
-                onAnimationEnd={(e) => clearWillChange(e.currentTarget)}
-                onTransitionEnd={(e) => clearWillChange(e.currentTarget)}
               >
                 {renderRoleTabs(signupType, setSignupType, !signupFormMotion.isActive)}
               </div>
@@ -919,8 +907,6 @@ export function AuthFlipCard({ initialMode }: { initialMode: "login" | "signup" 
               <div
                 className={`auth-item ${signupFormMotion.itemClass}`}
                 style={itemStyle(2, 8, signupFormMotion.enterDelayBase)}
-                onAnimationEnd={(e) => clearWillChange(e.currentTarget)}
-                onTransitionEnd={(e) => clearWillChange(e.currentTarget)}
               >
                 {renderOAuth("Sign up", !signupFormMotion.isActive)}
               </div>
@@ -929,8 +915,6 @@ export function AuthFlipCard({ initialMode }: { initialMode: "login" | "signup" 
               <div
                 className={`auth-item ${signupFormMotion.itemClass} grid grid-cols-1 sm:grid-cols-2 gap-4`}
                 style={itemStyle(3, 8, signupFormMotion.enterDelayBase)}
-                onAnimationEnd={(e) => clearWillChange(e.currentTarget)}
-                onTransitionEnd={(e) => clearWillChange(e.currentTarget)}
               >
                 <UnderlineInput
                   label="Full Name"
@@ -967,8 +951,6 @@ export function AuthFlipCard({ initialMode }: { initialMode: "login" | "signup" 
               <div
                 className={`auth-item ${signupFormMotion.itemClass}`}
                 style={itemStyle(4, 8, signupFormMotion.enterDelayBase)}
-                onAnimationEnd={(e) => clearWillChange(e.currentTarget)}
-                onTransitionEnd={(e) => clearWillChange(e.currentTarget)}
               >
                 <UnderlineInput
                   label="Email"
@@ -986,8 +968,6 @@ export function AuthFlipCard({ initialMode }: { initialMode: "login" | "signup" 
               <div
                 className={`auth-item ${signupFormMotion.itemClass}`}
                 style={itemStyle(5, 8, signupFormMotion.enterDelayBase)}
-                onAnimationEnd={(e) => clearWillChange(e.currentTarget)}
-                onTransitionEnd={(e) => clearWillChange(e.currentTarget)}
               >
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <UnderlineInput
@@ -1026,15 +1006,13 @@ export function AuthFlipCard({ initialMode }: { initialMode: "login" | "signup" 
                     {...signupForm.register("confirmPassword")}
                   />
                 </div>
-                <PasswordStrength password={signupForm.watch("password") || ""} />
+                <SignupPasswordStrength control={signupForm.control} />
               </div>
 
               {/* Item 6: Terms checkbox (native required) */}
               <div
                 className={`auth-item ${signupFormMotion.itemClass}`}
                 style={itemStyle(6, 8, signupFormMotion.enterDelayBase)}
-                onAnimationEnd={(e) => clearWillChange(e.currentTarget)}
-                onTransitionEnd={(e) => clearWillChange(e.currentTarget)}
               >
                 <label className="flex items-start gap-2.5 text-[13px] text-[var(--muted)] cursor-pointer pt-1">
                   <input
@@ -1075,8 +1053,6 @@ export function AuthFlipCard({ initialMode }: { initialMode: "login" | "signup" 
               <div
                 className={`auth-item ${signupFormMotion.itemClass} space-y-2.5 pt-0.5`}
                 style={itemStyle(7, 8, signupFormMotion.enterDelayBase)}
-                onAnimationEnd={(e) => clearWillChange(e.currentTarget)}
-                onTransitionEnd={(e) => clearWillChange(e.currentTarget)}
               >
                 <button type="submit" disabled={formBusy || !signupFormMotion.isActive} className="auth-pill-btn">
                   {signupForm.formState.isSubmitting ? (

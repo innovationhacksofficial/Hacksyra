@@ -110,7 +110,7 @@ export function OrbLoader({
           />
         </div>
       </div>
-      {label && <p className="text-xs font-bold tracking-wide text-[#1565D8] animate-pulse">{label}</p>}
+      {label && <p className="text-xs font-bold tracking-wide text-[#1565D8]">{label}</p>}
     </div>
   );
 

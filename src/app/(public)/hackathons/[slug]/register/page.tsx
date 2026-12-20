@@ -142,8 +142,15 @@ export default function RegisterHackathonPage() {
   const hackathon = hackRows?.[0];
 
   const { data: rawTiers } = useLiveQuery<TicketTier>(
-    ["tiers-public"],
-    hackathon?.id ? () => query(collection(clientDb(), COLLECTIONS.TICKET_TIERS), where("isPublic", "==", true)) : null
+    ["tiers-public", hackathon?.id ?? null],
+    hackathon?.id
+      ? () =>
+          query(
+            collection(clientDb(), COLLECTIONS.TICKET_TIERS),
+            where("hackathonId", "==", hackathon.id),
+            where("isPublic", "==", true)
+          )
+      : null
   );
   const tiers = useMemo(() => {
     if (!rawTiers || !hackathon?.id) return undefined;

@@ -10,7 +10,7 @@ describe("cloudinary upload signing and path normalization", () => {
 
     expect(parseCloudinaryPath("../bad/../cover.webp", "u 45")).toEqual({
       assetFolder: CLOUDINARY_DEFAULT_FOLDER,
-      publicId: "bad_cover",
+      publicId: "users_u_45_cover",
     });
 
     expect(parseCloudinaryPath("avatar.jpg", "u_9")).toEqual({

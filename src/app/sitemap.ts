@@ -6,7 +6,7 @@ import { getSiteUrl } from "@/lib/seo";
 import { RESOURCE_ARTICLES } from "@/lib/content/resources";
 import { DISCOVERY_HUBS } from "@/lib/content/discovery-hubs";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 3600;
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const base = getSiteUrl();

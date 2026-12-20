@@ -91,11 +91,37 @@ export const POST = route(
       if (!isLive(h.status)) {
         throw Errors.forbidden("This hackathon is not open for team joins.");
       }
+      if (!h.isFree) {
+        throw Errors.forbidden("This is a paid hackathon. Please complete your registration and payment before joining a team.");
+      }
+      if (h.requiresApproval) {
+        throw Errors.forbidden("This hackathon requires organizer approval. Please submit your registration first.");
+      }
+      if (h.registrationCapacity != null && Number(h.registrationCount ?? 0) >= h.registrationCapacity) {
+        throw Errors.conflict("This hackathon has reached full registration capacity.");
+      }
+      if (h.visibility && h.visibility !== "public") {
+        throw Errors.forbidden("Please register directly using your event invite before joining a team.");
+      }
+      if (h.status === "registration_closed" || h.registrationMode === "application") {
+        throw Errors.gone("Registration is closed or requires an approved application for this hackathon.");
+      }
+      const regOpenMs = (h.registrationOpenDate as { toMillis?: () => number } | undefined)?.toMillis?.();
+      if (regOpenMs && Date.now() < regOpenMs) {
+        throw Errors.conflict("Registration has not opened yet for this hackathon.");
+      }
+      const regCloseMs = (h.registrationCloseDate as { toMillis?: () => number } | undefined)?.toMillis?.();
+      if (regCloseMs && Date.now() > regCloseMs) {
+        throw Errors.gone("Registration has closed for this hackathon.");
+      }
       const leaderStatus = leaderRegSnap.exists ? (leaderRegSnap.data()?.status as string | undefined) : undefined;
       if (!leaderRegSnap.exists || !["confirmed", "checked_in"].includes(leaderStatus ?? "")) {
         throw Errors.forbidden("Your team leader must complete hackathon registration before teammates can join via invite code.");
       }
       if (h.emailDomainRestrictions?.length) {
+        if (!user!.emailVerified) {
+          throw Errors.forbidden("Please verify your email address to join this domain-restricted hackathon.");
+        }
         const email = (user!.email ?? "").toLowerCase();
         const domain = email.split("@")[1] ?? "";
         const ok = h.emailDomainRestrictions.some((d) => domain === d.toLowerCase().replace(/^@/, ""));
@@ -127,11 +153,25 @@ export const POST = route(
     }
 
     await db.runTransaction(async (tx) => {
-      const fresh = await tx.get(teamRef);
+      const hRef = db.collection(COLLECTIONS.HACKATHONS).doc(team.hackathonId);
+      const [fresh, freshReg, freshH] = await Promise.all([
+        tx.get(teamRef),
+        tx.get(regRef),
+        tx.get(hRef),
+      ]);
       const t = fresh.data() as Team;
       if (t.status === "locked" || t.status === "dissolved") throw Errors.conflict(`Team is ${t.status}.`);
       if (t.memberIds.includes(user!.uid)) return;
       if (t.memberIds.length >= t.maxSize) throw Errors.conflict("This team is already full.");
+      if (autoRegisterUser) {
+        if (freshReg.exists && ["rejected", "cancelled", "banned"].includes(String(freshReg.data()?.status))) {
+          throw Errors.forbidden("Your registration for this hackathon was declined or cancelled.");
+        }
+        const hData = freshH.data() as Hackathon | undefined;
+        if (hData?.registrationCapacity != null && Number(hData.registrationCount ?? 0) >= hData.registrationCapacity) {
+          throw Errors.conflict("This hackathon has reached full registration capacity.");
+        }
+      }
 
       const now = FieldValue.serverTimestamp();
       const nextMembers = [...t.memberIds, user!.uid];
@@ -221,8 +261,8 @@ export const POST = route(
       }
     });
 
-    // Mark matching pending team invitations accepted (best-effort)
-    if (user!.email) {
+    // Mark matching pending team invitations accepted only for verified emails
+    if (user!.email && user!.emailVerified) {
       const myInvs = await db
         .collection(COLLECTIONS.TEAM_INVITATIONS)
         .where("inviteeEmail", "==", user!.email.toLowerCase())

@@ -181,12 +181,6 @@ function JudgingInner() {
     setAddingJudge(true);
     try {
       const isEmail = trimmed.includes("@") && !trimmed.startsWith("@") && trimmed.includes(".");
-      if (editingJudgeEmail && isEmail && editingJudgeEmail.toLowerCase() !== trimmed.toLowerCase()) {
-        await api(`/api/organizer/hackathons/${hackathonId}/judges`, {
-          method: "POST",
-          body: { email: editingJudgeEmail, action: "remove" },
-        }).catch(() => {});
-      }
       const res = await api<{ emailSent?: boolean; judge?: JudgeInvite }>(
         `/api/organizer/hackathons/${hackathonId}/judges`,
         {
@@ -201,6 +195,13 @@ function JudgingInner() {
           },
         }
       );
+      // Only remove the old judge email AFTER the new judge entry succeeds.
+      if (editingJudgeEmail && isEmail && editingJudgeEmail.toLowerCase() !== trimmed.toLowerCase()) {
+        await api(`/api/organizer/hackathons/${hackathonId}/judges`, {
+          method: "POST",
+          body: { email: editingJudgeEmail, action: "remove" },
+        }).catch(() => {});
+      }
       toast.success(
         editingJudgeEmail
           ? `Updated ${res.judge?.name || trimmed}`

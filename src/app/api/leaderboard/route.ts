@@ -44,7 +44,7 @@ export async function GET(req: NextRequest) {
 
     const { data, hit } = await getOrComputeCached(LEADERBOARD_CACHE_KEY, 120, async () => {
       const db = adminDb();
-      const [uSnap, pSnap, regSnap, projSnap, subSnap, evalSnap, winSnap] = await Promise.all([
+      const [uSnap, pSnap, regSnap, projSnap, subSnap, evalSnap, winSnap, hackSnap] = await Promise.all([
         db.collection(COLLECTIONS.USERS).limit(5000).get(),
         db.collection(COLLECTIONS.USER_PROFILES).limit(5000).get(),
         db.collection(COLLECTIONS.REGISTRATIONS).limit(10000).get(),
@@ -52,7 +52,9 @@ export async function GET(req: NextRequest) {
         db.collection(COLLECTIONS.SUBMISSIONS).limit(5000).get(),
         db.collection(COLLECTIONS.EVALUATIONS).limit(5000).get(),
         db.collection(COLLECTIONS.WINNERS).limit(2000).get(),
+        db.collection(COLLECTIONS.HACKATHONS).where("resultsPublished", "==", true).select().limit(1000).get(),
       ]);
+      const publishedHackathonIds = new Set<string>(hackSnap.docs.map((d) => d.id));
 
     const usersMap = new Map<string, UserStatsAcc>();
 
@@ -75,7 +77,8 @@ export async function GET(req: NextRequest) {
       return entry;
     };
 
-    // 1. Seed all users & public profiles so ALL users show up
+    // 1. Seed all non-banned users & public profiles so leaderboard stays accurate
+    const excludedUids = new Set<string>();
     for (const d of uSnap.docs) {
       const u = d.data() as {
         uid?: string;
@@ -83,11 +86,26 @@ export async function GET(req: NextRequest) {
         username?: string;
         photoURL?: string | null;
         role?: string;
+        roles?: string[];
         status?: string;
+        isBanned?: boolean;
+        isActive?: boolean;
+        deletedAt?: unknown;
       };
-      if (u.status === "banned" || u.status === "deleted") continue;
-      if (u.role === "admin" || u.role === "super_admin") continue;
       const uid = u.uid || d.id;
+      if (u.isBanned || u.isActive === false || u.deletedAt || u.status === "banned" || u.status === "deleted") {
+        excludedUids.add(uid);
+        continue;
+      }
+      if (
+        u.role === "admin" ||
+        u.role === "super_admin" ||
+        u.roles?.includes("admin") ||
+        u.roles?.includes("super_admin")
+      ) {
+        excludedUids.add(uid);
+        continue;
+      }
       const acc = ensureUser(uid);
       if (u.displayName?.trim()) acc.displayName = u.displayName.trim();
       if (u.username?.trim()) acc.username = u.username.trim();
@@ -97,6 +115,12 @@ export async function GET(req: NextRequest) {
     for (const d of pSnap.docs) {
       const p = d.data() as UserProfile & { userId?: string; id?: string; avatar?: string };
       const uid = p.uid || p.userId || p.id || d.id;
+      if (excludedUids.has(uid)) continue;
+      if (p.isPublic === false) {
+        excludedUids.add(uid);
+        usersMap.delete(uid);
+        continue;
+      }
       const existing = usersMap.get(uid);
       const acc = existing ?? ensureUser(uid);
       if (p.displayName?.trim()) acc.displayName = p.displayName.trim();
@@ -146,8 +170,13 @@ export async function GET(req: NextRequest) {
       const members = Array.from(new Set(sub.memberIds ?? []));
       submissionMembers.set(subId, members);
 
-      const avgFromEvals = evalsBySub.has(subId) ? aggregateScores(evalsBySub.get(subId)!) : null;
-      const effectiveScore = typeof sub.finalScore === "number" ? sub.finalScore : avgFromEvals;
+      const isPublishedHack = Boolean(sub.hackathonId && publishedHackathonIds.has(sub.hackathonId));
+      const avgFromEvals = isPublishedHack && evalsBySub.has(subId) ? aggregateScores(evalsBySub.get(subId)!) : null;
+      const effectiveScore = isPublishedHack
+        ? typeof sub.finalScore === "number"
+          ? sub.finalScore
+          : avgFromEvals
+        : null;
 
       for (const uid of members) {
         const acc = usersMap.get(uid);

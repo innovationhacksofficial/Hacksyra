@@ -12,18 +12,26 @@ describe("seat reservation & pricing", () => {
     expect(canReserveSeat({ ...tier, isActive: false }).ok).toBe(false);
   });
 
-  it("computes registration pricing with percentage and 100% coupons", () => {
+  it("computes itemized registration pricing with ₹3 flat GST, 2% platform fee, and 100% coupons", () => {
     expect(computeRegistrationPricing(tier, { id: "c1", type: "percentage", value: 25, isActive: true, usedCount: 0 })).toEqual({
       ok: true,
       subtotal: 50000,
       discount: 12500,
-      total: 37500,
+      ticketTotal: 37500,
+      gstAmount: 300,
+      platformFeeAmount: 750,
+      organizerNetAmount: 36750,
+      total: 37800,
     });
 
     expect(computeRegistrationPricing(tier, { id: "c2", type: "percentage", value: 100, isActive: true, usedCount: 0 })).toEqual({
       ok: true,
       subtotal: 50000,
       discount: 50000,
+      ticketTotal: 0,
+      gstAmount: 0,
+      platformFeeAmount: 0,
+      organizerNetAmount: 0,
       total: 0,
     });
   });
@@ -42,4 +50,3 @@ describe("seat reservation & pricing", () => {
     expect(verifyPaymentSignature({ orderId, paymentId: "pay_tampered", signature: sig }, secret)).toBe(false);
   });
 });
-

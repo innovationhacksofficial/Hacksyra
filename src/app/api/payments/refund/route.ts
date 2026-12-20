@@ -10,7 +10,7 @@ const Body = z.object({
 });
 
 export const POST = route(
-  { auth: "required", body: Body, rateLimit: { limit: 15, windowSec: 60, name: "pay-refund" } },
+  { auth: "required", freshClaims: true, body: Body, rateLimit: { limit: 15, windowSec: 60, name: "pay-refund" } },
   async ({ user, body }) => {
     return refundPayment({
       paymentId: body.paymentId,

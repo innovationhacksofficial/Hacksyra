@@ -363,10 +363,19 @@ export function DataList<T>({
   renderMobileCard?: (item: T) => ReactNode;
   onRowClick?: (item: T) => void;
 }) {
-  return (
-    <>
-      {/* Mobile cards */}
-      <div className="md:hidden space-y-3">
+  // Mount ONLY the active layout (mobile cards OR desktop table) to cut DOM nodes & render cost in half.
+  const [isDesktop, setIsDesktop] = useState(true);
+  useEffect(() => {
+    const mq = window.matchMedia("(min-width: 768px)");
+    setIsDesktop(mq.matches);
+    const onChange = (e: MediaQueryListEvent) => setIsDesktop(e.matches);
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+  }, []);
+
+  if (!isDesktop) {
+    return (
+      <div className="space-y-3">
         {items.map((item) => (
           <div
             key={keyExtractor(item)}
@@ -386,39 +395,40 @@ export function DataList<T>({
           </div>
         ))}
       </div>
+    );
+  }
 
-      {/* Tablet/Laptop/TV table */}
-      <div className="hidden md:block card overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm text-left border-collapse">
-            <thead className="bg-slate-50/90 border-b border-slate-200">
-              <tr>
+  return (
+    <div className="card overflow-hidden">
+      <div className="overflow-x-auto">
+        <table className="w-full text-sm text-left border-collapse">
+          <thead className="bg-slate-50/90 border-b border-slate-200">
+            <tr>
+              {columns.map((c) => (
+                <th key={c.key} className={`px-4 py-3 text-xs font-bold text-slate-600 uppercase tracking-wider ${c.className ?? ""}`}>
+                  {c.header}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100">
+            {items.map((item) => (
+              <tr
+                key={keyExtractor(item)}
+                onClick={onRowClick ? () => onRowClick(item) : undefined}
+                className={onRowClick ? "hover:bg-[#EEF4FF]/40 cursor-pointer transition-colors" : "hover:bg-slate-50/70 transition-colors"}
+              >
                 {columns.map((c) => (
-                  <th key={c.key} className={`px-4 py-3 text-xs font-bold text-slate-600 uppercase tracking-wider ${c.className ?? ""}`}>
-                    {c.header}
-                  </th>
+                  <td key={c.key} className={`px-4 py-3.5 text-slate-800 align-middle ${c.className ?? ""}`}>
+                    {c.cell(item)}
+                  </td>
                 ))}
               </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {items.map((item) => (
-                <tr
-                  key={keyExtractor(item)}
-                  onClick={onRowClick ? () => onRowClick(item) : undefined}
-                  className={onRowClick ? "hover:bg-[#EEF4FF]/40 cursor-pointer transition-colors" : "hover:bg-slate-50/70 transition-colors"}
-                >
-                  {columns.map((c) => (
-                    <td key={c.key} className={`px-4 py-3.5 text-slate-800 align-middle ${c.className ?? ""}`}>
-                      {c.cell(item)}
-                    </td>
-                  ))}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+            ))}
+          </tbody>
+        </table>
       </div>
-    </>
+    </div>
   );
 }
 

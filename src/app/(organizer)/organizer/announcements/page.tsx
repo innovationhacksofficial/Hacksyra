@@ -10,6 +10,7 @@ import { useAuth } from "@/components/providers/AuthProvider";
 import { useLiveQuery } from "@/lib/data/live";
 import { useMyHackathons } from "@/lib/data/hooks";
 import { api } from "@/lib/api-client";
+import { safeHttpUrl } from "@/lib/security";
 import { formatInZone, toDate, type DateLike } from "@/lib/domain/dates";
 import { Markdown } from "@/components/common/Markdown";
 import { Button, CardSkeleton, EmptyState, Input, NotConfigured, PageHeader, Textarea, useToast } from "@/components/ui";
@@ -79,14 +80,13 @@ function AnnouncementsInner() {
     if (typeof navigator !== "undefined" && navigator.clipboard) {
       void navigator.clipboard.writeText(text).catch(() => {});
     }
-    const targetUrl = activeEvent?.whatsappUrl?.trim()
-      ? activeEvent.whatsappUrl.trim()
-      : `https://wa.me/?text=${encodeURIComponent(text)}`;
+    const safeGroup = activeEvent?.whatsappUrl?.trim() ? safeHttpUrl(activeEvent.whatsappUrl.trim()) : undefined;
+    const targetUrl = safeGroup ?? `https://wa.me/?text=${encodeURIComponent(text)}`;
     if (typeof window !== "undefined") {
       window.open(targetUrl, "_blank", "noopener,noreferrer");
     }
     toast.success(
-      activeEvent?.whatsappUrl ? "Opened WhatsApp Group!" : "Opened WhatsApp Share!",
+      safeGroup ? "Opened WhatsApp Group!" : "Opened WhatsApp Share!",
       "Announcement copied — paste & send in your WhatsApp group."
     );
   }

@@ -196,14 +196,11 @@ export function Step5JudgingPanel({
       );
 
       if (res.emailSent) {
-        toast.success("Judge added & invitation email sent via Brevo", `Sent to ${cleanEmail}`);
+        toast.success("Judge added & invitation email sent", `Sent to ${cleanEmail}`);
       } else if (res.emailReason === "not_configured") {
-        toast.info(
-          "Judge saved to panel",
-          "Add BREVO_API_KEY in .env.local to deliver automated invitation emails."
-        );
+        toast.info("Judge saved to panel", "They can access the Judge Portal once signed in.");
       } else {
-        toast.info("Judge saved to panel", res.emailReason || "Check email delivery logs for details.");
+        toast.info("Judge saved to panel", "Email delivery is currently unavailable.");
       }
 
       setJudgeFormOpen(false);

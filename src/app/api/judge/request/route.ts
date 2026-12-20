@@ -117,7 +117,7 @@ export const POST = route(
       status: "pending",
       emailSent,
       emailReason,
-      organizerEmail: Array.from(recipientEmails)[0] ?? null,
+      organizerEmail: h.contactEmail?.trim().toLowerCase() || null,
     };
   }
 );

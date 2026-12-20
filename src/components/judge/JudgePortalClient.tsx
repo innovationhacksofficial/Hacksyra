@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { safeExternalHref } from "@/lib/security";
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -643,7 +644,11 @@ export function JudgePortalClient({ filter = "all" }: { filter?: "all" | "pendin
                     {activeSub.snapshot?.title || activeSub.projectTitle}
                   </h2>
                   <p className="text-xs sm:text-sm font-bold text-slate-500">
-                    {activeSub.teamName ? `Team: ${activeSub.teamName}` : "Solo Builder Submission"}
+                    {activeHackathon?.isBlindJudging
+                      ? "Blind Judging Submission"
+                      : activeSub.teamName
+                        ? `Team: ${activeSub.teamName}`
+                        : "Solo Builder Submission"}
                   </p>
                   {activeSub.snapshot?.tagline && (
                     <p className="text-sm sm:text-base font-medium text-slate-700 pt-1">{activeSub.snapshot.tagline}</p>
@@ -651,19 +656,19 @@ export function JudgePortalClient({ filter = "all" }: { filter?: "all" | "pendin
                 </div>
 
                 <div className="flex flex-wrap gap-2.5 pt-2 border-t border-slate-100">
-                  {activeSub.snapshot?.liveUrl ? (
-                    <a href={activeSub.snapshot.liveUrl} target="_blank" rel="noopener noreferrer" className="btn-primary btn-sm">
+                  {safeExternalHref(activeSub.snapshot?.liveUrl) && !activeHackathon?.isBlindJudging ? (
+                    <a href={safeExternalHref(activeSub.snapshot?.liveUrl)} target="_blank" rel="noopener noreferrer" className="btn-primary btn-sm">
                       <Globe size={14} /> Live Deployment
                     </a>
                   ) : (
                     <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 text-xs font-semibold text-slate-400">
-                      <Globe size={14} /> No deployment link
+                      <Globe size={14} /> {activeHackathon?.isBlindJudging ? "Hidden (Blind Judging)" : "No deployment link"}
                     </span>
                   )}
 
-                  {activeSub.snapshot?.repositoryUrl ? (
+                  {safeExternalHref(activeSub.snapshot?.repositoryUrl) && !activeHackathon?.isBlindJudging ? (
                     <a
-                      href={activeSub.snapshot.repositoryUrl}
+                      href={safeExternalHref(activeSub.snapshot?.repositoryUrl)}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition-colors"
@@ -672,12 +677,12 @@ export function JudgePortalClient({ filter = "all" }: { filter?: "all" | "pendin
                     </a>
                   ) : (
                     <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 text-xs font-semibold text-slate-400">
-                      <Github size={14} /> No GitHub repo
+                      <Github size={14} /> {activeHackathon?.isBlindJudging ? "Hidden (Blind Judging)" : "No GitHub repo"}
                     </span>
                   )}
 
-                  {activeSub.snapshot?.demoVideoUrl && (
-                    <a href={activeSub.snapshot.demoVideoUrl} target="_blank" rel="noopener noreferrer" className="btn-secondary btn-sm">
+                  {safeExternalHref(activeSub.snapshot?.demoVideoUrl) && (
+                    <a href={safeExternalHref(activeSub.snapshot?.demoVideoUrl)} target="_blank" rel="noopener noreferrer" className="btn-secondary btn-sm">
                       <Video size={14} /> Open Demo Video
                     </a>
                   )}

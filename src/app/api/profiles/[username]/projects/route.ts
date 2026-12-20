@@ -32,18 +32,59 @@ export async function GET(req: NextRequest, context: { params: Promise<{ usernam
     }
     if (!uid) throw Errors.notFound("Profile not found.");
 
+    const isPublicProfile = profSnap.empty
+      ? true
+      : (profSnap.docs[0].data() as { isPublic?: boolean })?.isPublic !== false;
+
     const viewer = await resolveUser(req).catch(() => null);
     const isSelf = viewer?.uid === uid;
     const isAdmin = Boolean(viewer && isAdminRole(viewer.role));
 
+    if (!isPublicProfile && !isSelf && !isAdmin) {
+      return NextResponse.json(
+        { projects: [], certificates: [] },
+        { headers: { ...rl.headers, "Cache-Control": "private, no-store" } }
+      );
+    }
+
+    // Resolve public certificates (safe display fields only, zero PII) since collection list is restricted in rules.
+    const certSnap = await db
+      .collection(COLLECTIONS.CERTIFICATES)
+      .where("userId", "==", uid)
+      .limit(50)
+      .get();
+    const certificates = certSnap.docs
+      .map((d) => {
+        const c = d.data() as {
+          id?: string;
+          serialNumber?: string;
+          hackathonName?: string;
+          type?: string;
+          issuedAt?: { toDate?: () => Date };
+          isRevoked?: boolean;
+        };
+        if (c.isRevoked) return null;
+        return {
+          id: c.id || d.id,
+          serialNumber: c.serialNumber || d.id,
+          hackathonName: c.hackathonName || "Hackathon",
+          type: c.type || "participation",
+          issuedAtIso: c.issuedAt?.toDate ? c.issuedAt.toDate().toISOString() : undefined,
+        };
+      })
+      .filter(Boolean);
+
     // Submitted projects are private to the submitter (and platform admins); organizers view entries via Submissions.
     if (!isSelf && !isAdmin) {
-      return NextResponse.json({ projects: [] });
+      return NextResponse.json(
+        { projects: [], certificates },
+        { headers: { ...rl.headers, "Cache-Control": "public, s-maxage=60, stale-while-revalidate=120" } }
+      );
     }
 
     const [projSnap, subSnap] = await Promise.all([
-      db.collection(COLLECTIONS.PROJECTS).where("memberIds", "array-contains", uid).get(),
-      db.collection(COLLECTIONS.SUBMISSIONS).where("memberIds", "array-contains", uid).get(),
+      db.collection(COLLECTIONS.PROJECTS).where("memberIds", "array-contains", uid).limit(100).get(),
+      db.collection(COLLECTIONS.SUBMISSIONS).where("memberIds", "array-contains", uid).limit(100).get(),
     ]);
 
     const subsByProject = new Map<string, SubmissionWithMeta[]>();
@@ -82,7 +123,10 @@ export async function GET(req: NextRequest, context: { params: Promise<{ usernam
       })
       .sort((a, b) => b.updatedMs - a.updatedMs);
 
-    return NextResponse.json({ projects }, { headers: rl.headers });
+    return NextResponse.json(
+      { projects, certificates },
+      { headers: { ...rl.headers, "Cache-Control": "private, no-store" } }
+    );
   } catch (err) {
     return errorResponse(err);
   }

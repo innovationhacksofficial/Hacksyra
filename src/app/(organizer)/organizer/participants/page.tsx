@@ -11,6 +11,7 @@ import { useAuth } from "@/components/providers/AuthProvider";
 import { useLiveQuery } from "@/lib/data/live";
 import { sortByTime, useMyHackathons } from "@/lib/data/hooks";
 import { api } from "@/lib/api-client";
+import { csvCell, safeExternalHref } from "@/lib/security";
 import { formatInZone, toDate } from "@/lib/domain/dates";
 import { formatMoney } from "@/lib/domain/money";
 import { Markdown } from "@/components/common/Markdown";
@@ -72,9 +73,9 @@ function ParticipantsInner() {
   const [loadingDetails, setLoadingDetails] = useState(false);
 
   useEffect(() => {
-    if (!uid) return;
-    void api("/api/organizer/submissions?sweepOnly=1").catch(() => {});
-  }, [uid]);
+    const nextHid = params.get("hackathonId");
+    if (nextHid) setHackathonId(nextHid);
+  }, [params]);
 
   useEffect(() => {
     if (!selectedReg) {
@@ -138,13 +139,15 @@ function ParticipantsInner() {
     });
   }, [regs, hackathonId, statusFilter, search]);
 
-  async function decide(regId: string, decision: "approve" | "reject") {
+  async function decide(regId: string, decision: "approve" | "reject"): Promise<boolean> {
     setBusyId(regId);
     try {
       await api(`/api/registrations/${regId}/decision`, { method: "POST", body: { decision } });
       toast.success(decision === "approve" ? "Participant approved" : "Registration rejected");
+      return true;
     } catch (e) {
       toast.error("Action failed", e instanceof Error ? e.message : undefined);
+      return false;
     } finally {
       setBusyId(null);
     }
@@ -170,7 +173,7 @@ function ParticipantsInner() {
       "Registered At",
       "Custom Answers",
     ];
-    const escape = (v: string) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+    const escape = (v: string) => csvCell(v);
     const rows = filtered.map((r) =>
       [
         r.userName ?? "",
@@ -254,16 +257,20 @@ function ParticipantsInner() {
           videoRef.current.srcObject = stream;
           await videoRef.current.play();
         }
-        const tick = () => {
+        let lastScanAt = 0;
+        const tick = (ts: number) => {
           if (cancelled) return;
           const v = videoRef.current;
-          if (v && v.readyState === v.HAVE_ENOUGH_DATA && ctx && !lockRef.current) {
-            canvas.width = v.videoWidth;
-            canvas.height = v.videoHeight;
+          // Downscale & throttle QR decoding (~5 fps at max 480px width) to avoid 60fps CPU/battery drain.
+          if (v && v.readyState === v.HAVE_ENOUGH_DATA && ctx && !lockRef.current && ts - lastScanAt >= 200) {
+            lastScanAt = ts;
+            const scale = Math.min(1, 480 / Math.max(1, v.videoWidth));
+            canvas.width = Math.max(1, Math.round(v.videoWidth * scale));
+            canvas.height = Math.max(1, Math.round(v.videoHeight * scale));
             ctx.drawImage(v, 0, 0, canvas.width, canvas.height);
             const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
             const found = jsQR(img.data, img.width, img.height);
-            if (found?.data) {
+            if (found?.data && found.data.length <= 512) {
               void submitCheckIn(found.data);
             }
           }
@@ -623,9 +630,9 @@ function ParticipantsInner() {
 
                     {(regDetails.project.repositoryUrl || regDetails.project.liveUrl || regDetails.project.demoVideoUrl || regDetails.project.documentationUrl) && (
                       <div className="flex flex-wrap gap-2">
-                        {regDetails.project.liveUrl && (
+                        {safeExternalHref(regDetails.project.liveUrl) && (
                           <a
-                            href={regDetails.project.liveUrl}
+                            href={safeExternalHref(regDetails.project.liveUrl)}
                             target="_blank"
                             rel="noopener noreferrer"
                             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700"
@@ -633,9 +640,9 @@ function ParticipantsInner() {
                             <ExternalLink size={13} /> Live Deployment
                           </a>
                         )}
-                        {regDetails.project.repositoryUrl && (
+                        {safeExternalHref(regDetails.project.repositoryUrl) && (
                           <a
-                            href={regDetails.project.repositoryUrl}
+                            href={safeExternalHref(regDetails.project.repositoryUrl)}
                             target="_blank"
                             rel="noopener noreferrer"
                             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800"
@@ -643,9 +650,9 @@ function ParticipantsInner() {
                             <Github size={13} /> GitHub Repo <ExternalLink size={11} />
                           </a>
                         )}
-                        {regDetails.project.demoVideoUrl && (
+                        {safeExternalHref(regDetails.project.demoVideoUrl) && (
                           <a
-                            href={regDetails.project.demoVideoUrl}
+                            href={safeExternalHref(regDetails.project.demoVideoUrl)}
                             target="_blank"
                             rel="noopener noreferrer"
                             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-red-600 text-white text-xs font-semibold hover:bg-red-700"
@@ -653,9 +660,9 @@ function ParticipantsInner() {
                             <Youtube size={13} /> Watch on YouTube <ExternalLink size={11} />
                           </a>
                         )}
-                        {regDetails.project.documentationUrl && (
+                        {safeExternalHref(regDetails.project.documentationUrl) && (
                           <a
-                            href={regDetails.project.documentationUrl}
+                            href={safeExternalHref(regDetails.project.documentationUrl)}
                             target="_blank"
                             rel="noopener noreferrer"
                             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#1565D8] text-white text-xs font-semibold hover:bg-[#1254B8]"
@@ -701,7 +708,7 @@ function ParticipantsInner() {
                   size="sm"
                   variant="danger"
                   loading={busyId === selectedReg.id}
-                  onClick={() => void decide(selectedReg.id, "reject").then(() => setSelectedReg(null))}
+                  onClick={() => void decide(selectedReg.id, "reject").then((ok) => { if (ok) setSelectedReg(null); })}
                   leftIcon={<X size={13} />}
                 >
                   Reject
@@ -709,7 +716,7 @@ function ParticipantsInner() {
                 <Button
                   size="sm"
                   loading={busyId === selectedReg.id}
-                  onClick={() => void decide(selectedReg.id, "approve").then(() => setSelectedReg(null))}
+                  onClick={() => void decide(selectedReg.id, "approve").then((ok) => { if (ok) setSelectedReg(null); })}
                   leftIcon={<Check size={13} />}
                 >
                   Approve Participant

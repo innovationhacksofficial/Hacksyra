@@ -8,6 +8,7 @@ import { clientDb, firebaseReady } from "@/lib/firebase/client";
 import { COLLECTIONS } from "@/lib/firebase/collections";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { useNotifications } from "@/lib/data/hooks";
+import { safeLinkHref } from "@/lib/security";
 import { formatInZone, toDate } from "@/lib/domain/dates";
 import { Button, EmptyState, ListSkeleton, NotConfigured, PageHeader, Tabs, useToast } from "@/components/ui";
 
@@ -121,7 +122,7 @@ export default function NotificationsPage() {
 
               <div className="flex items-center gap-2 shrink-0">
                 {n.linkUrl && (
-                  <Link href={n.linkUrl} className="btn-secondary btn-sm">
+                  <Link href={safeLinkHref(n.linkUrl, "/dashboard/notifications")} className="btn-secondary btn-sm">
                     Open
                   </Link>
                 )}

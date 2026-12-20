@@ -1,7 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { adminDb } from "@/lib/firebase/admin";
 import { COLLECTIONS, DOCS } from "@/lib/firebase/collections";
-import { isFirebaseClientConfigured, isRazorpayServerConfigured, isRealValue, serverEnv } from "@/lib/env";
 import { enforceRateLimit } from "@/lib/server/api";
 import { getRedis } from "@/lib/server/redis";
 
@@ -54,25 +53,12 @@ export async function GET(req: NextRequest) {
   const rl = await enforceRateLimit(req, deep ? "health-deep" : "health", deep ? 30 : 120, 60);
   if (!rl.ok) return rl.response;
 
-  const redisConfigured = isRealValue(serverEnv.upstashUrl) && isRealValue(serverEnv.upstashToken);
-  const emailConfigured = isRealValue(serverEnv.brevoApiKey) || isRealValue(serverEnv.resendApiKey);
-  const cloudinaryConfigured =
-    isRealValue(process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME) && isRealValue(process.env.CLOUDINARY_API_SECRET);
-
   if (!deep) {
     return NextResponse.json(
       {
         status: "ok",
         service: "hacksyra-platform",
-        region: process.env.VERCEL_REGION || "local",
         timestamp: new Date().toISOString(),
-        subsystems: {
-          auth: isFirebaseClientConfigured,
-          payments: isRazorpayServerConfigured(),
-          distributedRateLimit: redisConfigured,
-          email: emailConfigured,
-          storage: cloudinaryConfigured,
-        },
       },
       {
         headers: {
@@ -90,15 +76,10 @@ export async function GET(req: NextRequest) {
     {
       status: degraded ? "degraded" : "ok",
       service: "hacksyra-platform",
-      region: process.env.VERCEL_REGION || "local",
       timestamp: new Date().toISOString(),
-      subsystems: {
-        database: dbProbe,
-        redis: redisProbe,
-        auth: isFirebaseClientConfigured,
-        payments: isRazorpayServerConfigured(),
-        email: emailConfigured,
-        storage: cloudinaryConfigured,
+      checks: {
+        database: { ok: dbProbe.ok },
+        redis: { ok: redisProbe.configured ? redisProbe.ok : true },
       },
     },
     {

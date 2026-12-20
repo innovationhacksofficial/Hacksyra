@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { route, Errors } from "@/lib/server/api";
-import { verifyPaymentSignature } from "@/lib/payments/razorpay";
-import { serverEnv } from "@/lib/env";
+import { razorpay, verifyPaymentSignature } from "@/lib/payments/razorpay";
+import { isRazorpayServerConfigured, serverEnv } from "@/lib/env";
 import { finalizeCapturedPayment } from "@/lib/server/payments";
 import { adminDb } from "@/lib/firebase/admin";
 import { COLLECTIONS } from "@/lib/firebase/collections";
@@ -17,7 +17,7 @@ const Body = z.object({
 });
 
 export const POST = route(
-  { auth: "required", body: Body, rateLimit: { limit: 20, windowSec: 60, name: "pay-verify" } },
+  { auth: "required", freshClaims: true, body: Body, rateLimit: { limit: 20, windowSec: 60, name: "pay-verify" } },
   async ({ user, body }) => {
     const orderSnap = await adminDb().collection(COLLECTIONS.ORDERS).doc(body.orderId).get();
     if (!orderSnap.exists) throw Errors.notFound("Order not found.");
@@ -42,7 +42,7 @@ export const POST = route(
     if (!body.razorpayOrderId || !body.razorpayPaymentId || !body.razorpaySignature) {
       throw Errors.badRequest("Missing Razorpay payment signature fields.");
     }
-    if (order.razorpayOrderId && order.razorpayOrderId !== body.razorpayOrderId) {
+    if (!order.razorpayOrderId || order.razorpayOrderId !== body.razorpayOrderId) {
       throw Errors.badRequest("Order ID mismatch.");
     }
 
@@ -53,6 +53,19 @@ export const POST = route(
     });
     if (!valid) {
       throw Errors.forbidden("Invalid payment signature. If money was debited, the webhook will reconcile it automatically.");
+    }
+
+    if (isRazorpayServerConfigured()) {
+      const rpPayment = await razorpay().payments.fetch(body.razorpayPaymentId);
+      if (rpPayment.order_id !== order.razorpayOrderId) {
+        throw Errors.badRequest("Payment does not belong to this order.");
+      }
+      if (rpPayment.status !== "captured" && rpPayment.status !== "authorized") {
+        throw Errors.conflict(`Payment is not captured yet (status: "${rpPayment.status}").`);
+      }
+      if (Number(rpPayment.amount) !== Number(order.total) || String(rpPayment.currency).toUpperCase() !== String(order.currency || "INR").toUpperCase()) {
+        throw Errors.badRequest("Captured payment amount or currency does not match the order.");
+      }
     }
 
     return finalizeCapturedPayment({

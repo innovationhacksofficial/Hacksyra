@@ -9,14 +9,14 @@ function cleanSegment(seg: string): string {
 }
 
 /**
- * Normalizes a storage path like `users/u1/avatar-123.png` so every upload is
- * stored directly inside the Cloudinary `HACKSYRA` asset folder with a clean,
- * collision-free `publicId`.
+ * Generates a collision-free Cloudinary `publicId` strictly scoped to the verified caller `uid`
+ * (or a server-verified owner prefix such as `hackathons/<hid>`).
  */
 export function parseCloudinaryPath(
   rawPath: string,
   uid: string,
-  assetFolder = CLOUDINARY_DEFAULT_FOLDER
+  assetFolder = CLOUDINARY_DEFAULT_FOLDER,
+  opts?: { verifiedPrefix?: string }
 ): { assetFolder: string; publicId: string } {
   const rawParts = rawPath
     .split("/")
@@ -26,10 +26,11 @@ export function parseCloudinaryPath(
   const filePart = rawParts.pop() || `upload_${Date.now()}`;
   const withoutExt = filePart.replace(/\.[a-zA-Z0-9]{1,8}$/, "");
   const cleanFile = cleanSegment(withoutExt) || `upload_${Date.now()}`;
-  const cleanFolders = rawParts.map(cleanSegment).filter(Boolean);
   const safeUid = cleanSegment(uid) || "user";
 
-  const prefix = cleanFolders.length > 0 ? cleanFolders.join("_") : `users_${safeUid}`;
+  const prefix = opts?.verifiedPrefix
+    ? opts.verifiedPrefix.split("/").map(cleanSegment).filter(Boolean).join("_")
+    : `users_${safeUid}`;
   const publicId = `${prefix}_${cleanFile}`.slice(0, 160);
 
   return {

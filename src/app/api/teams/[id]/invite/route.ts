@@ -5,6 +5,7 @@ import { COLLECTIONS } from "@/lib/firebase/collections";
 import { route, Errors } from "@/lib/server/api";
 import { sendEmail } from "@/lib/email/send";
 import { teamInvitationEmail } from "@/lib/email/templates";
+import { publicEnv } from "@/lib/env";
 import { notify } from "@/lib/server/notify";
 import type { Hackathon, Team } from "@/types";
 
@@ -12,7 +13,7 @@ const Body = z.object({ email: z.string().trim().email() });
 
 export const POST = route<z.infer<typeof Body>, { id: string }>(
   { auth: "required", body: Body, rateLimit: { limit: 25, windowSec: 60, name: "team-invite" } },
-  async ({ user, body, params, req }) => {
+  async ({ user, body, params }) => {
     const db = adminDb();
     const tSnap = await db.collection(COLLECTIONS.TEAMS).doc(params.id).get();
     if (!tSnap.exists) throw Errors.notFound("Team not found.");
@@ -100,7 +101,7 @@ export const POST = route<z.infer<typeof Body>, { id: string }>(
       });
     }
 
-    const origin = req.nextUrl.origin && !req.nextUrl.origin.includes("0.0.0.0") ? req.nextUrl.origin : undefined;
+    const origin = publicEnv.appUrl.replace(/\/$/, "");
     const mail = teamInvitationEmail({
       inviterName: user!.name || user!.email || "A builder",
       teamName: team.name,

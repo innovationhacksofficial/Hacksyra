@@ -55,7 +55,7 @@ export async function GET(req: NextRequest, context: { params: Promise<{ id: str
         activeSubs.some((s) => (s.memberIds ?? []).includes(viewer.uid))
     );
     const isAdmin = isAdminRole(viewer.role);
-    const viewerEmail = (viewer.email ?? "").trim().toLowerCase();
+    const viewerEmail = viewer.emailVerified ? (viewer.email ?? "").trim().toLowerCase() : "";
     const isHackathonReviewer = activeSubs.some((s) => {
       const h = hackMap.get(s.hackathonId) as
         | (Hackathon & { judgeUids?: string[]; judgeEmails?: string[] })
@@ -102,7 +102,7 @@ export async function GET(req: NextRequest, context: { params: Promise<{ id: str
         const prof = pSnapUser.data() as { displayName?: string; avatar?: string; photoURL?: string } | undefined;
         return {
           uid,
-          displayName: prof?.displayName || u?.displayName || authUser?.displayName || u?.email || authUser?.email || "Builder",
+          displayName: prof?.displayName || u?.displayName || authUser?.displayName || "Builder",
           photoURL: prof?.avatar || prof?.photoURL || u?.photoURL || u?.avatar || authUser?.photoURL || null,
           email: isMember || isAdmin ? u?.email || authUser?.email || null : null,
           isCaptain: team ? uid === team.captainId : uid === project.ownerId,

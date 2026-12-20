@@ -1,5 +1,6 @@
 "use client";
 
+import { safeExternalHref } from "@/lib/security";
 import { useState } from "react";
 import Link from "next/link";
 import {
@@ -84,20 +85,23 @@ export function YouTubePreviewPlayer({
   if (!url.trim()) return null;
 
   if (!videoId) {
+    const safeVideo = safeExternalHref(url);
     return (
       <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 flex items-center justify-between gap-3">
         <div className="flex items-center gap-2.5 text-sm font-semibold text-slate-800">
           <Youtube size={18} className="text-red-600 shrink-0" />
           <span>Demo Video</span>
         </div>
-        <a
-          href={url}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="inline-flex items-center gap-1.5 text-xs font-bold text-[#1565D8] hover:underline"
-        >
-          Open video <ExternalLink size={13} />
-        </a>
+        {safeVideo && (
+          <a
+            href={safeVideo}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1.5 text-xs font-bold text-[#1565D8] hover:underline"
+          >
+            Open video <ExternalLink size={13} />
+          </a>
+        )}
       </div>
     );
   }

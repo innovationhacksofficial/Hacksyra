@@ -17,7 +17,7 @@ export async function POST(req: NextRequest) {
     if (!rl.ok) return rl.response;
 
     const rawBody = await req.text();
-    if (rawBody.length > MAX_WEBHOOK_BYTES) {
+    if (Buffer.byteLength(rawBody, "utf8") > MAX_WEBHOOK_BYTES) {
       return NextResponse.json({ error: { code: "payload_too_large", message: "Webhook payload too large." } }, { status: 413 });
     }
     const signature = req.headers.get("x-razorpay-signature");
@@ -33,9 +33,9 @@ export async function POST(req: NextRequest) {
   let payload: {
     event?: string;
     payload?: {
-      payment?: { entity?: { id?: string; order_id?: string; method?: string; error_code?: string; error_description?: string } };
-      order?: { entity?: { id?: string } };
-      refund?: { entity?: { payment_id?: string } };
+      payment?: { entity?: { id?: string; order_id?: string; method?: string; amount?: number; currency?: string; error_code?: string; error_description?: string } };
+      order?: { entity?: { id?: string; amount?: number; currency?: string } };
+      refund?: { entity?: { payment_id?: string; amount?: number } };
     };
   };
   try {
@@ -53,17 +53,30 @@ export async function POST(req: NextRequest) {
   const evRef = db.collection(COLLECTIONS.WEBHOOK_EVENTS).doc(eventId);
   const already = await db.runTransaction(async (tx) => {
     const snap = await tx.get(evRef);
-    if (snap.exists) return true;
+    if (snap.exists) {
+      const status = snap.data()?.status;
+      if (status === "processed" || status === "processing") {
+        return true;
+      }
+      // Allow retrying previously failed events.
+      tx.update(evRef, {
+        status: "processing",
+        retryCount: FieldValue.increment(1),
+        lastAttemptAt: FieldValue.serverTimestamp(),
+      });
+      return false;
+    }
     tx.set(evRef, {
       id: eventId,
       event: eventName,
       receivedAt: FieldValue.serverTimestamp(),
       status: "processing",
+      retryCount: 0,
     });
     return false;
   });
   if (already) {
-    return NextResponse.json({ ok: true, deduped: true });
+    return NextResponse.json({ ok: true, deduped: true }, { headers: rl.headers });
   }
 
   try {
@@ -75,6 +88,8 @@ export async function POST(req: NextRequest) {
         providerPaymentId: payEntity.id,
         method: payEntity.method,
         provider: "razorpay",
+        expectedAmount: typeof payEntity.amount === "number" ? payEntity.amount : orderEntity?.amount,
+        expectedCurrency: payEntity.currency || orderEntity?.currency,
       });
     } else if (eventName === "payment.failed" && payEntity?.order_id) {
       await markPaymentFailed({
@@ -84,7 +99,8 @@ export async function POST(req: NextRequest) {
       });
     } else if (eventName === "refund.processed") {
       const pid = payload.payload?.refund?.entity?.payment_id || payEntity?.id;
-      if (pid) await finalizeWebhookRefund(pid);
+      const refundAmt = payload.payload?.refund?.entity?.amount;
+      if (pid) await finalizeWebhookRefund(pid, typeof refundAmt === "number" ? refundAmt : undefined);
     }
 
     await evRef.update({ status: "processed", processedAt: FieldValue.serverTimestamp() });

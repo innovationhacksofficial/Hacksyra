@@ -26,6 +26,9 @@ export async function generateMetadata({ params }: { params: Promise<{ username:
       photoURL?: string;
       isPublic?: boolean;
     };
+    if (prof.isPublic === false) {
+      return { ...fallback, robots: { index: false, follow: false } };
+    }
     const name = prof.displayName || `@${username}`;
     return pageMetadata({
       title: `${name} (@${username})`,
@@ -33,7 +36,6 @@ export async function generateMetadata({ params }: { params: Promise<{ username:
       path: `/u/${username}`,
       image: prof.photoURL || undefined,
       keywords: [name, username, ...(prof.skills ?? [])],
-      noIndex: prof.isPublic === false,
     });
   } catch {
     return fallback;

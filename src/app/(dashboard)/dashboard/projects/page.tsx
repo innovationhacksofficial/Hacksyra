@@ -5,6 +5,7 @@ import { useMemo, useState } from "react";
 import { collection, deleteDoc, doc, query, serverTimestamp, setDoc, updateDoc, where } from "firebase/firestore";
 import { nanoid } from "nanoid";
 import { Code2, Edit3, ExternalLink, Github, Plus, Send, Trash2, Upload, Video } from "lucide-react";
+import { safeExternalHref } from "@/lib/security";
 import { clientDb, firebaseReady } from "@/lib/firebase/client";
 import { COLLECTIONS } from "@/lib/firebase/collections";
 import { useAuth } from "@/components/providers/AuthProvider";
@@ -255,18 +256,18 @@ export default function MyProjectsPage() {
                     </div>
                   )}
                   <div className="flex items-center gap-3 text-xs text-slate-500 pt-1">
-                    {p.liveUrl && (
-                      <a href={p.liveUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 hover:text-[#1565D8]">
+                    {safeExternalHref(p.liveUrl) && (
+                      <a href={safeExternalHref(p.liveUrl)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 hover:text-[#1565D8]">
                         <ExternalLink size={12} /> Demo
                       </a>
                     )}
-                    {p.repositoryUrl && (
-                      <a href={p.repositoryUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 hover:text-[#1565D8]">
+                    {safeExternalHref(p.repositoryUrl) && (
+                      <a href={safeExternalHref(p.repositoryUrl)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 hover:text-[#1565D8]">
                         <Github size={12} /> Repo
                       </a>
                     )}
-                    {p.demoVideoUrl && (
-                      <a href={p.demoVideoUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 hover:text-[#1565D8]">
+                    {safeExternalHref(p.demoVideoUrl) && (
+                      <a href={safeExternalHref(p.demoVideoUrl)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 hover:text-[#1565D8]">
                         <Video size={12} /> Video
                       </a>
                     )}

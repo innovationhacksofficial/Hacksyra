@@ -18,6 +18,7 @@ import { COLLECTIONS } from "@/lib/firebase/collections";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { useLiveQuery } from "@/lib/data/live";
 import { sortByTime, useListedHackathons, useNotifications } from "@/lib/data/hooks";
+import { safeLinkHref } from "@/lib/security";
 import { formatInZone, toDate } from "@/lib/domain/dates";
 import { HackathonCard } from "@/components/hackathons/HackathonCard";
 import {
@@ -208,7 +209,7 @@ export default function ParticipantOverviewPage() {
                 {notifications.slice(0, 4).map((n) => (
                   <Link
                     key={n.id}
-                    href={n.linkUrl || "/dashboard/notifications"}
+                    href={safeLinkHref(n.linkUrl, "/dashboard/notifications")}
                     className={`block rounded-xl p-3 border text-xs transition-colors ${
                       n.isRead ? "bg-slate-50/70 border-slate-100" : "bg-[#EEF4FF]/60 border-[#B3D1FF]"
                     }`}

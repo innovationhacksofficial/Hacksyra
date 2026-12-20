@@ -5,8 +5,9 @@ import { ZodError, type ZodType, type ZodTypeDef } from "zod";
 import { cookies } from "next/headers";
 import { adminAuth, AdminNotConfiguredError } from "@/lib/firebase/admin";
 import { SESSION_COOKIE, type SessionUser } from "@/lib/auth/server";
-import { isAdminRole, normalizeRole } from "@/lib/auth/roles";
+import { normalizeRole } from "@/lib/auth/roles";
 import { rateLimit } from "@/lib/server/ratelimit";
+import { cacheGetJson, cacheSetJson } from "@/lib/server/redis";
 import type { UserRole } from "@/types";
 
 // ─────────────────────────────────────────────────────────────
@@ -165,6 +166,7 @@ export async function resolveUser(req: NextRequest): Promise<SessionUser | null>
         name: d.name as string | undefined,
         picture: d.picture,
         role: normalizeRole(d.role),
+        iatMs: typeof d.iat === "number" ? d.iat * 1000 : undefined,
       };
     } catch (e) {
       if (e instanceof AdminNotConfiguredError) throw e;
@@ -183,6 +185,7 @@ export async function resolveUser(req: NextRequest): Promise<SessionUser | null>
       name: d.name as string | undefined,
       picture: d.picture,
       role: normalizeRole(d.role),
+      iatMs: typeof d.iat === "number" ? d.iat * 1000 : undefined,
     };
   } catch (e) {
     if (e instanceof AdminNotConfiguredError) throw e;
@@ -191,17 +194,22 @@ export async function resolveUser(req: NextRequest): Promise<SessionUser | null>
 }
 
 export function clientIp(req: NextRequest): string {
-  return (
-    req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
-    req.headers.get("x-real-ip") ||
-    "unknown"
-  );
+  const realIp = req.headers.get("x-real-ip")?.trim();
+  if (realIp) return realIp.slice(0, 64);
+  const xff = req.headers.get("x-forwarded-for");
+  if (xff) {
+    const parts = xff.split(",").map((s) => s.trim()).filter(Boolean);
+    if (parts.length > 0) return parts[parts.length - 1].slice(0, 64);
+  }
+  return "unknown";
 }
 
 /** Basic CSRF defence for cookie-authenticated state-changing requests. */
 function assertSameOrigin(req: NextRequest) {
   if (req.method === "GET" || req.method === "HEAD" || req.method === "OPTIONS") return;
   if (req.headers.get("authorization")?.startsWith("Bearer ")) return; // token auth isn't ambient
+  const fetchSite = req.headers.get("sec-fetch-site");
+  if (fetchSite === "cross-site") throw Errors.forbidden("Cross-origin request blocked.");
   const origin = req.headers.get("origin");
   if (!origin) return; // non-browser clients
   const host = req.headers.get("x-forwarded-host") || req.headers.get("host");
@@ -211,6 +219,41 @@ function assertSameOrigin(req: NextRequest) {
     if (e instanceof ApiError) throw e;
     throw Errors.forbidden("Cross-origin request blocked.");
   }
+}
+
+async function ensureNotBannedAndRefreshRole(user: SessionUser, forceFresh: boolean): Promise<SessionUser> {
+  const cacheKey = `ustate:${user.uid}`;
+  const assertNotRevoked = (tokensValidAfterMs?: number) => {
+    if (
+      typeof tokensValidAfterMs === "number" &&
+      tokensValidAfterMs > 0 &&
+      typeof user.iatMs === "number" &&
+      user.iatMs + 1000 < tokensValidAfterMs
+    ) {
+      throw Errors.unauthorized("Your session has been revoked. Please sign in again.");
+    }
+  };
+  if (!forceFresh) {
+    const cached = await cacheGetJson<{ banned?: boolean; role?: UserRole; tokensValidAfterMs?: number }>(cacheKey);
+    if (cached) {
+      if (cached.banned) throw Errors.forbidden("Your account has been suspended.");
+      assertNotRevoked(cached.tokensValidAfterMs);
+      return cached.role ? { ...user, role: cached.role } : user;
+    }
+  }
+  let rec;
+  try {
+    rec = await adminAuth().getUser(user.uid);
+  } catch {
+    throw Errors.unauthorized("Account no longer exists.");
+  }
+  const role = normalizeRole(rec.customClaims?.role);
+  const banned = Boolean(rec.disabled);
+  const tokensValidAfterMs = rec.tokensValidAfterTime ? Date.parse(rec.tokensValidAfterTime) || 0 : 0;
+  await cacheSetJson(cacheKey, { banned, role, tokensValidAfterMs }, 15);
+  if (banned) throw Errors.forbidden("Your account has been suspended.");
+  assertNotRevoked(tokensValidAfterMs);
+  return { ...user, role };
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -234,6 +277,8 @@ type Options<B> = {
   rateLimit?: { limit: number; windowSec: number; name?: string } | false;
   /** Skip same-origin check (webhooks, cron). */
   skipOriginCheck?: boolean;
+  /** Force fresh Firebase Auth claim/disabled check (use on payment/admin-sensitive routes). */
+  freshClaims?: boolean;
 };
 
 export function route<B = undefined, P = Record<string, string>>(
@@ -251,12 +296,12 @@ export function route<B = undefined, P = Record<string, string>>(
       if (mode !== "none") {
         user = await resolveUser(req);
         if (!user && mode !== "optional") throw Errors.unauthorized();
+        if (user) {
+          user = await ensureNotBannedAndRefreshRole(user, Boolean(Array.isArray(mode) || opts.freshClaims));
+        }
         if (user && Array.isArray(mode)) {
-          // role-gated: always use fresh claims
-          const rec = await adminAuth().getUser(user.uid);
-          const role = normalizeRole(rec.customClaims?.role);
-          user = { ...user, role };
-          const allowed = mode.includes(role) || (isAdminRole(role) && mode.some((m) => isAdminRole(m)));
+          // Allow super_admin on admin routes, but NEVER allow plain admin on super_admin-only routes.
+          const allowed = mode.includes(user.role) || (user.role === "super_admin" && mode.includes("admin"));
           if (!allowed) throw Errors.forbidden();
         }
       }
@@ -293,9 +338,11 @@ export function route<B = undefined, P = Record<string, string>>(
 
       const params = (await context?.params) ?? ({} as P);
       const result = await fn({ req, user, body, params, ip });
+      const defaultPrivateHeaders: Record<string, string> =
+        mode !== "none" ? { "Cache-Control": "private, no-store" } : {};
       if (result instanceof Response) {
         try {
-          for (const [hk, hv] of Object.entries(rlHeaders)) {
+          for (const [hk, hv] of Object.entries({ ...defaultPrivateHeaders, ...rlHeaders })) {
             if (!result.headers.has(hk)) result.headers.set(hk, hv);
           }
         } catch {
@@ -303,7 +350,7 @@ export function route<B = undefined, P = Record<string, string>>(
         }
         return result;
       }
-      return NextResponse.json(result ?? { ok: true }, { headers: rlHeaders });
+      return NextResponse.json(result ?? { ok: true }, { headers: { ...defaultPrivateHeaders, ...rlHeaders } });
     } catch (err) {
       return errorResponse(err, requestId);
     }

@@ -9,6 +9,7 @@ import { api } from "@/lib/api-client";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { useLiveDoc, useLiveQuery } from "@/lib/data/live";
 import { sortByTime, useMyHackathons } from "@/lib/data/hooks";
+import { csvCell, safeExternalHref } from "@/lib/security";
 import { formatInZone, toDate } from "@/lib/domain/dates";
 import { Markdown } from "@/components/common/Markdown";
 import { YouTubePreviewPlayer } from "@/components/hackathons/ProjectSubmissionPreview";
@@ -64,6 +65,10 @@ export default function OrganizerSubmissionsPage() {
 
   const { data: events } = useMyHackathons(uid);
   const [hackathonId, setHackathonId] = useState("all");
+  useEffect(() => {
+    const paramHid = new URLSearchParams(window.location.search).get("hackathonId");
+    if (paramHid) setHackathonId(paramHid);
+  }, []);
   const [statusFilter, setStatusFilter] = useState("all");
   const [search, setSearch] = useState("");
   const [selected, setSelected] = useState<OrganizerSubmissionRow | null>(null);
@@ -174,7 +179,7 @@ export default function OrganizerSubmissionsPage() {
       "Future Scope",
       "Submitted At",
     ];
-    const escape = (v: string) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+    const escape = (v: string) => csvCell(v);
     const rows = filtered.map((s) => {
       const sp = s.snapshotProject;
       const members = s.members ?? [];
@@ -389,14 +394,14 @@ export default function OrganizerSubmissionsPage() {
                 )}
 
                 <div className="flex flex-wrap gap-2">
-                  {selectedProject.liveUrl && (
-                    <a href={selectedProject.liveUrl} target="_blank" rel="noopener noreferrer" className="btn-primary btn-sm">
+                  {safeExternalHref(selectedProject.liveUrl) && (
+                    <a href={safeExternalHref(selectedProject.liveUrl)} target="_blank" rel="noopener noreferrer" className="btn-primary btn-sm">
                       <ExternalLink size={13} /> Live Deployment
                     </a>
                   )}
-                  {selectedProject.repositoryUrl && (
+                  {safeExternalHref(selectedProject.repositoryUrl) && (
                     <a
-                      href={selectedProject.repositoryUrl}
+                      href={safeExternalHref(selectedProject.repositoryUrl)}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800"
@@ -404,9 +409,9 @@ export default function OrganizerSubmissionsPage() {
                       <Github size={13} /> GitHub Repo <ExternalLink size={11} />
                     </a>
                   )}
-                  {selectedProject.demoVideoUrl && (
+                  {safeExternalHref(selectedProject.demoVideoUrl) && (
                     <a
-                      href={selectedProject.demoVideoUrl}
+                      href={safeExternalHref(selectedProject.demoVideoUrl)}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-red-600 text-white text-xs font-semibold hover:bg-red-700"
@@ -414,9 +419,9 @@ export default function OrganizerSubmissionsPage() {
                       <Youtube size={13} /> Watch on YouTube <ExternalLink size={11} />
                     </a>
                   )}
-                  {selectedProject.documentationUrl && (
+                  {safeExternalHref(selectedProject.documentationUrl) && (
                     <a
-                      href={selectedProject.documentationUrl}
+                      href={safeExternalHref(selectedProject.documentationUrl)}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#1565D8] text-white text-xs font-semibold hover:bg-[#1254B8]"

@@ -33,10 +33,7 @@ function isAuthorizedCron(req: NextRequest): boolean {
   const bearerMatch = auth.match(/^Bearer\s+(.+)$/i);
   if (safeSecretEqual(bearerMatch?.[1], expected)) return true;
 
-  if (safeSecretEqual(req.headers.get("x-cron-secret"), expected)) return true;
-
-  const tokenParam = req.nextUrl.searchParams.get("token") ?? req.nextUrl.searchParams.get("secret");
-  return safeSecretEqual(tokenParam, expected);
+  return safeSecretEqual(req.headers.get("x-cron-secret"), expected);
 }
 
 export async function GET(req: NextRequest) {
@@ -145,17 +142,22 @@ export async function GET(req: NextRequest) {
       }
     }
 
-    // Automated Brevo email trigger when judging period starts (default ON)
-    const jRes = await triggerJudgingStartedNotificationsForHackathon({ ...h, id: doc.id }, { now });
-    judgingStartEmailsSent += jRes.emailSentCount;
+    // Automated email trigger when judging period starts (default ON)
+    try {
+      const jRes = await triggerJudgingStartedNotificationsForHackathon({ ...h, id: doc.id }, { now });
+      judgingStartEmailsSent += jRes.emailSentCount;
+    } catch (err) {
+      console.error("[cron] judging-start notification failed for", doc.id, err);
+    }
 
     // Automated participation certificates on Winners Announcement date & time
     // (Winners themselves remain strictly manual / organizer-only.)
-    const pRes = await triggerAutoParticipationCertificatesForHackathon(
-      { ...h, id: doc.id },
-      { now }
-    ).catch(() => ({ triggered: false, issued: 0, notified: 0 }));
-    autoParticipationCertsIssued += pRes.issued;
+    try {
+      const pRes = await triggerAutoParticipationCertificatesForHackathon({ ...h, id: doc.id }, { now });
+      autoParticipationCertsIssued += pRes.issued;
+    } catch (err) {
+      console.error("[cron] auto participation certs failed for", doc.id, err);
+    }
   }
 
   // Roll up sharded hackathon registration counters and organizer payout ledgers in parallel

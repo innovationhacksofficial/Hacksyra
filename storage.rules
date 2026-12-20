@@ -6,7 +6,7 @@ service firebase.storage {
   match /b/{bucket}/o {
     function signedIn() { return request.auth != null; }
     function isAdmin() { return signedIn() && request.auth.token.role in ['admin', 'super_admin']; }
-    function isImage() { return request.resource.contentType.matches('image/(png|jpe?g|webp|gif|svg\\+xml)'); }
+    function isImage() { return request.resource.contentType.matches('image/(png|jpe?g|webp|gif)'); }
     function under(mb) { return request.resource.size < mb * 1024 * 1024; }
     function hackathon(id) { return firestore.get(/databases/(default)/documents/hackathons/$(id)).data; }
     function project(id) { return firestore.get(/databases/(default)/documents/projects/$(id)).data; }

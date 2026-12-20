@@ -17,17 +17,26 @@ export const POST = route(
     const fRef = db.collection(COLLECTIONS.FOLLOWS).doc(fId);
 
     const following = await db.runTransaction(async (tx) => {
-      const snap = await tx.get(fRef);
+      const meRef = db.collection(COLLECTIONS.USERS).doc(user!.uid);
+      const targetRef = db.collection(COLLECTIONS.USERS).doc(body.targetId);
+      const [snap, meSnap, targetSnap] = await Promise.all([
+        tx.get(fRef),
+        tx.get(meRef),
+        tx.get(targetRef),
+      ]);
+      if (!targetSnap.exists) throw Errors.notFound("User not found.");
       const now = FieldValue.serverTimestamp();
       if (snap.exists) {
         tx.delete(fRef);
-        tx.update(db.collection(COLLECTIONS.USERS).doc(user!.uid), { followingCount: FieldValue.increment(-1) });
-        tx.update(db.collection(COLLECTIONS.USERS).doc(body.targetId), { followersCount: FieldValue.increment(-1) });
+        const curFollowing = Number(meSnap.data()?.followingCount ?? 0);
+        const curFollowers = Number(targetSnap.data()?.followersCount ?? 0);
+        tx.set(meRef, { followingCount: Math.max(0, curFollowing - 1), updatedAt: now }, { merge: true });
+        tx.update(targetRef, { followersCount: Math.max(0, curFollowers - 1), updatedAt: now });
         return false;
       } else {
         tx.set(fRef, { id: fId, followerId: user!.uid, targetId: body.targetId, targetType: body.targetType, createdAt: now });
-        tx.update(db.collection(COLLECTIONS.USERS).doc(user!.uid), { followingCount: FieldValue.increment(1) });
-        tx.update(db.collection(COLLECTIONS.USERS).doc(body.targetId), { followersCount: FieldValue.increment(1) });
+        tx.set(meRef, { followingCount: FieldValue.increment(1), updatedAt: now }, { merge: true });
+        tx.update(targetRef, { followersCount: FieldValue.increment(1), updatedAt: now });
         return true;
       }
     });

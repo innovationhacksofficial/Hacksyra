@@ -168,6 +168,8 @@ export async function finalizeCapturedPayment(params: {
   providerPaymentId: string;
   method?: string;
   provider: "razorpay" | "dev";
+  expectedAmount?: number;
+  expectedCurrency?: string;
 }): Promise<{ ok: true; alreadyProcessed: boolean; orderId: string; kind: string; hackathonId: string; ticketId?: string }> {
   const db = adminDb();
 
@@ -180,6 +182,12 @@ export async function finalizeCapturedPayment(params: {
   if (!orderId) throw Errors.badRequest("Order identifier missing.");
 
   const orderRef = db.collection(COLLECTIONS.ORDERS).doc(orderId);
+  const preOrderSnap = await orderRef.get();
+  if (!preOrderSnap.exists) throw Errors.notFound("Order not found.");
+  const preOrder = preOrderSnap.data() as OrderDoc;
+  if (preOrder.status === "paid") {
+    return { ok: true, alreadyProcessed: true, orderId, kind: preOrder.kind, hackathonId: preOrder.hackathonId };
+  }
   const payQuery = await db.collection(COLLECTIONS.PAYMENTS).where("orderId", "==", orderId).limit(1).get();
   const payRef = payQuery.empty ? null : payQuery.docs[0].ref;
   const invNum = await nextInvoiceNumber();
@@ -199,16 +207,30 @@ export async function finalizeCapturedPayment(params: {
     if (order.status === "refunded") {
       throw Errors.conflict("Order was already refunded.");
     }
+    if (
+      typeof params.expectedAmount === "number" &&
+      params.expectedAmount !== Number(order.total)
+    ) {
+      throw Errors.badRequest("Webhook payment amount does not match order total.");
+    }
+    if (
+      params.expectedCurrency &&
+      params.expectedCurrency.toUpperCase() !== String(order.currency || "INR").toUpperCase()
+    ) {
+      throw Errors.badRequest("Webhook payment currency does not match order currency.");
+    }
 
     // Read all conditional docs BEFORE performing any Firestore writes.
     const hRef = db.collection(COLLECTIONS.HACKATHONS).doc(order.hackathonId);
     const tierRef = order.tierId ? db.collection(COLLECTIONS.TICKET_TIERS).doc(order.tierId) : null;
+    const couponRef = order.couponId ? db.collection(COLLECTIONS.COUPONS).doc(order.couponId) : null;
     const regId = `${order.hackathonId}_${order.userId}`;
     const regRef = db.collection(COLLECTIONS.REGISTRATIONS).doc(regId);
-    const [hSnap, regSnap, tierSnap] = await Promise.all([
+    const [hSnap, regSnap, tierSnap, couponSnap] = await Promise.all([
       order.kind === "listing_fee" ? tx.get(hRef) : Promise.resolve(null),
       order.kind !== "listing_fee" ? tx.get(regRef) : Promise.resolve(null),
       order.kind !== "listing_fee" && tierRef ? tx.get(tierRef) : Promise.resolve(null),
+      order.kind !== "listing_fee" && couponRef ? tx.get(couponRef) : Promise.resolve(null),
     ]);
 
     const now = FieldValue.serverTimestamp();
@@ -314,8 +336,12 @@ export async function finalizeCapturedPayment(params: {
         });
       }
 
-      if (order.couponId) {
-        tx.update(db.collection(COLLECTIONS.COUPONS).doc(order.couponId), {
+      if (order.couponId && couponRef && couponSnap?.exists) {
+        const cData = couponSnap.data() as { usageLimit?: number | null; usedCount?: number };
+        if (cData.usageLimit != null && (cData.usedCount ?? 0) >= cData.usageLimit) {
+          console.warn("[payments] coupon exceeded usageLimit on capture", order.couponId);
+        }
+        tx.update(couponRef, {
           usedCount: FieldValue.increment(1),
           updatedAt: now,
         });
@@ -416,7 +442,10 @@ export async function finalizeCapturedPayment(params: {
                 netPayableInPaise: organizerNetAmount,
                 ticketsSold: 1,
               }),
-              o.tierId ? incrementShardedCounter(COLLECTIONS.TICKET_TIERS, o.tierId, { sold: 1 }) : Promise.resolve(),
+              // Finite capacity tiers already increment `sold` inside the transaction above.
+              o.tierId && !(o.reservationId)
+                ? incrementShardedCounter(COLLECTIONS.TICKET_TIERS, o.tierId, { sold: 1 })
+                : Promise.resolve(),
               db
                 .collection(COLLECTIONS.USERS)
                 .doc(o.userId)
@@ -609,26 +638,45 @@ export async function refundPayment(params: {
 }) {
   const db = adminDb();
   const payRef = db.collection(COLLECTIONS.PAYMENTS).doc(params.paymentId);
-  const paySnap = await payRef.get();
-  if (!paySnap.exists) throw Errors.notFound("Payment not found.");
-  const payment = paySnap.data() as PaymentDoc;
 
-  if (!params.isAdmin && payment.organizerId !== params.actorId) {
-    throw Errors.forbidden("Only the event organizer or an admin can issue a refund.");
-  }
-  if (payment.status !== "captured") {
-    throw Errors.conflict(`Cannot refund payment in status "${payment.status}".`);
-  }
+  // Atomically lock payment status inside a transaction BEFORE calling Razorpay to prevent double refunds.
+  const locked = await db.runTransaction(async (tx) => {
+    const paySnap = await tx.get(payRef);
+    if (!paySnap.exists) throw Errors.notFound("Payment not found.");
+    const payment = paySnap.data() as PaymentDoc;
 
-  const refundAmount = params.amountInPaise ?? payment.amount;
-  if (refundAmount <= 0 || refundAmount > payment.amount) {
-    throw Errors.badRequest("Invalid refund amount.");
-  }
+    // Organizers may NEVER self-refund their own platform listing fee.
+    if (payment.kind === "listing_fee" && !params.isAdmin) {
+      throw Errors.forbidden("Listing fee refunds can only be issued by platform admins.");
+    }
+    if (!params.isAdmin && payment.organizerId !== params.actorId) {
+      throw Errors.forbidden("Only the event organizer or an admin can issue a refund.");
+    }
+    if (payment.status !== "captured") {
+      throw Errors.conflict(`Cannot refund payment in status "${payment.status}".`);
+    }
+    const refundAmount = params.amountInPaise ?? payment.amount;
+    if (refundAmount <= 0 || refundAmount > payment.amount) {
+      throw Errors.badRequest("Invalid refund amount.");
+    }
+    tx.update(payRef, { status: "refund_pending", updatedAt: FieldValue.serverTimestamp() });
+    return { payment, refundAmount };
+  });
+
+  const { payment, refundAmount } = locked;
+  const isFullRefund = refundAmount >= payment.amount;
 
   let providerRefundId = `rfnd_dev_${nanoid(12)}`;
+  // Only revert to "captured" for explicit pre-call validation errors (never on ambiguous network timeouts).
   if (payment.provider === "razorpay") {
-    if (!isRazorpayServerConfigured()) throw Errors.notConfigured("Razorpay");
-    if (!payment.providerPaymentId) throw Errors.badRequest("Razorpay payment ID missing.");
+    if (!isRazorpayServerConfigured()) {
+      await payRef.update({ status: "captured", updatedAt: FieldValue.serverTimestamp() }).catch(() => {});
+      throw Errors.notConfigured("Razorpay");
+    }
+    if (!payment.providerPaymentId) {
+      await payRef.update({ status: "captured", updatedAt: FieldValue.serverTimestamp() }).catch(() => {});
+      throw Errors.badRequest("Razorpay payment ID missing.");
+    }
     const r = await razorpay().payments.refund(payment.providerPaymentId, {
       amount: refundAmount,
       notes: { reason: params.reason, orderId: payment.orderId },
@@ -639,6 +687,16 @@ export async function refundPayment(params: {
   const refundId = `rfnd_${nanoid(12)}`;
   const now = FieldValue.serverTimestamp();
   const isDev = payment.provider === "dev";
+
+  const regRef = db.collection(COLLECTIONS.REGISTRATIONS).doc(`${payment.hackathonId}_${payment.userId}`);
+  const orderRef = db.collection(COLLECTIONS.ORDERS).doc(payment.orderId);
+  const [regSnap, orderSnap, tQ] = await Promise.all([
+    isDev && isFullRefund && payment.kind === "registration" ? regRef.get() : Promise.resolve(null),
+    orderRef.get(),
+    isDev && isFullRefund && payment.kind === "registration"
+      ? db.collection(COLLECTIONS.TICKETS).where("orderId", "==", payment.orderId).limit(5).get()
+      : Promise.resolve(null),
+  ]);
 
   const batch = db.batch();
   batch.set(db.collection(COLLECTIONS.REFUNDS).doc(refundId), {
@@ -653,27 +711,38 @@ export async function refundPayment(params: {
     amount: refundAmount,
     currency: payment.currency,
     reason: params.reason,
+    isPartial: !isFullRefund,
     status: isDev ? "processed" : "pending",
     initiatedBy: params.actorId,
     createdAt: now,
     updatedAt: now,
   });
 
-  batch.update(payRef, { status: isDev ? "refunded" : "refund_pending", updatedAt: now });
-  if (isDev) {
-    batch.update(db.collection(COLLECTIONS.ORDERS).doc(payment.orderId), { status: "refunded", updatedAt: now });
+  batch.update(payRef, {
+    status: isDev ? (isFullRefund ? "refunded" : "partially_refunded") : "refund_pending",
+    updatedAt: now,
+  });
+  if (isDev && isFullRefund) {
+    if (orderSnap.exists) {
+      batch.update(orderRef, { status: "refunded", updatedAt: now });
+    }
     if (payment.kind === "registration") {
-      const regRef = db.collection(COLLECTIONS.REGISTRATIONS).doc(`${payment.hackathonId}_${payment.userId}`);
-      batch.update(regRef, {
-        status: "refunded",
-        statusHistory: FieldValue.arrayUnion({ status: "refunded", timestamp: Timestamp.now(), note: params.reason, actorId: params.actorId }),
-        updatedAt: now,
-      });
-      const tQ = await db.collection(COLLECTIONS.TICKETS).where("orderId", "==", payment.orderId).limit(5).get();
-      tQ.docs.forEach((d) => batch.update(d.ref, { status: "refunded", updatedAt: now }));
+      if (regSnap?.exists) {
+        batch.update(regRef, {
+          status: "refunded",
+          statusHistory: FieldValue.arrayUnion({ status: "refunded", timestamp: Timestamp.now(), note: params.reason, actorId: params.actorId }),
+          updatedAt: now,
+        });
+      }
+      tQ?.docs.forEach((d) => batch.update(d.ref, { status: "refunded", updatedAt: now }));
     }
   }
   await batch.commit();
+
+  // Reverse payout/stats counters on full registration refunds.
+  if (isDev && isFullRefund && payment.kind === "registration" && orderSnap.exists) {
+    await reverseOrderCounters(db, orderSnap.data() as OrderDoc, refundAmount);
+  }
 
   await audit({
     actorId: params.actorId,
@@ -682,23 +751,48 @@ export async function refundPayment(params: {
     resource: "payments",
     resourceId: params.paymentId,
     notes: params.reason,
-    metadata: { refundId, amount: refundAmount, provider: payment.provider },
+    metadata: { refundId, amount: refundAmount, isPartial: !isFullRefund, provider: payment.provider },
   });
 
   await notify({
     userId: payment.userId,
     type: "refund_processed",
     title: isDev ? "Refund completed" : "Refund initiated",
-    message: `A refund of ${formatMoney(refundAmount)} has been ${isDev ? "processed" : "initiated"} (${params.reason}).`,
+    message: `A refund of ${formatMoney(refundAmount, payment.currency || "INR")} has been ${isDev ? "processed" : "initiated"} (${params.reason}).`,
     linkUrl: "/dashboard/payments",
     hackathonId: payment.hackathonId,
-    email: { subject: `Refund update (${formatMoney(refundAmount)})` },
+    email: { subject: `Refund update (${formatMoney(refundAmount, payment.currency || "INR")})` },
   });
 
-  return { refundId, status: isDev ? "processed" : "pending", providerRefundId };
+  return { refundId, status: isDev ? "processed" : "pending", providerRefundId, isPartial: !isFullRefund };
 }
 
-export async function finalizeWebhookRefund(providerPaymentId: string) {
+async function reverseOrderCounters(db: FirebaseFirestore.Firestore, o: OrderDoc, refundAmount: number) {
+  const baseInrPaise = o.baseInrPaise ?? o.ticketAmount ?? o.subtotal ?? 0;
+  const gstAmount = o.gstAmount ?? 0;
+  const platformFeeAmount = o.platformFeeAmount ?? 0;
+  const organizerNetAmount = o.organizerNetAmount ?? Math.max(0, baseInrPaise - platformFeeAmount);
+  await Promise.allSettled([
+    incrementShardedCounter(COLLECTIONS.STATS, DOCS.PLATFORM_STATS, {
+      totalRegistrations: -1,
+      gstCollectedInPaise: -gstAmount,
+      innovationHacksFeeRevenueInPaise: -platformFeeAmount,
+    }),
+    incrementShardedCounter(COLLECTIONS.HACKATHONS, o.hackathonId, { registrationCount: -1 }),
+    incrementShardedCounter(COLLECTIONS.PAYOUTS, o.organizerId, {
+      grossRevenueInPaise: -baseInrPaise,
+      gstCollectedInPaise: -gstAmount,
+      platformFeeInPaise: -platformFeeAmount,
+      netPayableInPaise: -organizerNetAmount,
+      ticketsSold: -1,
+    }),
+    o.tierId ? incrementShardedCounter(COLLECTIONS.TICKET_TIERS, o.tierId, { sold: -1 }) : Promise.resolve(),
+    db.collection(COLLECTIONS.USERS).doc(o.userId).set({ hackathonsJoined: FieldValue.increment(-1), updatedAt: FieldValue.serverTimestamp() }, { merge: true }),
+    refundAmount ? Promise.resolve() : Promise.resolve(),
+  ]);
+}
+
+export async function finalizeWebhookRefund(providerPaymentId: string, webhookRefundAmount?: number) {
   const db = adminDb();
   const pQ = await db.collection(COLLECTIONS.PAYMENTS).where("providerPaymentId", "==", providerPaymentId).limit(1).get();
   if (pQ.empty) return;
@@ -706,22 +800,51 @@ export async function finalizeWebhookRefund(providerPaymentId: string) {
   const payment = pSnap.data() as PaymentDoc;
   if (payment.status === "refunded") return;
 
+  const orderRef = db.collection(COLLECTIONS.ORDERS).doc(payment.orderId);
+  const regRef = db.collection(COLLECTIONS.REGISTRATIONS).doc(`${payment.hackathonId}_${payment.userId}`);
+  const [rQ, orderSnap, regSnap, tQ] = await Promise.all([
+    db.collection(COLLECTIONS.REFUNDS).where("paymentId", "==", pSnap.id).get(),
+    orderRef.get(),
+    payment.kind === "registration" ? regRef.get() : Promise.resolve(null),
+    payment.kind === "registration"
+      ? db.collection(COLLECTIONS.TICKETS).where("orderId", "==", payment.orderId).limit(5).get()
+      : Promise.resolve(null),
+  ]);
+
+  const recordedTotal = rQ.docs.reduce((sum, d) => sum + Number(d.data()?.amount || 0), 0);
+  const totalRefunded = Math.max(recordedTotal, typeof webhookRefundAmount === "number" ? webhookRefundAmount : 0);
+  // Require positive refunded amount matching/exceeding payment.amount; never treat 0 as a full refund.
+  const isFullRefund = totalRefunded > 0 && totalRefunded >= payment.amount;
+
   const now = FieldValue.serverTimestamp();
   const batch = db.batch();
-  batch.update(pSnap.ref, { status: "refunded", updatedAt: now });
-  batch.update(db.collection(COLLECTIONS.ORDERS).doc(payment.orderId), { status: "refunded", updatedAt: now });
-  const rQ = await db.collection(COLLECTIONS.REFUNDS).where("paymentId", "==", pSnap.id).limit(5).get();
+  batch.update(pSnap.ref, { status: isFullRefund ? "refunded" : "partially_refunded", updatedAt: now });
+  if (isFullRefund && orderSnap.exists) {
+    batch.update(orderRef, { status: "refunded", updatedAt: now });
+  }
   rQ.docs.forEach((d) => batch.update(d.ref, { status: "processed", updatedAt: now }));
-  if (payment.kind === "registration") {
-    batch.update(db.collection(COLLECTIONS.REGISTRATIONS).doc(`${payment.hackathonId}_${payment.userId}`), {
-      status: "refunded",
-      statusHistory: FieldValue.arrayUnion({ status: "refunded", timestamp: Timestamp.now(), note: "Webhook refund.processed" }),
+  if (isFullRefund && payment.kind === "listing_fee" && payment.hackathonId) {
+    batch.update(db.collection(COLLECTIONS.HACKATHONS).doc(payment.hackathonId), {
+      "listingFee.paid": false,
+      "listingFee.refundedAt": now,
       updatedAt: now,
     });
-    const tQ = await db.collection(COLLECTIONS.TICKETS).where("orderId", "==", payment.orderId).limit(5).get();
-    tQ.docs.forEach((d) => batch.update(d.ref, { status: "refunded", updatedAt: now }));
+  }
+  if (isFullRefund && payment.kind === "registration") {
+    if (regSnap?.exists) {
+      batch.update(regRef, {
+        status: "refunded",
+        statusHistory: FieldValue.arrayUnion({ status: "refunded", timestamp: Timestamp.now(), note: "Webhook refund.processed" }),
+        updatedAt: now,
+      });
+    }
+    tQ?.docs.forEach((d) => batch.update(d.ref, { status: "refunded", updatedAt: now }));
   }
   await batch.commit();
+
+  if (isFullRefund && payment.kind === "registration" && orderSnap.exists) {
+    await reverseOrderCounters(db, orderSnap.data() as OrderDoc, payment.amount);
+  }
 }
 
 export { RESERVATION_MS };

@@ -130,14 +130,14 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           />
         ))}
         <ThemeProvider>
-          <AuthProvider>
-            <QueryProvider>
+          <QueryProvider>
+            <AuthProvider>
               <WorkspaceDataWarmup />
               {children}
               <Toaster />
               <AnalyticsProvider />
-            </QueryProvider>
-          </AuthProvider>
+            </AuthProvider>
+          </QueryProvider>
         </ThemeProvider>
       </body>
     </html>

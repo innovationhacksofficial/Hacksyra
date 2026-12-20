@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import {
   onIdTokenChanged,
   signOut as fbSignOut,
@@ -114,6 +115,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
+  const queryClient = useQueryClient();
   const signOut = useCallback(async () => {
     try {
       await fetch("/api/auth/session", { method: "DELETE", credentials: "same-origin" });
@@ -121,10 +123,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       /* ignore network errors; local sign-out still happens */
     }
     if (firebaseReady()) await fbSignOut(clientAuth());
+    queryClient.clear();
     setUser(null);
     setFirebaseUser(null);
     setRole("participant");
-  }, []);
+  }, [queryClient]);
 
   const refreshClaims = useCallback(async (): Promise<UserRole> => {
     if (!firebaseReady()) return "participant";

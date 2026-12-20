@@ -28,7 +28,17 @@ export const POST = route(
     if (!hSnap.exists || !subSnap.exists) throw Errors.notFound("Hackathon or submission not found.");
     const h = hSnap.data() as Hackathon;
     const sub = subSnap.data()!;
+    if (sub.hackathonId !== body.hackathonId) {
+      throw Errors.badRequest("Submission does not belong to this hackathon.");
+    }
+    if (sub.status === "withdrawn" || sub.status === "draft") {
+      throw Errors.conflict(`Cannot evaluate a submission in status "${sub.status}".`);
+    }
 
+    const judgingStartMs = toMillis(h.judgingStartDate);
+    if (judgingStartMs != null && Date.now() < judgingStartMs && !isAdminRole(user!.role)) {
+      throw Errors.conflict("Judging has not started yet for this hackathon.");
+    }
     const judgingEndMs = toMillis(h.judgingEndDate);
     if (
       (judgingEndMs != null && Date.now() >= judgingEndMs) ||
@@ -39,8 +49,8 @@ export const POST = route(
       throw Errors.gone("Judging has ended for this hackathon. Scores are now locked.");
     }
 
-    // Verify caller is assigned judge, organizer, or admin
-    const email = (user!.email ?? "").trim().toLowerCase();
+    // Verify caller is assigned judge, organizer, or admin (require verified email for email-based match).
+    const email = user!.emailVerified ? (user!.email ?? "").trim().toLowerCase() : "";
     const [jUid, jEmail] = await Promise.all([
       hRef.collection(SUB.JUDGES).where("uid", "==", user!.uid).limit(1).get(),
       email ? hRef.collection(SUB.JUDGES).where("email", "==", email).limit(1).get() : Promise.resolve(null),
@@ -57,29 +67,35 @@ export const POST = route(
     const evalRef = db.collection(COLLECTIONS.EVALUATIONS).doc(evalId);
     const now = FieldValue.serverTimestamp();
 
-    await evalRef.set({
-      id: evalId,
-      hackathonId: body.hackathonId,
-      submissionId: body.submissionId,
-      organizerId: h.organizerId,
-      judgeId: user!.uid,
-      judgeName: user!.name || user!.email || "Judge",
-      scores: body.scores,
-      totalScore: total,
-      comments: body.comments ?? "",
-      hasConflict: body.hasConflict,
-      isDraft: !body.submit,
-      ...(body.submit ? { submittedAt: now } : {}),
-      createdAt: now,
-      updatedAt: now,
-    });
+    const existingEval = await evalRef.get();
+    await evalRef.set(
+      {
+        id: evalId,
+        hackathonId: body.hackathonId,
+        submissionId: body.submissionId,
+        organizerId: h.organizerId,
+        judgeId: user!.uid,
+        judgeName: user!.name || user!.email || "Judge",
+        scores: body.scores,
+        totalScore: total,
+        comments: body.comments ?? "",
+        hasConflict: body.hasConflict,
+        isDraft: !body.submit,
+        ...(body.submit ? { submittedAt: now } : {}),
+        ...(existingEval.exists ? {} : { createdAt: now }),
+        updatedAt: now,
+      },
+      { merge: true }
+    );
 
     // Recompute submission aggregate score across all submitted evaluations
-    const allEvals = await db.collection(COLLECTIONS.EVALUATIONS).where("submissionId", "==", body.submissionId).get();
+    const allEvals = await db.collection(COLLECTIONS.EVALUATIONS).where("submissionId", "==", body.submissionId).limit(200).get();
     const avg = aggregateScores(allEvals.docs.map((d) => d.data() as { totalScore: number; hasConflict?: boolean; isDraft?: boolean }));
 
     if (avg !== null) {
       await subRef.update({ finalScore: avg, status: "judged", updatedAt: now });
+    } else if (sub.status === "judged") {
+      await subRef.update({ finalScore: FieldValue.delete(), status: "submitted", updatedAt: now });
     }
 
     await audit({ actorId: user!.uid, action: "judge.evaluation_saved", resource: "evaluations", resourceId: evalId, metadata: { total, finalScore: avg }, req });

@@ -89,10 +89,10 @@ export default function MyCertificatesPage() {
 
               {!c.isRevoked && (
                 <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-100">
-                  <a href={`/api/certificates/${c.serialNumber}/pdf`} className="btn-primary btn-sm flex-1 justify-center">
+                  <a href={`/api/certificates/${encodeURIComponent(c.serialNumber)}/pdf`} className="btn-primary btn-sm flex-1 justify-center">
                     <Download size={14} /> Download PDF
                   </a>
-                  <Link href={`/verify/${c.serialNumber}`} className="btn-secondary btn-sm">
+                  <Link href={`/verify/${encodeURIComponent(c.serialNumber)}`} className="btn-secondary btn-sm">
                     <ExternalLink size={14} /> Public Verify
                   </Link>
                 </div>

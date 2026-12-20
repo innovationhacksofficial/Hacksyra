@@ -10,6 +10,7 @@ import { useAuth } from "@/components/providers/AuthProvider";
 import { useLiveDoc, useLiveQuery } from "@/lib/data/live";
 import { sortByTime, useMyHackathons } from "@/lib/data/hooks";
 import { api } from "@/lib/api-client";
+import { downloadCsvFile } from "@/lib/security";
 import { formatMoney } from "@/lib/domain/money";
 import { formatInZone, toDate } from "@/lib/domain/dates";
 import {
@@ -155,24 +156,18 @@ function OrganizerPaymentsInner() {
   function exportSelectedCsv() {
     if (!selectedEvent || !selectedEventOrders.length) return;
     const tz = selectedEvent.eventTimezone || "Asia/Kolkata";
-    const rows = [
-      ["Participant Name", "Participant Email", "Amount (INR)", "Date & Time", "Status", "Order Number"].join(","),
-      ...selectedEventOrders.map((o) =>
-        [
-          JSON.stringify(o.userName ?? ""),
-          o.userEmail ?? "",
-          (o.total / 100).toFixed(2),
-          JSON.stringify(formatInZone(toDate(o.paidAt ?? o.createdAt), tz)),
-          o.status,
-          o.orderNumber,
-        ].join(",")
-      ),
-    ];
-    const blob = new Blob([rows.join("\n")], { type: "text/csv;charset=utf-8;" });
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob);
-    a.download = `hacksyra-${selectedEvent.slug || selectedEvent.id}-participant-payments.csv`;
-    a.click();
+    downloadCsvFile(
+      `hacksyra-${selectedEvent.slug || selectedEvent.id}-participant-payments.csv`,
+      ["Participant Name", "Participant Email", "Amount (INR)", "Date & Time", "Status", "Order Number"],
+      selectedEventOrders.map((o) => [
+        o.userName ?? "",
+        o.userEmail ?? "",
+        (o.total / 100).toFixed(2),
+        formatInZone(toDate(o.paidAt ?? o.createdAt), tz),
+        o.status,
+        o.orderNumber,
+      ])
+    );
   }
 
   async function handleRefund() {

@@ -26,9 +26,18 @@ export const POST = route<{ id: string } extends never ? never : undefined, { id
       throw Errors.forbidden("Only the organizer can submit this hackathon.");
     }
 
-    const allowedFrom = ["draft", "payment_pending", "more_info_required", "rejected", "pending_review"];
+    const allowedFrom = ["draft", "payment_pending", "more_info_required"];
     if (!allowedFrom.includes(h.status)) {
-      throw Errors.conflict(`Hackathon is already "${h.status}".`);
+      throw Errors.conflict(`Hackathon cannot be published from status "${h.status}".`);
+    }
+
+    // Check platform listing fee — only allow free instant publish when fee is ₹0 or already paid.
+    const settingsSnap = await db.collection(COLLECTIONS.PLATFORM_SETTINGS).doc(DOCS.PLATFORM_SETTINGS).get();
+    const feeRequiredPaise = Number(settingsSnap.data()?.listingFeeInPaise ?? 0);
+    const feeSatisfied = feeRequiredPaise <= 0 || Boolean(h.listingFee?.paid);
+    if (!feeSatisfied && user!.role !== "admin" && user!.role !== "super_admin") {
+      await hRef.update({ status: "payment_pending", updatedAt: FieldValue.serverTimestamp() });
+      return { status: "payment_pending", isListed: false, slug: slugify(String(h.slug)), paymentRequired: true, listingFeeInPaise: feeRequiredPaise };
     }
 
     // Re-validate every step server-side
@@ -69,12 +78,17 @@ export const POST = route<{ id: string } extends never ? never : undefined, { id
       const oldSlug = h.reservedSlug as string | undefined;
       const oldRef = oldSlug && oldSlug !== desiredSlug ? db.collection(COLLECTIONS.SLUGS).doc(oldSlug) : null;
 
-      const [slugSnap, oldSnap, prevTiers, prevCoupons] = await Promise.all([
+      const [freshHSnap, slugSnap, oldSnap, prevTiers, prevCoupons] = await Promise.all([
+        tx.get(hRef),
         tx.get(slugRef),
         oldRef ? tx.get(oldRef) : Promise.resolve(null),
         tx.get(db.collection(COLLECTIONS.TICKET_TIERS).where("hackathonId", "==", hid)),
         tx.get(db.collection(COLLECTIONS.COUPONS).where("hackathonId", "==", hid)),
       ]);
+      const freshStatus = String(freshHSnap.data()?.status ?? h.status);
+      if (!allowedFrom.includes(freshStatus)) {
+        throw Errors.conflict(`Hackathon cannot be published from status "${freshStatus}".`);
+      }
 
       if (slugSnap.exists && slugSnap.data()?.hackathonId !== hid) {
         throw Errors.conflict("That URL slug was just claimed by another hackathon. Choose a different slug in Step 1.");
@@ -85,12 +99,17 @@ export const POST = route<{ id: string } extends never ? never : undefined, { id
       tx.set(slugRef, { hackathonId: hid, updatedAt: FieldValue.serverTimestamp() });
 
       const now = FieldValue.serverTimestamp();
-      // Materialize ticket tiers (isPublic=false until admin approves)
-      prevTiers.docs.forEach((d) => tx.delete(d.ref));
+      const prevTierById = new Map(prevTiers.docs.map((d) => [d.id, d.data()]));
+      const prevCouponById = new Map(prevCoupons.docs.map((d) => [d.id, d.data()]));
+      const nextTierIds = new Set<string>();
+      const nextCouponIds = new Set<string>();
 
       if (!pricing.isFree) {
         pricing.tiers.forEach((t, idx) => {
-          const tid = t.id || `tier_${nanoid(10)}`;
+          // Only reuse client-supplied tier ID if it already belongs to THIS hackathon.
+          const tid = t.id && prevTierById.has(t.id) ? t.id : `tier_${nanoid(10)}`;
+          nextTierIds.add(tid);
+          const existingTier = prevTierById.get(tid);
           tx.set(db.collection(COLLECTIONS.TICKET_TIERS).doc(tid), {
             id: tid,
             hackathonId: hid,
@@ -101,24 +120,29 @@ export const POST = route<{ id: string } extends never ? never : undefined, { id
             price: t.price,
             currency: pricing.currency || "INR",
             capacity: t.capacity ?? null,
-            sold: 0,
-            reserved: 0,
+            sold: Number(existingTier?.sold ?? 0),
+            reserved: Number(existingTier?.reserved ?? 0),
             saleStartDate: t.saleStartDate ? Timestamp.fromDate(new Date(t.saleStartDate)) : null,
             saleEndDate: t.saleEndDate ? Timestamp.fromDate(new Date(t.saleEndDate)) : null,
             perPersonLimit: t.perPersonLimit ?? 1,
             isActive: true,
             isPublic: true,
             order: idx,
-            createdAt: now,
+            createdAt: existingTier?.createdAt ?? now,
             updatedAt: now,
           });
         });
       }
+      prevTiers.docs.forEach((d) => {
+        if (!nextTierIds.has(d.id)) tx.delete(d.ref);
+      });
 
       // Materialize coupons in server-only collection; clear coupons from public hackathon doc
-      prevCoupons.docs.forEach((d) => tx.delete(d.ref));
       for (const c of pricing.coupons ?? []) {
-        const cid = c.id || `cpn_${nanoid(10)}`;
+        // Only reuse client-supplied coupon ID if it already belongs to THIS hackathon.
+        const cid = c.id && prevCouponById.has(c.id) ? c.id : `cpn_${nanoid(10)}`;
+        nextCouponIds.add(cid);
+        const existingCoupon = prevCouponById.get(cid);
         tx.set(db.collection(COLLECTIONS.COUPONS).doc(cid), {
           id: cid,
           hackathonId: hid,
@@ -128,19 +152,33 @@ export const POST = route<{ id: string } extends never ? never : undefined, { id
           value: c.value,
           currency: "INR",
           usageLimit: c.usageLimit ?? null,
-          usedCount: 0,
+          usedCount: Number(existingCoupon?.usedCount ?? 0),
           perUserLimit: 1,
           validUntil: c.validUntil ? Timestamp.fromDate(new Date(c.validUntil)) : null,
           isActive: true,
           createdBy: user!.uid,
-          createdAt: now,
+          createdAt: existingCoupon?.createdAt ?? now,
           updatedAt: now,
         });
+      }
+      prevCoupons.docs.forEach((d) => {
+        if (!nextCouponIds.has(d.id)) tx.delete(d.ref);
+      });
+
+      // Move inviteCode into server-only private subcollection so public hackathon reads never leak it.
+      const cleanInviteCode = typeof h.inviteCode === "string" ? h.inviteCode.trim() : "";
+      if (cleanInviteCode) {
+        tx.set(
+          hRef.collection("private").doc("access"),
+          { inviteCode: cleanInviteCode, updatedAt: now },
+          { merge: true }
+        );
       }
 
       tx.update(hRef, {
         slug: desiredSlug,
         reservedSlug: desiredSlug,
+        inviteCode: FieldValue.delete(),
         isFree: pricing.isFree,
         currency: pricing.currency || "INR",
         totalPrizeInPaise,

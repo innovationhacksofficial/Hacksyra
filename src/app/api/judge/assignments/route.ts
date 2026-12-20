@@ -49,7 +49,7 @@ export const GET = route(
   async ({ user }) => {
   const db = adminDb();
   const uid = user!.uid;
-  const email = (user!.email ?? "").trim().toLowerCase();
+  const email = user!.emailVerified ? (user!.email ?? "").trim().toLowerCase() : "";
 
   // Query index-free top-level fields first; optionally fall back to collectionGroup only if an index exists.
   const [own, coOrg, byJudgeUid, byJudgeEmail, liveSnap, listedSnap, subAssigned, cgByUid, cgByEmail] = await Promise.all([
@@ -197,10 +197,30 @@ export const GET = route(
               };
             }
           }
-          const maskedTeamName = h.isBlindJudging ? "Blind Submission" : s.teamName;
+          if (h.isBlindJudging) {
+            return {
+              ...s,
+              teamName: "Blind Submission",
+              teamId: null,
+              memberIds: [],
+              submittedBy: "",
+              projectId: "",
+              snapshot: snapshot
+                ? {
+                    ...snapshot,
+                    repositoryUrl: "",
+                    liveUrl: "",
+                  }
+                : {
+                    title: s.projectTitle,
+                    tagline: s.projectTagline,
+                    technologies: s.technologies ?? [],
+                    coverImage: s.coverImage,
+                  },
+            };
+          }
           return {
             ...s,
-            teamName: maskedTeamName,
             snapshot: snapshot ?? {
               title: s.projectTitle,
               tagline: s.projectTagline,
@@ -244,7 +264,9 @@ export const GET = route(
   const discoverHackathons: JudgeDiscoverHackathon[] = discoverCandidates.map((h, i) => {
     const reqDoc = requestSnaps[i];
     const reqStatus = reqDoc?.exists ? ((reqDoc.data() as { status?: "pending" | "approved" | "declined" }).status ?? "pending") : null;
-    const organizerEmail = h.contactEmail?.trim().toLowerCase() || orgEmailMap.get(h.organizerId) || undefined;
+    // Never fall back to private organizer account email; only expose explicitly configured public contactEmail.
+    const organizerEmail = h.contactEmail?.trim().toLowerCase() || undefined;
+    void orgEmailMap;
     return {
       id: h.id,
       slug: h.slug,

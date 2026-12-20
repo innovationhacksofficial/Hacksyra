@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { collection, doc, limit, query, where } from "firebase/firestore";
@@ -8,12 +8,12 @@ import { Award, Code2, ExternalLink, GraduationCap, MapPin, Trophy, UserPlus } f
 import { clientDb } from "@/lib/firebase/client";
 import { COLLECTIONS } from "@/lib/firebase/collections";
 import { useAuth } from "@/components/providers/AuthProvider";
-import { sortByTime } from "@/lib/data/hooks";
 import { useLiveDoc, useLiveQuery } from "@/lib/data/live";
 import { api } from "@/lib/api-client";
+import { safeExternalHref } from "@/lib/security";
 import { extractYouTubeId } from "@/components/hackathons/ProjectSubmissionPreview";
 import { Avatar, Button, EmptyState, NotConfigured, Skeleton, useToast } from "@/components/ui";
-import type { Certificate, Follow, UserProfile } from "@/types";
+import type { Follow, UserProfile } from "@/types";
 
 type ProfileProjectItem = {
   id: string;
@@ -25,6 +25,14 @@ type ProfileProjectItem = {
   hackathons: { hackathonId: string; hackathonName: string; hackathonSlug?: string; status: string }[];
 };
 
+type ProfileCertItem = {
+  id: string;
+  serialNumber: string;
+  hackathonName: string;
+  type: string;
+  issuedAtIso?: string;
+};
+
 export default function PublicProfilePage() {
   const { username } = useParams<{ username: string }>();
   const { firebaseUser, notConfigured } = useAuth();
@@ -32,7 +40,15 @@ export default function PublicProfilePage() {
 
   const { data: profiles, isLoading } = useLiveQuery<UserProfile>(
     ["profile", username],
-    username ? () => query(collection(clientDb(), COLLECTIONS.USER_PROFILES), where("username", "==", username), limit(1)) : null
+    username
+      ? () =>
+          query(
+            collection(clientDb(), COLLECTIONS.USER_PROFILES),
+            where("username", "==", username),
+            where("isPublic", "==", true),
+            limit(1)
+          )
+      : null
   );
   const profile = profiles?.[0];
 
@@ -42,29 +58,28 @@ export default function PublicProfilePage() {
   );
 
   const [projects, setProjects] = useState<ProfileProjectItem[] | null>(null);
+  const [certs, setCerts] = useState<ProfileCertItem[]>([]);
 
   useEffect(() => {
     if (!username) return;
     let active = true;
-    api<{ projects: ProfileProjectItem[] }>(`/api/profiles/${encodeURIComponent(username)}/projects`)
+    api<{ projects: ProfileProjectItem[]; certificates?: ProfileCertItem[] }>(
+      `/api/profiles/${encodeURIComponent(username)}/projects`
+    )
       .then((res) => {
-        if (active) setProjects(res.projects ?? []);
+        if (!active) return;
+        setProjects(res.projects ?? []);
+        setCerts(res.certificates ?? []);
       })
       .catch(() => {
-        if (active) setProjects([]);
+        if (!active) return;
+        setProjects([]);
+        setCerts([]);
       });
     return () => {
       active = false;
     };
   }, [username, firebaseUser?.uid]);
-
-  const { data: rawCerts } = useLiveQuery<Certificate>(
-    ["profile-certs", profile?.uid ?? null],
-    profile?.uid
-      ? () => query(collection(clientDb(), COLLECTIONS.CERTIFICATES), where("userId", "==", profile.uid))
-      : null
-  );
-  const certs = useMemo(() => sortByTime(rawCerts, (c) => c.issuedAt, "desc"), [rawCerts]);
 
   if (notConfigured) {
     return (
@@ -124,11 +139,14 @@ export default function PublicProfilePage() {
               {follow ? "Following" : "Follow"}
             </Button>
           )}
-          {(profile.socialLinks ?? []).map((s) => (
-            <a key={s.platform} href={s.url} target="_blank" rel="noopener noreferrer" className="btn-secondary btn-sm capitalize">
-              {s.platform} <ExternalLink size={12} />
-            </a>
-          ))}
+          {(profile.socialLinks ?? [])
+            .map((s) => ({ ...s, safeHref: safeExternalHref(s.url) }))
+            .filter((s) => Boolean(s.safeHref))
+            .map((s) => (
+              <a key={s.platform} href={s.safeHref} target="_blank" rel="noopener noreferrer" className="btn-secondary btn-sm capitalize">
+                {s.platform} <ExternalLink size={12} />
+              </a>
+            ))}
         </div>
       </div>
 
@@ -219,7 +237,7 @@ export default function PublicProfilePage() {
           ) : (
             <div className="space-y-2.5">
               {certs.map((c) => (
-                <Link key={c.id} href={`/verify/${c.serialNumber}`} className="flex items-center justify-between p-3.5 rounded-xl bg-slate-50 hover:bg-[#EEF4FF]/50 border border-slate-200 transition-colors">
+                <Link key={c.id} href={`/verify/${encodeURIComponent(c.serialNumber)}`} className="flex items-center justify-between p-3.5 rounded-xl bg-slate-50 hover:bg-[#EEF4FF]/50 border border-slate-200 transition-colors">
                   <div>
                     <p className="font-semibold text-sm text-slate-900">{c.hackathonName}</p>
                     <p className="text-xs text-slate-500 capitalize">{c.type.replace(/_/g, " ")}</p>

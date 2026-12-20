@@ -12,7 +12,7 @@ import {
 } from "@/lib/payments/currencies";
 import { formatMoney } from "@/lib/domain/money";
 import { useAuth } from "@/components/providers/AuthProvider";
-import { Button, NotConfigured } from "@/components/ui";
+import { Button } from "@/components/ui";
 
 type CreateOrderResp = {
   orderId: string;
@@ -117,10 +117,10 @@ export function ListingFeePayment({
 
   if (stage === "not_configured") {
     return (
-      <NotConfigured
-        service="Razorpay Payments"
-        hint="Add NEXT_PUBLIC_RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET (test keys) in .env.local, or enable PAYMENTS_DEV_BYPASS=true when running emulators."
-      />
+      <div className="card p-6 border-slate-200 text-center">
+        <p className="font-display font-bold text-sm text-slate-900">Payments are temporarily unavailable</p>
+        <p className="text-xs text-slate-500 mt-1">Please try again shortly or contact support.</p>
+      </div>
     );
   }
 

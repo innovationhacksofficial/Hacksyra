@@ -24,46 +24,69 @@ export const POST = route<z.infer<typeof Body>>(
     if (!orgSnap.exists) throw Errors.notFound("Organizer account not found.");
 
     const now = FieldValue.serverTimestamp();
+    const cleanRef = body.referenceNumber.trim();
+    const settlementKey = cleanRef.toLowerCase().replace(/[^a-z0-9_-]/g, "_").slice(0, 80);
     const settlementId = `settle_${nanoid(10)}`;
     const payoutRef = db.collection(COLLECTIONS.PAYOUTS).doc(body.organizerId);
+    const settlementDocRef = payoutRef.collection("settlements").doc(settlementKey);
+    const hRef = body.hackathonId ? db.collection(COLLECTIONS.HACKATHONS).doc(body.hackathonId) : null;
 
-    const record = {
-      id: settlementId,
-      hackathonId: body.hackathonId ?? null,
-      hackathonName: body.hackathonName ?? null,
-      amountPaise: body.amountPaise,
-      referenceNumber: body.referenceNumber,
-      note: body.note ?? "",
-      settledBy: user!.uid,
-      settledAt: Timestamp.now(),
-    };
+    await db.runTransaction(async (tx) => {
+      const [existingSettlement, payoutSnap, hSnap] = await Promise.all([
+        tx.get(settlementDocRef),
+        tx.get(payoutRef),
+        hRef ? tx.get(hRef) : Promise.resolve(null),
+      ]);
+      if (existingSettlement.exists) {
+        throw Errors.conflict("A settlement with this UTR / reference number has already been recorded.");
+      }
+      if (hRef) {
+        if (!hSnap?.exists) throw Errors.notFound("Hackathon not found.");
+        if (hSnap.data()?.organizerId !== body.organizerId) {
+          throw Errors.badRequest("Hackathon does not belong to this organizer.");
+        }
+      }
+      const pData = payoutSnap.data() as { netPayableInPaise?: number; settledInPaise?: number } | undefined;
+      if (pData && typeof pData.netPayableInPaise === "number") {
+        const pending = Math.max(0, pData.netPayableInPaise - (pData.settledInPaise ?? 0));
+        if (body.amountPaise > pending) {
+          throw Errors.badRequest(`Settlement exceeds pending balance (${formatMoney(pending, "INR")}).`);
+        }
+      }
 
-    await payoutRef.set(
-      {
-        organizerId: body.organizerId,
-        settledInPaise: FieldValue.increment(body.amountPaise),
-        lastSettledAt: now,
-        lastSettlementRef: body.referenceNumber,
-        settlementHistory: FieldValue.arrayUnion(record),
-        updatedAt: now,
-      },
-      { merge: true }
-    );
+      const record = {
+        id: settlementId,
+        hackathonId: body.hackathonId ?? null,
+        hackathonName: body.hackathonName ?? null,
+        amountPaise: body.amountPaise,
+        referenceNumber: cleanRef,
+        note: body.note ?? "",
+        settledBy: user!.uid,
+        settledAt: Timestamp.now(),
+      };
 
-    if (body.hackathonId) {
-      await db
-        .collection(COLLECTIONS.HACKATHONS)
-        .doc(body.hackathonId)
-        .set(
-          {
-            payoutSettledInPaise: FieldValue.increment(body.amountPaise),
-            lastPayoutRef: body.referenceNumber,
-            lastPayoutSettledAt: now,
-            updatedAt: now,
-          },
-          { merge: true }
-        );
-    }
+      tx.set(settlementDocRef, record);
+      tx.set(
+        payoutRef,
+        {
+          organizerId: body.organizerId,
+          settledInPaise: FieldValue.increment(body.amountPaise),
+          lastSettledAt: now,
+          lastSettlementRef: cleanRef,
+          updatedAt: now,
+        },
+        { merge: true }
+      );
+
+      if (hRef) {
+        tx.update(hRef, {
+          payoutSettledInPaise: FieldValue.increment(body.amountPaise),
+          lastPayoutRef: cleanRef,
+          lastPayoutSettledAt: now,
+          updatedAt: now,
+        });
+      }
+    });
 
     await audit({
       actorId: user!.uid,

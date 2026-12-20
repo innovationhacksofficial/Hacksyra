@@ -5,7 +5,7 @@ import { audit } from "@/lib/server/audit";
 
 const Body = z.object({
   role: z.enum(["participant", "organizer", "judge"]).optional(),
-  userType: z.enum(["user", "student", "organizer", "judge"]).optional(),
+  userType: z.enum(["user", "student", "organizer"]).optional(),
   displayName: z.string().trim().min(1).max(80).optional(),
   username: z.string().trim().min(3).max(24).optional(),
 });

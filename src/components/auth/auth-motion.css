@@ -57,7 +57,6 @@
 .auth-page-bg {
   background-color: var(--page);
   min-height: 100%;
-  transition: background-color calc(0.3s * var(--speed)) ease;
 }
 
 /* Full viewport page tint synced with active data-theme */
@@ -68,7 +67,6 @@
   background-color: var(--page);
   z-index: -1;
   pointer-events: none;
-  transition: background-color calc(0.3s * var(--speed)) ease;
 }
 
 /* card */
@@ -81,14 +79,10 @@
   color: var(--text);
   border: 2px solid var(--accent);
   border-radius: 0;
-  contain: paint;
+  contain: layout paint;
   overflow: hidden;
   display: flex;
   flex-direction: column;
-  box-shadow:
-    0 0 25px var(--glow),
-    0 0 60px var(--glow-soft),
-    inset 0 0 20px var(--glow-inset);
 }
 
 /* panel-sweep */
@@ -98,6 +92,9 @@
   inset: 0;
   pointer-events: none;
   z-index: 4;
+  contain: strict;
+  backface-visibility: hidden;
+  transform: translate3d(0, 0, 0);
 }
 
 .auth-panel-edge {
@@ -111,11 +108,11 @@
 
 /* 2px solid accent diagonal edge shifted horizontally under main panel layer */
 .auth-card[data-mode="signup"] .auth-panel-edge {
-  transform: translateX(2px);
+  transform: translate3d(2px, 0, 0);
 }
 
 .auth-card[data-mode="login"] .auth-panel-edge {
-  transform: translateX(-2px);
+  transform: translate3d(-2px, 0, 0);
 }
 
 /* Static resting clip-path states */
@@ -132,11 +129,13 @@
 /* Signature 5-point diagonal sweep (2.0s duration, 0.65s delay after click) */
 .auth-card[data-sweep="to-signup"] .auth-panel-edge,
 .auth-card[data-sweep="to-signup"] .auth-panel-fill {
+  will-change: clip-path;
   animation: auth-diag-sweep var(--sweep-dur) linear var(--sweep-delay) both;
 }
 
 .auth-card[data-sweep="to-login"] .auth-panel-edge,
 .auth-card[data-sweep="to-login"] .auth-panel-fill {
+  will-change: clip-path;
   animation: auth-diag-sweep var(--sweep-dur) linear var(--sweep-delay) reverse both;
 }
 
@@ -202,6 +201,7 @@
   flex-direction: column;
   justify-content: center;
   padding: 32px clamp(20px, 3vw, 44px);
+  contain: layout style;
 }
 
 .auth-form-pane[data-side="signup"] {
@@ -244,76 +244,74 @@
   --step: 0.1s;
 }
 
-/* Active items on hover/settle stay cleanly at rest; apply will-change only when transitioning */
+/* Active items on hover/settle stay cleanly at rest; promote GPU layers only while transitioning */
 .auth-pane-anim .auth-item {
-  will-change: transform, opacity, filter;
+  will-change: transform, opacity;
+  backface-visibility: hidden;
 }
 
-/* EXIT directions (start immediately at click, 0s):
-   Login form (left) leaves LEFT (-120%); Signup form (right) leaves RIGHT (+120%);
-   Panel text moves the opposite way (+120% in login->signup? Wait:
-   Login->Signup exits old Login content (login form leaves -120%, login panel leaves +120%);
-   Signup->Login exits old Signup content (signup form leaves +120%, signup panel leaves -120%).) */
+/* Pause duplicate spinning orb/rings on the hidden side so zero offscreen frames are burned */
+.auth-pane-hidden .orb-spinner-fast,
+.auth-pane-hidden .orb-logo-spin,
+.auth-pane-hidden .orb-ring-spin {
+  animation-play-state: paused !important;
+}
+
+/* EXIT directions (GPU compositor only — transform + opacity, zero blur readback lag) */
 .auth-item-exit {
   transition:
-    transform var(--exit-dur) ease,
-    opacity var(--exit-dur) ease,
-    filter var(--exit-dur) ease;
+    transform var(--exit-dur) cubic-bezier(0.4, 0, 0.2, 1),
+    opacity var(--exit-dur) cubic-bezier(0.4, 0, 0.2, 1);
   transition-delay: calc(var(--step) * var(--i, 0) * var(--speed));
   opacity: 0;
-  filter: blur(10px);
 }
 
 .auth-form-pane[data-side="login"] .auth-item-exit {
-  transform: translateX(-120%);
+  transform: translate3d(-115%, 0, 0) scale(0.97);
 }
 
 .auth-form-pane[data-side="signup"] .auth-item-exit {
-  transform: translateX(120%);
+  transform: translate3d(115%, 0, 0) scale(0.97);
 }
 
 .auth-panel-pane[data-side="login"] .auth-item-exit {
-  transform: translateX(120%);
+  transform: translate3d(115%, 0, 0) scale(0.97);
 }
 
 .auth-panel-pane[data-side="signup"] .auth-item-exit {
-  transform: translateX(-120%);
+  transform: translate3d(-115%, 0, 0) scale(0.97);
 }
 
 /* ENTER keyframes (first load 0.2s delay, switch 2.0s delay + stagger) */
 .auth-item-enter-right {
-  animation: auth-enter-from-right var(--enter-dur) ease both;
+  animation: auth-enter-from-right var(--enter-dur) cubic-bezier(0.22, 1, 0.36, 1) both;
   animation-delay: calc((var(--enter-delay-base, 2s) + var(--step) * var(--i, 0)) * var(--speed));
 }
 
 .auth-item-enter-left {
-  animation: auth-enter-from-left var(--enter-dur) ease both;
+  animation: auth-enter-from-left var(--enter-dur) cubic-bezier(0.22, 1, 0.36, 1) both;
   animation-delay: calc((var(--enter-delay-base, 2s) + var(--step) * var(--i, 0)) * var(--speed));
 }
 
 @keyframes auth-enter-from-right {
   from {
     opacity: 0;
-    filter: blur(10px);
-    transform: translateX(120%);
+    transform: translate3d(115%, 0, 0) scale(0.97);
   }
   to {
     opacity: 1;
-    filter: blur(0px);
-    transform: translateX(0);
+    transform: translate3d(0, 0, 0) scale(1);
   }
 }
 
 @keyframes auth-enter-from-left {
   from {
     opacity: 0;
-    filter: blur(10px);
-    transform: translateX(-120%);
+    transform: translate3d(-115%, 0, 0) scale(0.97);
   }
   to {
     opacity: 1;
-    filter: blur(0px);
-    transform: translateX(0);
+    transform: translate3d(0, 0, 0) scale(1);
   }
 }
 
@@ -478,16 +476,18 @@
   content: "";
   position: absolute;
   left: 0;
-  top: -100%;
+  top: 0;
   width: 100%;
   height: 300%;
   background: linear-gradient(#0A3A8F, #2EA8FF, #0A3A8F, #2EA8FF);
   z-index: 0;
-  transition: top calc(0.5s * var(--speed)) ease;
+  transform: translate3d(0, -33.333%, 0);
+  transition: transform calc(0.45s * var(--speed)) cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
 }
 
 .auth-pill-btn:hover:not(:disabled)::before {
-  top: 0;
+  transform: translate3d(0, 0, 0);
 }
 
 .auth-pill-btn:active:not(:disabled) {
@@ -510,6 +510,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  contain: layout style paint;
 }
 
 .mascot-shake[data-mood="error"] {
@@ -519,51 +520,62 @@
 @keyframes mascot-error-shake {
   0%,
   100% {
-    transform: translateX(0);
+    transform: translate3d(0, 0, 0);
   }
   25% {
-    transform: translateX(-6px);
+    transform: translate3d(-6px, 0, 0);
   }
   50% {
-    transform: translateX(6px);
+    transform: translate3d(6px, 0, 0);
   }
   75% {
-    transform: translateX(-4px);
+    transform: translate3d(-4px, 0, 0);
   }
 }
 
 .mascot-eyes {
-  transform: translate3d(var(--px), var(--py), 0);
-  transition: transform 80ms linear;
+  transform: translate3d(0, 0, 0);
+  transition: transform 90ms linear;
+  will-change: transform;
+  backface-visibility: hidden;
 }
 
 .orb-spinner-fast {
   animation: orb-spin 1.8s linear infinite;
+  will-change: transform;
+  backface-visibility: hidden;
+  transform: translate3d(0, 0, 0);
 }
 
 .orb-logo-spin {
   animation: orb-spin 3.6s linear infinite;
+  will-change: transform;
+  backface-visibility: hidden;
+  transform: translate3d(0, 0, 0);
 }
 
 .orb-ring-spin {
   animation: orb-spin-rev 6s linear infinite;
+  will-change: transform;
+  backface-visibility: hidden;
+  transform: translate3d(0, 0, 0);
 }
 
 @keyframes orb-spin {
   from {
-    transform: rotate(0deg);
+    transform: rotate3d(0, 0, 1, 0deg);
   }
   to {
-    transform: rotate(360deg);
+    transform: rotate3d(0, 0, 1, 360deg);
   }
 }
 
 @keyframes orb-spin-rev {
   from {
-    transform: rotate(360deg);
+    transform: rotate3d(0, 0, 1, 360deg);
   }
   to {
-    transform: rotate(0deg);
+    transform: rotate3d(0, 0, 1, 0deg);
   }
 }
 
@@ -584,7 +596,7 @@
 
   .auth-card[data-mode="signup"] .auth-panel-edge,
   .auth-card[data-mode="login"] .auth-panel-edge {
-    transform: translateY(2px);
+    transform: translate3d(0, 2px, 0);
   }
 
   .auth-content-grid {
@@ -621,19 +633,17 @@
   }
 
   .auth-item-exit {
-    transform: translateY(-20px) !important;
+    transform: translate3d(0, -20px, 0) !important;
   }
 
   @keyframes auth-enter-vertical {
     from {
       opacity: 0;
-      filter: blur(8px);
-      transform: translateY(20px);
+      transform: translate3d(0, 20px, 0);
     }
     to {
       opacity: 1;
-      filter: blur(0px);
-      transform: translateY(0);
+      transform: translate3d(0, 0, 0);
     }
   }
 }

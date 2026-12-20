@@ -72,11 +72,11 @@ export default function PaymentReceiptPage() {
           {(order.gstAmount ?? 0) > 0 && (
             <div className="flex justify-between text-slate-600">
               <span>GST</span>
-              <span className="font-semibold tabular-nums">+{formatMoney(order.gstAmount!, "INR")}</span>
+              <span className="font-semibold tabular-nums">+{formatMoney(order.gstAmount!, order.baseInrPaise ? "INR" : order.currency)}</span>
             </div>
           )}
           <div className="pt-2 border-t border-slate-200 flex justify-between font-display font-bold text-base text-slate-900">
-            <span>Total Paid</span>
+            <span>{order.baseInrPaise && order.currency !== "INR" ? `Total Paid (${order.currency})` : "Total Paid"}</span>
             <span className="tabular-nums">{formatMoney(order.total, order.currency)}</span>
           </div>
         </div>
