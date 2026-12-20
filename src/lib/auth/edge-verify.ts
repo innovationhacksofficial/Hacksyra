@@ -15,11 +15,13 @@ let certCache: { certs: Record<string, string>; expiresAt: number } | null = nul
 
 async function getCerts(): Promise<Record<string, string>> {
   if (certCache && certCache.expiresAt > Date.now()) return certCache.certs;
-  const res = await fetch(CERTS_URL, { cache: "no-store" });
+  const res = await fetch(CERTS_URL, { cache: "no-store", signal: AbortSignal.timeout(5000) });
   if (!res.ok) throw new Error(`Failed to fetch session cookie certs: ${res.status}`);
   const certs = (await res.json()) as Record<string, string>;
   const maxAge = Number(/max-age=(\d+)/.exec(res.headers.get("cache-control") || "")?.[1] || 3600);
-  certCache = { certs, expiresAt: Date.now() + maxAge * 1000 };
+  if (Object.keys(certs).length > 0) {
+    certCache = { certs, expiresAt: Date.now() + Math.max(60, maxAge) * 1000 };
+  }
   return certs;
 }
 
@@ -63,6 +65,7 @@ export async function verifySessionCookieEdge(
       audience: opts.projectId,
       algorithms: ["RS256"],
     });
+    if (typeof payload.exp !== "number" || payload.exp * 1000 <= Date.now()) return null;
     return toSession(payload);
   } catch {
     return null;

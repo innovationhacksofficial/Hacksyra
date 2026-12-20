@@ -24,6 +24,8 @@ type AuthContextValue = {
   /** Firebase isn't configured in this environment (shows setup hints instead of crashing). */
   notConfigured: boolean;
   signOut: () => Promise<void>;
+  /** Revokes all active sessions across devices and clears local state. */
+  signOutEverywhere: () => Promise<void>;
   /** Force-refresh the ID token (picks up new custom claims) and re-sync the session cookie. */
   refreshClaims: () => Promise<UserRole>;
   /** Kept for backwards compatibility — the user doc is live, so this is a no-op refresh of claims. */
@@ -39,9 +41,24 @@ const AuthContext = createContext<AuthContextValue>({
   loading: true,
   notConfigured: false,
   signOut: async () => {},
+  signOutEverywhere: async () => {},
   refreshClaims: async () => "participant",
   refreshUser: async () => {},
 });
+
+const AUTH_CHANNEL_NAME = "hacksyra_auth";
+
+function broadcastAuthEvent(event: "sign_out") {
+  try {
+    if (typeof window !== "undefined" && "BroadcastChannel" in window) {
+      const ch = new BroadcastChannel(AUTH_CHANNEL_NAME);
+      ch.postMessage({ type: event, at: Date.now() });
+      ch.close();
+    }
+  } catch {
+    /* ignore unsupported environments */
+  }
+}
 
 /** Exchange the current ID token for an httpOnly session cookie. */
 export async function createServerSession(fbUser: FirebaseUser, forceRefresh = false): Promise<boolean> {
@@ -116,18 +133,83 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const queryClient = useQueryClient();
-  const signOut = useCallback(async () => {
-    try {
-      await fetch("/api/auth/session", { method: "DELETE", credentials: "same-origin" });
-    } catch {
-      /* ignore network errors; local sign-out still happens */
-    }
-    if (firebaseReady()) await fbSignOut(clientAuth());
+  const clearLocalSession = useCallback(async () => {
+    if (firebaseReady()) await fbSignOut(clientAuth()).catch(() => {});
     queryClient.clear();
     setUser(null);
     setFirebaseUser(null);
     setRole("participant");
   }, [queryClient]);
+
+  const performSignOut = useCallback(
+    async (everywhere = false) => {
+      try {
+        await fetch(everywhere ? "/api/auth/session?everywhere=1" : "/api/auth/session", {
+          method: "DELETE",
+          credentials: "same-origin",
+        });
+      } catch {
+        /* ignore network errors; local sign-out still happens */
+      }
+      await clearLocalSession();
+      broadcastAuthEvent("sign_out");
+    },
+    [clearLocalSession]
+  );
+
+  const signOut = useCallback(() => performSignOut(false), [performSignOut]);
+  const signOutEverywhere = useCallback(() => performSignOut(true), [performSignOut]);
+
+  // Multi-tab sign-out sync: signing out in one tab immediately clears all other open tabs.
+  useEffect(() => {
+    if (typeof window === "undefined" || !("BroadcastChannel" in window)) return;
+    let ch: BroadcastChannel | null = null;
+    try {
+      ch = new BroadcastChannel(AUTH_CHANNEL_NAME);
+      ch.onmessage = (ev) => {
+        if (ev?.data?.type === "sign_out") {
+          void clearLocalSession();
+        }
+      };
+    } catch {
+      /* ignore unsupported environments */
+    }
+    return () => {
+      ch?.close();
+    };
+  }, [clearLocalSession]);
+
+  // Silent server-session health check (outside /login and /signup): prevents half-logged-in
+  // zombie state if the httpOnly cookie expired or was revoked from another device.
+  const checkedSessionUidRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (loading || !firebaseUser) {
+      checkedSessionUidRef.current = null;
+      return;
+    }
+    if (typeof window === "undefined") return;
+    const p = window.location.pathname;
+    if (p.startsWith("/login") || p.startsWith("/signup") || p.startsWith("/verify-email")) return;
+    if (checkedSessionUidRef.current === firebaseUser.uid) return;
+    checkedSessionUidRef.current = firebaseUser.uid;
+
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch("/api/auth/session", { credentials: "same-origin", cache: "no-store" });
+        if (!res.ok || cancelled) return;
+        const data = (await res.json().catch(() => null)) as { authenticated?: boolean } | null;
+        if (data && data.authenticated === false && !cancelled) {
+          await clearLocalSession();
+        }
+      } catch {
+        /* ignore transient network errors */
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [loading, firebaseUser, clearLocalSession]);
 
   const refreshClaims = useCallback(async (): Promise<UserRole> => {
     if (!firebaseReady()) return "participant";
@@ -149,12 +231,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       loading,
       notConfigured,
       signOut,
+      signOutEverywhere,
       refreshClaims,
       refreshUser: async () => {
         await refreshClaims();
       },
     }),
-    [firebaseUser, user, userLoaded, role, loading, notConfigured, signOut, refreshClaims]
+    [firebaseUser, user, userLoaded, role, loading, notConfigured, signOut, signOutEverywhere, refreshClaims]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

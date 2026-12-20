@@ -301,6 +301,11 @@ export function route<B = undefined, P = Record<string, string>>(
 
       let user: SessionUser | null = null;
       if (mode !== "none") {
+        // Pre-auth per-IP flood guard so unauthenticated spam cannot exhaust Auth Admin quota.
+        if (opts.rateLimit !== false) {
+          const preRl = await enforceRateLimit(req, "preauth-ip", 240, 60, ip, requestId);
+          if (!preRl.ok) return preRl.response;
+        }
         user = await resolveUser(req);
         if (!user && mode !== "optional") throw Errors.unauthorized();
         if (user) {

@@ -2,7 +2,7 @@ import { z } from "zod";
 import { adminAuth, adminDb } from "@/lib/firebase/admin";
 import { COLLECTIONS } from "@/lib/firebase/collections";
 import { isRealValue, publicEnv } from "@/lib/env";
-import { Errors, route } from "@/lib/server/api";
+import { Errors, enforceRateLimit, route } from "@/lib/server/api";
 
 const Body = z.object({
   identifier: z.string().trim().min(2).max(120),
@@ -16,7 +16,7 @@ const Body = z.object({
  */
 export const POST = route(
   { auth: "none", body: Body, rateLimit: { limit: 15, windowSec: 60, name: "resolve-identifier" } },
-  async ({ body }) => {
+  async ({ body, req }) => {
     const raw = body.identifier.trim();
     const invalidCreds = () => Errors.unauthorized("Invalid username or password.");
 
@@ -29,6 +29,10 @@ export const POST = route(
     if (!/^[a-z0-9_]{3,20}$/.test(username)) {
       throw invalidCreds();
     }
+
+    // Secondary per-username rate limit to block distributed credential stuffing across IPs.
+    const userRl = await enforceRateLimit(req, "resolve-identifier-user", 10, 900, username);
+    if (!userRl.ok) return userRl.response;
 
     const db = adminDb();
     const lock = await db.collection(COLLECTIONS.USERNAMES).doc(username).get();

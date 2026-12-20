@@ -9,7 +9,7 @@ function normalizeUsernameInput(raw: string): string {
 }
 
 export const GET = route(
-  { auth: "none", rateLimit: { limit: 60, windowSec: 60, name: "check-username" } },
+  { auth: "none", rateLimit: { limit: 30, windowSec: 60, name: "check-username" } },
   async ({ req }) => {
     const raw = req.nextUrl.searchParams.get("username") ?? "";
     const username = normalizeUsernameInput(raw);

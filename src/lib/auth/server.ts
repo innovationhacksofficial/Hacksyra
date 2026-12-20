@@ -44,6 +44,19 @@ export async function createSessionCookieFromIdToken(idToken: string): Promise<{
     (err as Error & { code?: string }).code = "recent_login_required";
     throw err;
   }
+  const rec = await adminAuth().getUser(decoded.uid);
+  if (rec.disabled) {
+    const err = new Error("account_suspended");
+    (err as Error & { code?: string }).code = "account_suspended";
+    throw err;
+  }
+  const userSnap = await adminDb().collection(COLLECTIONS.USERS).doc(decoded.uid).get().catch(() => null);
+  const userDoc = userSnap?.data() as { isBanned?: boolean; isActive?: boolean } | undefined;
+  if (userDoc?.isBanned || userDoc?.isActive === false) {
+    const err = new Error("account_suspended");
+    (err as Error & { code?: string }).code = "account_suspended";
+    throw err;
+  }
   const cookie = await adminAuth().createSessionCookie(idToken, { expiresIn: SESSION_MAX_AGE_SEC * 1000 });
   return {
     cookie,
@@ -53,7 +66,8 @@ export async function createSessionCookieFromIdToken(idToken: string): Promise<{
       emailVerified: Boolean(decoded.email_verified),
       name: decoded.name as string | undefined,
       picture: decoded.picture,
-      role: normalizeRole(decoded.role),
+      role: normalizeRole(rec.customClaims?.role ?? decoded.role),
+      iatMs: typeof decoded.iat === "number" ? decoded.iat * 1000 : undefined,
     },
   };
 }
@@ -72,6 +86,7 @@ export async function getSessionUser(): Promise<SessionUser | null> {
       name: d.name as string | undefined,
       picture: d.picture,
       role: normalizeRole(d.role),
+      iatMs: typeof d.iat === "number" ? d.iat * 1000 : undefined,
     };
   } catch {
     return null;

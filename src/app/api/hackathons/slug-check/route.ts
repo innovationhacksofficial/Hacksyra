@@ -10,7 +10,7 @@ const Query = z.object({
 });
 
 export const GET = route(
-  { auth: "optional", body: Query, rateLimit: { limit: 60, windowSec: 60, name: "slug-check" } },
+  { auth: "optional", body: Query, rateLimit: { limit: 30, windowSec: 60, name: "slug-check" } },
   async ({ body }) => {
     const clean = slugify(body.slug);
     if (!isValidSlug(clean)) {
