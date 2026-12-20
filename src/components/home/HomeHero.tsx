@@ -272,6 +272,7 @@ export function HomeHero() {
             <div className="flex flex-col items-start hero-rise hero-rise-1">
               <Link
                 href={hostHref}
+                prefetch={firebaseUser ? undefined : false}
                 className="group relative overflow-hidden inline-flex flex-wrap items-center gap-x-2.5 gap-y-1.5 px-4 sm:px-5 py-2 sm:py-2.5 rounded-2xl sm:rounded-full text-white shadow-[0_12px_28px_-8px_rgba(0,71,255,0.58),inset_0_1px_0_rgba(255,255,255,0.38)] hover:shadow-[0_16px_34px_-8px_rgba(0,71,255,0.72)] hover:-translate-y-0.5 active:scale-[0.985] transition-[transform,box-shadow] duration-200 ring-1 ring-inset ring-white/25 before:content-[''] before:pointer-events-none before:absolute before:inset-y-0 before:-left-1/3 before:w-1/3 before:-skew-x-12 before:bg-gradient-to-r before:from-transparent before:via-white/25 before:to-transparent before:transition-transform before:duration-700 hover:before:translate-x-[420%]"
                 style={{
                   background: "linear-gradient(90deg, #0047FF 0%, #0066FF 55%, #00AEEF 100%)",
@@ -353,6 +354,7 @@ export function HomeHero() {
 
               <Link
                 href={hostHref}
+                prefetch={firebaseUser ? undefined : false}
                 className="group inline-flex items-center justify-center gap-2 h-[48px] xl:h-[52px] px-6 sm:px-7 rounded-full font-jakarta font-bold text-[14.5px] xl:text-[15px] text-[#050B2C] bg-white/95 border-[1.5px] border-[#0066FF]/65 hover:border-[#0047FF] hover:text-[#0047FF] hover:bg-[#F5F8FF] shadow-[0_5px_16px_-8px_rgba(5,11,44,0.12)] hover:-translate-y-0.5 active:scale-[0.98] transition-[transform,border-color,color,background-color,box-shadow] duration-200"
               >
                 <Plus size={16} strokeWidth={2.4} className="text-[#0047FF] shrink-0 transition-transform duration-200 group-hover:rotate-90" />

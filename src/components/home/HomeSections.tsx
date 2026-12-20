@@ -342,7 +342,7 @@ export function FaqAndFinalCta() {
             <Link href="/hackathons" className="btn bg-white text-[#1565D8] hover:bg-blue-50 px-6 py-3 font-bold rounded-full shadow-md hover:-translate-y-0.5 transition-all">
               Explore Hackathons
             </Link>
-            <Link href={hostHref} className="btn bg-[#0B3E86] text-white border border-white/30 hover:bg-[#082D62] px-6 py-3 font-bold rounded-full shadow-md hover:-translate-y-0.5 transition-all">
+            <Link href={hostHref} prefetch={firebaseUser ? undefined : false} className="btn bg-[#0B3E86] text-white border border-white/30 hover:bg-[#082D62] px-6 py-3 font-bold rounded-full shadow-md hover:-translate-y-0.5 transition-all">
               <Rocket size={16} /> Host a Hackathon
             </Link>
           </div>

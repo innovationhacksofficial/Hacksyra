@@ -194,6 +194,7 @@ export function SiteHeader() {
             ) : (
               <Link
                 href={hostHref}
+                prefetch={firebaseUser ? undefined : false}
                 className="relative overflow-hidden hidden lg:inline-flex items-center justify-center gap-1.5 h-10 px-5 rounded-full bg-white text-[#0047FF] hover:bg-[#E3EEFF]/60 border-[1.5px] border-[#0066FF] hover:border-[#0047FF] text-[13.5px] font-bold whitespace-nowrap shrink-0 shadow-[0_4px_14px_-8px_rgba(0,71,255,0.28)] hover:shadow-[0_8px_20px_-6px_rgba(0,71,255,0.32)] hover:-translate-y-0.5 active:scale-[0.98] transition-[transform,background-color,border-color,box-shadow] duration-200"
               >
                 <Plus size={15} strokeWidth={2.5} className="shrink-0" />
@@ -387,12 +388,14 @@ export function SiteHeader() {
               <div className="flex items-center gap-1 sm:gap-2">
                 <Link
                   href="/login"
+                  prefetch={false}
                   className="inline-flex items-center px-2 sm:px-3.5 h-9 sm:h-10 rounded-full text-[12.5px] sm:text-[14px] font-bold text-[#050B2C] hover:text-[#0047FF] hover:bg-[#F5F8FF] transition-colors duration-150 whitespace-nowrap"
                 >
                   Log in
                 </Link>
                 <Link
                   href="/signup"
+                  prefetch={false}
                   className="relative overflow-hidden inline-flex items-center gap-1.5 px-3 sm:px-5 h-9 sm:h-10 rounded-full bg-gradient-to-r from-[#0047FF] via-[#0066FF] to-[#009DFF] hover:from-[#003BE0] hover:via-[#0055EE] hover:to-[#008CE6] text-white text-[12.5px] sm:text-[14px] font-bold shadow-[0_8px_20px_-6px_rgba(0,71,255,0.55),inset_0_1px_0_rgba(255,255,255,0.3)] hover:shadow-[0_12px_26px_-6px_rgba(0,71,255,0.7)] hover:-translate-y-0.5 active:scale-[0.97] transition-[transform,box-shadow] duration-200 whitespace-nowrap before:content-[''] before:pointer-events-none before:absolute before:inset-y-0 before:-left-1/3 before:w-1/3 before:-skew-x-12 before:bg-gradient-to-r before:from-transparent before:via-white/30 before:to-transparent before:transition-transform before:duration-500 hover:before:translate-x-[420%]"
                 >
                   <UserPlus size={14} className="hidden xs:inline" />
@@ -437,6 +440,7 @@ export function SiteHeader() {
             ) : (
               <Link
                 href={hostHref}
+                prefetch={firebaseUser ? undefined : false}
                 className="shrink-0 inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-gradient-to-r from-[#EEF4FF] to-[#E0F2FE] text-[#1565D8] border border-[#B3D1FF] text-xs font-bold"
               >
                 <Plus size={12} />

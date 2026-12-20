@@ -142,7 +142,7 @@ function parsePrizePerks(p: EmbeddedPrize, currency: string): { text: string; ba
       }
     }
   }
-  const genericNames = /^(1st|2nd|3rd|first|second|third)(\s+place)?(\s+prize)?$/i;
+  const genericNames = /^(1st|2nd|3rd|4th|5th|first|second|third|fourth|fifth)(\s+place)?(\s+prize)?$/i;
   if (p.name.trim() && (!genericNames.test(p.name.trim()) || rows.length === 0)) {
     if (!rows.some((r) => r.text.toLowerCase() === p.name.trim().toLowerCase())) {
       rows.unshift({ text: p.name.trim(), badge: p.sponsorName || undefined });
@@ -151,11 +151,15 @@ function parsePrizePerks(p: EmbeddedPrize, currency: string): { text: string; ba
   return rows.slice(0, 4);
 }
 
-function PodiumTrophyArt({ tone, elevated = false }: { tone: "gold" | "silver" | "bronze" | "blue"; elevated?: boolean }) {
-  const imageMap: Partial<Record<"gold" | "silver" | "bronze" | "blue", { src: string; alt: string; glow: string }>> = {
-    gold: { src: "/prizes/1st-prize.webp", alt: "1st Prize Trophy", glow: "rgba(251,191,36,0.42)" },
-    silver: { src: "/prizes/2nd-prize.webp", alt: "2nd Prize Trophy", glow: "rgba(59,130,246,0.36)" },
-    bronze: { src: "/prizes/3rd-prize.webp", alt: "3rd Prize Trophy", glow: "rgba(234,88,12,0.34)" },
+type TrophyTone = "gold" | "silver" | "bronze" | "green" | "purple" | "blue";
+
+function PodiumTrophyArt({ tone, elevated = false }: { tone: TrophyTone; elevated?: boolean }) {
+  const imageMap: Partial<Record<TrophyTone, { src: string; alt: string; glow: string; blend?: boolean }>> = {
+    gold: { src: "/prizes/1st-prize.webp", alt: "1st Prize Trophy", glow: "rgba(251,191,36,0.42)", blend: true },
+    silver: { src: "/prizes/2nd-prize.webp", alt: "2nd Prize Trophy", glow: "rgba(59,130,246,0.36)", blend: true },
+    bronze: { src: "/prizes/3rd-prize.webp", alt: "3rd Prize Trophy", glow: "rgba(234,88,12,0.34)", blend: true },
+    green: { src: "/prizes/4th-prize.webp", alt: "4th Prize Trophy", glow: "rgba(16,185,129,0.42)", blend: false },
+    purple: { src: "/prizes/5th-prize.webp", alt: "5th Prize Trophy", glow: "rgba(168,85,247,0.42)", blend: false },
   };
   const trophyImg = imageMap[tone];
   if (trophyImg) {
@@ -172,7 +176,9 @@ function PodiumTrophyArt({ tone, elevated = false }: { tone: "gold" | "silver" |
         <img
           src={trophyImg.src}
           alt={trophyImg.alt}
-          className="relative w-full h-full object-contain mix-blend-multiply drop-shadow-[0_14px_22px_rgba(15,23,42,0.16)]"
+          className={`relative w-full h-full object-contain ${
+            trophyImg.blend ? "mix-blend-multiply " : ""
+          }drop-shadow-[0_14px_22px_rgba(15,23,42,0.16)]`}
         />
       </div>
     );
@@ -181,6 +187,8 @@ function PodiumTrophyArt({ tone, elevated = false }: { tone: "gold" | "silver" |
     gold: { gradA: "#FEF08A", gradB: "#F59E0B", gradC: "#92400E", leaf: "#FBBF24", glow: "rgba(251,191,36,0.45)" },
     silver: { gradA: "#F1F5F9", gradB: "#94A3B8", gradC: "#334155", leaf: "#93C5FD", glow: "rgba(59,130,246,0.45)" },
     bronze: { gradA: "#FDBA74", gradB: "#EA580C", gradC: "#7C2D12", leaf: "#FB923C", glow: "rgba(234,88,12,0.4)" },
+    green: { gradA: "#6EE7B7", gradB: "#10B981", gradC: "#065F46", leaf: "#34D399", glow: "rgba(16,185,129,0.42)" },
+    purple: { gradA: "#D8B4FE", gradB: "#9333EA", gradC: "#581C87", leaf: "#C084FC", glow: "rgba(168,85,247,0.42)" },
     blue: { gradA: "#BAE6FD", gradB: "#1565D8", gradC: "#1E3A8A", leaf: "#38BDF8", glow: "rgba(21,101,216,0.45)" },
   }[tone];
   const gid = `trophy-${tone}`;
@@ -252,8 +260,18 @@ function PodiumPrizeCard({
   hostLogo?: string;
   elevated?: boolean;
 }) {
-  const tone: "gold" | "silver" | "bronze" | "blue" =
-    rankNum === 1 ? "gold" : rankNum === 2 ? "silver" : rankNum === 3 ? "bronze" : "blue";
+  const tone: TrophyTone =
+    rankNum === 1
+      ? "gold"
+      : rankNum === 2
+        ? "silver"
+        : rankNum === 3
+          ? "bronze"
+          : rankNum === 4
+            ? "green"
+            : rankNum === 5
+              ? "purple"
+              : "blue";
 
   const styles = {
     gold: {
@@ -289,6 +307,28 @@ function PodiumPrizeCard({
       iconChip: "bg-orange-100 text-orange-700 border-orange-300",
       badgePill: "bg-orange-100 text-orange-800 border border-orange-200",
     },
+    green: {
+      pill: "bg-gradient-to-r from-emerald-600 to-green-500 text-white border-emerald-400 shadow-[0_8px_20px_-6px_rgba(16,185,129,0.5)]",
+      frame: "bg-gradient-to-b from-white via-emerald-50/45 to-green-50/85 border-emerald-300 border-b-emerald-600 shadow-[0_20px_44px_-14px_rgba(16,185,129,0.22)] hover:shadow-[0_26px_52px_-12px_rgba(16,185,129,0.34)]",
+      glowTop: "from-emerald-200/45 via-green-100/20 to-transparent",
+      rankText: "from-emerald-700 via-emerald-600 to-green-600",
+      subRank: "text-emerald-700/80",
+      boxBorder: "border-emerald-200/90 bg-white/85 shadow-inner",
+      rowAccent: "bg-white border-emerald-200/70 hover:border-emerald-400 shadow-xs",
+      iconChip: "bg-emerald-100 text-emerald-700 border-emerald-300",
+      badgePill: "bg-emerald-100 text-emerald-800 border border-emerald-200",
+    },
+    purple: {
+      pill: "bg-gradient-to-r from-purple-700 to-fuchsia-600 text-white border-purple-400 shadow-[0_8px_20px_-6px_rgba(147,51,234,0.5)]",
+      frame: "bg-gradient-to-b from-white via-purple-50/45 to-fuchsia-50/80 border-purple-300 border-b-purple-600 shadow-[0_20px_44px_-14px_rgba(147,51,234,0.22)] hover:shadow-[0_26px_52px_-12px_rgba(147,51,234,0.34)]",
+      glowTop: "from-purple-200/45 via-fuchsia-100/20 to-transparent",
+      rankText: "from-purple-700 via-purple-600 to-fuchsia-600",
+      subRank: "text-purple-700/80",
+      boxBorder: "border-purple-200/90 bg-white/85 shadow-inner",
+      rowAccent: "bg-white border-purple-200/70 hover:border-purple-400 shadow-xs",
+      iconChip: "bg-purple-100 text-purple-700 border-purple-300",
+      badgePill: "bg-purple-100 text-purple-800 border border-purple-200",
+    },
     blue: {
       pill: "bg-gradient-to-r from-[#1565D8] to-indigo-600 text-white border-blue-400 shadow-[0_8px_20px_-6px_rgba(21,101,216,0.45)]",
       frame: "bg-gradient-to-b from-white via-indigo-50/45 to-[#EEF4FF]/85 border-[#93C5FD] border-b-[#1565D8] shadow-[0_20px_44px_-14px_rgba(21,101,216,0.22)] hover:shadow-[0_26px_52px_-12px_rgba(21,101,216,0.34)]",
@@ -311,9 +351,13 @@ function PodiumPrizeCard({
         ? "2ND PRIZE"
         : rankNum === 3
           ? "3RD PRIZE"
-          : prize.rank
-            ? `${rankNum}TH PRIZE`
-            : "SPECIAL PRIZE";
+          : rankNum === 4
+            ? "4TH PRIZE"
+            : rankNum === 5
+              ? "5TH PRIZE"
+              : prize.rank
+                ? `${rankNum}TH PRIZE`
+                : "SPECIAL PRIZE";
 
   const perkRows = parsePrizePerks(prize, currency);
   const rowIcons = [Trophy, Award, Gift, Award];
@@ -452,7 +496,15 @@ function Prizes3DShowcase({
       </div>
 
       {extras.length > 0 && (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+        <div
+          className={`grid grid-cols-1 gap-5 ${
+            extras.length === 1
+              ? "max-w-md mx-auto"
+              : extras.length === 2
+                ? "sm:grid-cols-2 max-w-3xl lg:max-w-4xl mx-auto"
+                : "sm:grid-cols-2 lg:grid-cols-3"
+          }`}
+        >
           {extras.map((p, idx) => (
             <PodiumPrizeCard
               key={p.id}

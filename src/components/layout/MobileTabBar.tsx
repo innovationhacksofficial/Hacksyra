@@ -68,6 +68,7 @@ export function MobileTabBar() {
                 <Link
                   key={tab.label}
                   href={targetHref}
+                  prefetch={targetHref.startsWith("/login") || targetHref.startsWith("/signup") ? false : undefined}
                   className="flex flex-col items-center justify-center pb-1.5 group"
                 >
                   <span className="-mt-5 w-12 h-12 rounded-2xl bg-gradient-to-br from-[#1565D8] to-[#0284C7] text-white shadow-brand flex items-center justify-center ring-4 ring-white group-active:scale-95 transition-transform duration-150">
@@ -82,6 +83,7 @@ export function MobileTabBar() {
               <Link
                 key={tab.label}
                 href={targetHref}
+                prefetch={targetHref.startsWith("/login") || targetHref.startsWith("/signup") ? false : undefined}
                 className={`relative flex flex-col items-center justify-center h-full min-h-[44px] transition-colors duration-150 ${
                   active ? "text-[#1565D8]" : "text-slate-500"
                 }`}

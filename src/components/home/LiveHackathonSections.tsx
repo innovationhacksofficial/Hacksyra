@@ -454,6 +454,7 @@ export function LiveHackathonSections() {
                 )}
                 <Link
                   href={firebaseUser ? "/organizer/create" : "/signup?role=organizer&next=/organizer/create"}
+                  prefetch={firebaseUser ? undefined : false}
                   className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-gradient-to-r from-[#1A5CFF] to-[#0284C7] text-white text-xs font-bold shadow-sm hover:-translate-y-0.5 transition-all"
                 >
                   <Plus size={14} /> Host a Hackathon
