@@ -108,7 +108,7 @@ function HorizontalHackathonRow({
   }[pill.tone];
 
   return (
-    <article className="group relative bg-white rounded-2xl border border-slate-200 hover:border-[#1565D8]/60 shadow-xs hover:shadow-md transition-all overflow-hidden">
+    <article className="group relative bg-white rounded-[28px] border border-slate-200 hover:border-[#1565D8]/60 shadow-xs hover:shadow-md transition-all overflow-hidden">
       <div
         className={`absolute left-0 top-0 bottom-0 w-1.5 ${
           pill.tone === "emerald"
@@ -526,12 +526,12 @@ export function HackathonsDiscovery() {
               placeholder="Search by hackathon title, tech stack, city, or keyword..."
               value={queryText}
               onChange={(e) => setQueryText(e.target.value)}
-              className="w-full h-12 pl-11 pr-4 rounded-xl bg-white border border-slate-300 focus:border-[#1565D8] focus:ring-2 focus:ring-[#1565D8]/20 text-sm text-slate-900 placeholder:text-slate-400 shadow-xs outline-none transition-all"
+              className="w-full h-12 pl-12 pr-5 rounded-full bg-white border border-slate-300 focus:border-[#1565D8] focus:ring-2 focus:ring-[#1565D8]/20 text-sm text-slate-900 placeholder:text-slate-400 shadow-xs outline-none transition-all"
             />
           </div>
           <button
             type="submit"
-            className="h-12 px-7 rounded-xl bg-gradient-to-r from-[#1565D8] to-[#0284C7] hover:from-[#1254B8] hover:to-[#0369A1] text-white font-bold text-sm shadow-md hover:shadow-lg transition-all inline-flex items-center justify-center gap-2 shrink-0 cursor-pointer"
+            className="h-12 px-8 rounded-full bg-gradient-to-r from-[#1565D8] to-[#0284C7] hover:from-[#1254B8] hover:to-[#0369A1] text-white font-bold text-sm shadow-md hover:shadow-lg transition-all inline-flex items-center justify-center gap-2 shrink-0 cursor-pointer"
           >
             <Search size={16} /> Search
           </button>

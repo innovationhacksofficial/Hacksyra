@@ -303,17 +303,22 @@ export function FaqAndFinalCta() {
             {FAQS.map((item, idx) => {
               const open = openIdx === idx;
               return (
-                <div key={item.q} className="card overflow-hidden">
+                <div
+                  key={item.q}
+                  className={`card overflow-hidden transition-[border-radius,border-color,box-shadow] duration-200 ${
+                    open ? "!rounded-[32px]" : "!rounded-full"
+                  }`}
+                >
                   <button
                     type="button"
                     aria-expanded={open}
                     onClick={() => setOpenIdx(open ? null : idx)}
-                    className="w-full px-5 py-4 text-left flex items-center justify-between gap-4 font-display font-bold text-sm sm:text-base text-slate-900 hover:bg-slate-50/70 transition-colors"
+                    className="w-full px-6 py-4 text-left flex items-center justify-between gap-4 font-display font-bold text-sm sm:text-base text-slate-900 hover:bg-slate-50/70 transition-colors"
                   >
                     <span>{item.q}</span>
                     <ChevronDown size={18} className={`text-slate-400 shrink-0 transition-transform ${open ? "rotate-180 text-[#1565D8]" : ""}`} />
                   </button>
-                  {open && <div className="px-5 pb-4 text-xs sm:text-sm text-slate-600 leading-relaxed">{item.a}</div>}
+                  {open && <div className="px-6 pb-5 text-xs sm:text-sm text-slate-600 leading-relaxed">{item.a}</div>}
                 </div>
               );
             })}
@@ -321,7 +326,7 @@ export function FaqAndFinalCta() {
         </div>
 
         {/* Final CTA */}
-        <div className="rounded-3xl bg-gradient-to-br from-[#1565D8] via-[#1359C2] to-[#0B3E86] p-8 sm:p-12 text-white flex flex-col lg:flex-row items-start lg:items-center justify-between gap-6 shadow-2xl">
+        <div className="rounded-[36px] bg-gradient-to-br from-[#1565D8] via-[#1359C2] to-[#0B3E86] p-8 sm:p-12 text-white flex flex-col lg:flex-row items-start lg:items-center justify-between gap-6 shadow-2xl">
           <div className="space-y-2 max-w-2xl">
             <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-blue-100">
               <Trophy size={14} /> Ready to build or host?

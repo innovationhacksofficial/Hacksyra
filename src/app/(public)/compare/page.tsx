@@ -232,7 +232,7 @@ export default function ComparePage() {
 
       {/* Comparison Matrix */}
       <section className="container-app py-10 sm:py-14 space-y-6">
-        <div className="overflow-x-auto rounded-3xl border border-[#DCE9FF] bg-white shadow-[0_8px_30px_-14px_rgba(0,71,255,0.16)]">
+        <div className="overflow-x-auto rounded-[28px] border border-[#DCE9FF] bg-white shadow-[0_8px_30px_-14px_rgba(0,71,255,0.16)]">
           <table className="w-full min-w-[780px] text-left border-collapse">
             <thead>
               <tr className="bg-[#F5F8FF] border-b border-[#DCE9FF] text-xs font-extrabold uppercase tracking-wider text-[#050B2C]">
