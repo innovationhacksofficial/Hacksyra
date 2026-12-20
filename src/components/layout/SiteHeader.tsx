@@ -124,7 +124,7 @@ export function SiteHeader() {
           {/* Brand */}
           <Link href="/" className="flex items-center gap-2 sm:gap-2.5 group shrink-0">
             <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-white border border-slate-200 shadow-xs flex items-center justify-center p-1 group-hover:scale-105 group-hover:border-[#1565D8]/40 transition-all">
-              <Image src="/logos/ih_logo.png" alt="Innovation Hacks" width={32} height={32} className="w-full h-full object-contain" priority />
+              <Image src="/logos/ih_logo.png" alt="Innovation Hacks" width={32} height={32} className="w-full h-full object-contain" />
             </div>
             <div className="flex flex-col">
               <span className="font-display font-bold text-base sm:text-xl tracking-tight text-slate-900 leading-none">

@@ -31,6 +31,8 @@ export default function AdminHackathonsPage() {
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return (list ?? []).filter((h) => {
+      // Hide empty auto-created "Untitled draft" shells from Super Admin view
+      if (h.status === "draft" && !(h.name || "").trim()) return false;
       if (statusFilter !== "all" && h.status !== statusFilter) return false;
       if (q && !`${h.name} ${h.slug} ${h.organizerName}`.toLowerCase().includes(q)) return false;
       return true;

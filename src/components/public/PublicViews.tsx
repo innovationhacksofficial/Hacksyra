@@ -26,7 +26,8 @@ import {
 } from "lucide-react";
 import { api } from "@/lib/api-client";
 import { useAuth } from "@/components/providers/AuthProvider";
-import { usePlatformStats } from "@/lib/data/hooks";
+import { DEFAULT_LISTING_FEE_PAISE, usePlatformSettings, usePlatformStats } from "@/lib/data/hooks";
+import { formatMoney } from "@/lib/domain/money";
 import { AnimatedNumber, Button, Input, Select, Textarea, useToast } from "@/components/ui";
 
 const SUPPORT_EMAIL = "support@innovationhacks.in";
@@ -179,6 +180,9 @@ export function ContactClient() {
 
 export function PricingClient() {
   const { firebaseUser } = useAuth();
+  const { data: settings } = usePlatformSettings();
+  const feePaise = settings?.listingFeeInPaise ?? DEFAULT_LISTING_FEE_PAISE;
+  const isFreeListing = feePaise === 0;
   const hostHref = firebaseUser ? "/organizer/create" : "/signup?role=organizer&next=/organizer/create";
 
   return (
@@ -186,10 +190,14 @@ export function PricingClient() {
       <div className="text-center max-w-3xl mx-auto space-y-3">
         <span className="section-tag">Transparent Pricing</span>
         <h1 className="font-display font-bold text-3xl sm:text-5xl text-slate-900 tracking-tight">
-          Free for builders. Zero cost to host.
+          {isFreeListing
+            ? "Free for builders. Zero cost to host."
+            : "Free for builders. Simple listing for organizers."}
         </h1>
         <p className="text-slate-600 text-sm sm:text-base">
-          Participants join hackathons, build teams, submit projects, and earn verifiable certificates for ₹0. Organizers host and publish hackathons live immediately at zero listing cost.
+          {isFreeListing
+            ? "Participants join hackathons, build teams, submit projects, and earn verifiable certificates for ₹0. Organizers host and publish hackathons live immediately at zero listing cost."
+            : `Participants join hackathons, build teams, submit projects, and earn verifiable certificates for ₹0. Organizers pay a one-time ${formatMoney(feePaise)} listing fee per event.`}
         </p>
       </div>
 
@@ -230,13 +238,13 @@ export function PricingClient() {
             <div className="flex items-center justify-between gap-2">
               <span className="badge-blue">Most Popular</span>
               <span className="text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded-full">
-                Instant Live Publish
+                {isFreeListing ? "Instant Live Publish" : "Live Platform Rate"}
               </span>
             </div>
             <div>
               <h2 className="font-display font-bold text-xl text-slate-900">Standard Event Listing</h2>
               <p className="font-display font-extrabold text-3xl text-[#1565D8] mt-2">
-                ₹0{" "}
+                {isFreeListing ? "₹0" : formatMoney(feePaise)}{" "}
                 <span className="text-sm font-normal text-slate-500">one-time / event</span>
               </p>
             </div>
@@ -504,6 +512,9 @@ export function AboutClient() {
 
 export function HostClient() {
   const { firebaseUser } = useAuth();
+  const { data: settings } = usePlatformSettings();
+  const feePaise = settings?.listingFeeInPaise ?? DEFAULT_LISTING_FEE_PAISE;
+  const isFreeListing = feePaise === 0;
   const hostHref = firebaseUser ? "/organizer/create" : "/signup?role=organizer&next=/organizer/create";
 
   const features = [
@@ -525,7 +536,9 @@ export function HostClient() {
           Host a Hackathon from Draft to Certificates in Minutes
         </h1>
         <p className="text-slate-600 text-base sm:text-lg leading-relaxed">
-          Build your hackathon step by step, publish live immediately at zero listing cost, and unlock registrations, QR check-in, judging, and payouts.
+          {isFreeListing
+            ? "Build your hackathon step by step, publish live immediately at zero listing cost, and unlock registrations, QR check-in, judging, and payouts."
+            : `Build your hackathon step by step, publish with a one-time ${formatMoney(feePaise)} listing fee via Razorpay, and unlock registrations, QR check-in, judging, and payouts.`}
         </p>
         <div className="flex flex-wrap justify-center gap-3 pt-2">
           <Button size="lg" href={hostHref} rightIcon={<ArrowRight size={17} />}>
@@ -559,7 +572,9 @@ export function HostClient() {
           </div>
           <h2 className="font-display font-bold text-2xl sm:text-3xl">Ready to launch your next hackathon?</h2>
           <p className="text-sm text-blue-100">
-            Launch at zero cost and reach developers, students, and innovators across India and globally.
+            {isFreeListing
+              ? "Launch at zero cost and reach developers, students, and innovators across India and globally."
+              : `One-time ${formatMoney(feePaise)} listing fee — reach developers, students, and innovators across India and globally.`}
           </p>
         </div>
         <div className="flex flex-wrap gap-3 shrink-0">

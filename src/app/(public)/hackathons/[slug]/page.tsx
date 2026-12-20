@@ -135,11 +135,6 @@ export default async function HackathonPage({ params }: { params: Promise<{ slug
           />
         </div>
       </div>
-      {h && (
-        <noscript>
-          {ssrSnapshot}
-        </noscript>
-      )}
       <Suspense fallback={ssrSnapshot ?? <div className="container-app py-10 text-sm text-slate-500">Loading hackathon...</div>}>
         <HackathonDetailClient slug={slug} />
       </Suspense>

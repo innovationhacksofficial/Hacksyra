@@ -832,7 +832,6 @@ export function HackathonDetailClient({ slug }: { slug: string }) {
                     src={h.coverImage}
                     alt={h.name}
                     fill
-                    priority
                     sizes="(max-width: 1024px) 100vw, 66vw"
                     className="object-contain"
                   />
