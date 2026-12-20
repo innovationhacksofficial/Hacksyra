@@ -269,7 +269,7 @@ const FAQS = [
   },
   {
     q: "How can I organize a hackathon?",
-    a: "Anyone can launch a live hackathon at ₹0 listing cost across 8 autosaved steps—covering dates, rules, prizes, judging panels, starter kit emails, and free or Razorpay-powered tickets.",
+    a: "Anyone can build and publish a live hackathon across 8 autosaved steps—covering dates, rules, prizes, judging panels, starter kit emails, and free or Razorpay-powered tickets.",
   },
   {
     q: "Can colleges host hackathons on HACKSYRA?",

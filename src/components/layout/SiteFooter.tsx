@@ -167,20 +167,6 @@ export function SiteFooter() {
             </a>
           </div>
 
-          <nav aria-label="Footer discovery links" className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1.5 text-[11px] text-slate-500">
-            <Link href="/hackathons/discover/online-hackathons" className="hover:text-[#1565D8] transition-colors">Online Hackathons</Link>
-            <span aria-hidden="true">·</span>
-            <Link href="/hackathons/discover/ai-hackathons" className="hover:text-[#1565D8] transition-colors">AI Hackathons</Link>
-            <span aria-hidden="true">·</span>
-            <Link href="/hackathons/discover/free-hackathons" className="hover:text-[#1565D8] transition-colors">Free Hackathons</Link>
-            <span aria-hidden="true">·</span>
-            <Link href="/hackathons/discover/india" className="hover:text-[#1565D8] transition-colors">Hackathons in India</Link>
-            <span aria-hidden="true">·</span>
-            <Link href="/hackathons/discover/student-hackathons" className="hover:text-[#1565D8] transition-colors">Student Hackathons</Link>
-            <span aria-hidden="true">·</span>
-            <Link href="/llms.txt" className="hover:text-[#1565D8] transition-colors">llms.txt</Link>
-          </nav>
-
           <nav aria-label="Footer quick links" className="flex flex-wrap items-center justify-center gap-2">
             <Link
               href="/privacy"

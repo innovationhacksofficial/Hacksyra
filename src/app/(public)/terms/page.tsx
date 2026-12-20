@@ -29,7 +29,7 @@ export default function TermsPage() {
         <section className="space-y-2">
           <h2 className="font-display font-bold text-lg text-slate-900">2. Hosting &amp; Listing Review</h2>
           <p>
-            Organizers can publish hackathons live immediately at ₹0 listing cost across the 8-step builder. Organizers must honor announced prize pools, eligibility criteria, timelines, and participant refund policies. Administrators may suspend or remove events that violate platform policies or involve fraud.
+            Organizers can publish hackathons across the 8-step builder, subject to any listing fee shown on the Pricing page. Organizers must honor announced prize pools, eligibility criteria, timelines, and participant refund policies. Administrators may suspend or remove events that violate platform policies or involve fraud.
           </p>
         </section>
 

@@ -10,6 +10,8 @@ import {
   SUPPORT_EMAIL,
   getSiteUrl,
 } from "@/lib/seo";
+import { getListingFeePaise } from "@/lib/server/payments";
+import { formatMoney } from "@/lib/domain/money";
 import { RESOURCE_ARTICLES } from "@/lib/content/resources";
 import { DISCOVERY_HUBS } from "@/lib/content/discovery-hubs";
 
@@ -17,6 +19,8 @@ export const dynamic = "force-dynamic";
 
 export async function GET() {
   const base = getSiteUrl();
+  const listingFeePaise = await getListingFeePaise().catch(() => 0);
+  const listingFeeSentence = listingFeePaise > 0 ? "A one-time listing fee of " + formatMoney(listingFeePaise) + " applies per event." : "Listing is currently free (₹0).";
   const sections: string[] = [
     `# ${BRAND_NAME} — Complete Machine-Readable Reference`,
     "",
@@ -34,10 +38,10 @@ export async function GET() {
     `Create a free account at ${base}/signup, browse open events at ${base}/hackathons, click Register Now (solo or team), submit your project while the submission window is open, and receive verifiable certificates after winners are announced.`,
     "",
     "### How can I organize a hackathon?",
-    `Visit ${base}/host and launch an event across 8 autosaved steps: Basics, Details & Rules, Location, Dates & Timeline, Judging Panel, Prizes & Sponsors, Starter Kit email, and Publish. Published events go live immediately at ₹0 listing cost.`,
+    `Visit ${base}/host and launch an event across 8 autosaved steps: Basics, Details & Rules, Location, Dates & Timeline, Judging Panel, Prizes & Sponsors, Starter Kit email, and Publish. ${listingFeeSentence}`,
     "",
     "### Can colleges and universities host hackathons on HACKSYRA?",
-    "Yes. Colleges, student clubs, faculty coordinators, startups, and enterprises can host online, hybrid, or in-person hackathons with zero listing fees, QR check-in tickets, weighted rubrics, and automated verifiable certificates.",
+    "Yes. Colleges, student clubs, faculty coordinators, startups, and enterprises can host online, hybrid, or in-person hackathons with QR check-in tickets, weighted rubrics, and automated verifiable certificates.",
     "",
     "### How do hackathon prizes and payouts work?",
     "Organizers publish cash and non-cash prizes with optional estimated worth. For paid registration tiers processed via Razorpay, a ₹3 flat GST is added at checkout and a 2% platform fee applies (98% ticket revenue settles to the organizer).",

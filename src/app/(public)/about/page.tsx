@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import { AboutClient } from "@/components/public/PublicViews";
-import { Breadcrumbs } from "@/components/common/Breadcrumbs";
 import {
   buildBreadcrumbJsonLd,
   buildWebPageJsonLd,
@@ -47,9 +46,6 @@ export default function AboutPage() {
       {schemas.map((s, i) => (
         <script key={i} type="application/ld+json" dangerouslySetInnerHTML={{ __html: serializeJsonLd(s) }} />
       ))}
-      <div className="container-app pt-6">
-        <Breadcrumbs items={[{ name: "Home", path: "/" }, { name: "About" }]} />
-      </div>
       <AboutClient />
     </>
   );

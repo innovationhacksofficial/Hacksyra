@@ -35,7 +35,7 @@ export const metadata: Metadata = {
     template: "%s | HACKSYRA",
   },
   description:
-    `HACKSYRA by ${PARENT_COMPANY_LEGAL_NAME} is a global hackathon platform. Discover online & global hackathons, build in teams, showcase projects, get judged, and host live hackathons at zero cost.`,
+    `HACKSYRA by ${PARENT_COMPANY_LEGAL_NAME} is a global hackathon platform. Discover online & global hackathons, build in teams, showcase projects, get judged, and host live hackathons in minutes.`,
   applicationName: "HACKSYRA",
   category: "technology",
   classification: "Global Innovation Platform & Hackathon Ecosystem",

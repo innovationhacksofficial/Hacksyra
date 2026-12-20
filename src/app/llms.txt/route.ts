@@ -10,6 +10,8 @@ import {
   getActiveSeoYears,
   getSiteUrl,
 } from "@/lib/seo";
+import { getListingFeePaise } from "@/lib/server/payments";
+import { formatMoney } from "@/lib/domain/money";
 import { RESOURCE_ARTICLES } from "@/lib/content/resources";
 import { DISCOVERY_HUBS } from "@/lib/content/discovery-hubs";
 
@@ -17,6 +19,8 @@ export const dynamic = "force-dynamic";
 
 export async function GET() {
   const base = getSiteUrl();
+  const listingFeePaise = await getListingFeePaise().catch(() => 0);
+  const listingFeeLabel = listingFeePaise > 0 ? formatMoney(listingFeePaise) + " one-time per event" : "₹0 (free listing)";
   const { current, next } = getActiveSeoYears();
 
   const lines: string[] = [
@@ -30,7 +34,7 @@ export async function GET() {
     `- Parent Website: ${PARENT_COMPANY_URL}`,
     `- Support Email: ${SUPPORT_EMAIL}`,
     `- Participant Cost: ₹0 (Free to create profiles, join free hackathons, form teams, submit projects, and receive verified certificates)`,
-    `- Organizer Listing Fee: ₹0 (Publish hackathons live immediately at zero listing cost)`,
+    `- Organizer Listing Fee: ${listingFeeLabel}`,
     `- Paid Ticketing Fee: 2% platform fee on paid Razorpay ticket tiers (98% ticket payout to organizer; ₹3 flat GST added at checkout)`,
     `- Years Covered: Hackathons ${current} & ${next}`,
     `- Verified Credentials: Permanent QR-verifiable certificates at ${base}/verify/{serial}`,

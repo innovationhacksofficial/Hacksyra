@@ -1,12 +1,9 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
-import Link from "next/link";
 import { adminDb, isAdminConfigured } from "@/lib/firebase/admin";
 import { COLLECTIONS } from "@/lib/firebase/collections";
 import { HackathonsDiscovery } from "@/components/hackathons/HackathonsDiscovery";
-import { Breadcrumbs } from "@/components/common/Breadcrumbs";
 import { CardSkeleton } from "@/components/ui";
-import { DISCOVERY_HUBS } from "@/lib/content/discovery-hubs";
 import {
   buildBreadcrumbJsonLd,
   buildItemListJsonLd,
@@ -83,20 +80,6 @@ export default async function HackathonsPage() {
       {schemas.map((s, i) => (
         <script key={i} type="application/ld+json" dangerouslySetInnerHTML={{ __html: serializeJsonLd(s) }} />
       ))}
-      <div className="container-app pt-5 pb-1">
-        <Breadcrumbs items={[{ name: "Home", path: "/" }, { name: "Hackathons" }]} />
-        <div className="flex flex-wrap items-center gap-1.5 mt-3">
-          {DISCOVERY_HUBS.slice(0, 8).map((hub) => (
-            <Link
-              key={hub.slug}
-              href={`/hackathons/discover/${hub.slug}`}
-              className="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-slate-50 border border-slate-200 text-slate-700 hover:border-[#1565D8] hover:bg-[#EEF4FF] hover:text-[#1565D8] transition-colors"
-            >
-              {hub.shortLabel}
-            </Link>
-          ))}
-        </div>
-      </div>
       <Suspense
         fallback={
           <div className="container-app py-10">

@@ -1,11 +1,9 @@
 import { Suspense } from "react";
-import Link from "next/link";
 import type { Metadata } from "next";
 import { adminDb, isAdminConfigured } from "@/lib/firebase/admin";
 import { COLLECTIONS } from "@/lib/firebase/collections";
 import { HackathonDetailClient } from "@/components/hackathons/HackathonDetailClient";
-import { Breadcrumbs } from "@/components/common/Breadcrumbs";
-import { toDate } from "@/lib/domain/dates";
+import { OrbLoader } from "@/components/ui";
 import {
   buildBreadcrumbJsonLd,
   buildHackathonEventJsonLd,
@@ -92,26 +90,6 @@ export default async function HackathonPage({ params }: { params: Promise<{ slug
     { name: hackTitle, path: `/hackathons/${slug}` },
   ]);
 
-  const startStr = h ? toDate(h.startDate)?.toUTCString() : undefined;
-  const closeStr = h ? toDate(h.registrationCloseDate)?.toUTCString() : undefined;
-
-  const ssrSnapshot = h ? (
-    <article className="container-app py-8 space-y-4">
-      <h1 className="font-display font-bold text-3xl text-slate-900">{h.name}</h1>
-      {h.tagline && <p className="text-lg text-slate-600">{h.tagline}</p>}
-      <p className="text-sm text-slate-600">
-        Hosted by <strong>{h.organizerName || "Organizer"}</strong> · Mode: {h.mode}
-        {h.city ? ` · ${h.city}` : ""}
-        {startStr ? ` · Starts ${startStr}` : ""}
-        {closeStr ? ` · Registration closes ${closeStr}` : ""}
-      </p>
-      {h.summary && <p className="text-slate-700 max-w-3xl leading-relaxed">{h.summary}</p>}
-      <Link href={`/hackathons/${slug}/register`} className="btn-primary inline-flex">
-        Register for {h.name}
-      </Link>
-    </article>
-  ) : null;
-
   return (
     <>
       <script
@@ -124,18 +102,7 @@ export default async function HackathonPage({ params }: { params: Promise<{ slug
           dangerouslySetInnerHTML={{ __html: serializeJsonLd(eventSchema) }}
         />
       )}
-      <div className="bg-white border-b border-slate-100">
-        <div className="container-app py-2.5">
-          <Breadcrumbs
-            items={[
-              { name: "Home", path: "/" },
-              { name: "Hackathons", path: "/hackathons" },
-              { name: hackTitle },
-            ]}
-          />
-        </div>
-      </div>
-      <Suspense fallback={ssrSnapshot ?? <div className="container-app py-10 text-sm text-slate-500">Loading hackathon...</div>}>
+      <Suspense fallback={<OrbLoader fullScreen size="md" label="Loading Hackathon..." />}>
         <HackathonDetailClient slug={slug} />
       </Suspense>
     </>

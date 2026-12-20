@@ -122,7 +122,7 @@ export const DISCOVERY_HUBS: DiscoveryHub[] = [
     faqs: [
       {
         q: "Can colleges host student hackathons on HACKSYRA?",
-        a: "Yes. Colleges, clubs, and faculty coordinators can publish and manage hackathons live at ₹0 listing cost.",
+        a: "Yes. Colleges, clubs, and faculty coordinators can publish and manage hackathons using the 8-step builder.",
       },
     ],
     match: (h) => h.studentsOnly === true || h.difficulty === "beginner" || h.difficulty === "open" || matchesText(h, ["student", "college", "university", "campus"]),
@@ -224,7 +224,7 @@ export const DISCOVERY_HUBS: DiscoveryHub[] = [
     faqs: [
       {
         q: "Can UK universities host events on HACKSYRA?",
-        a: "Yes. Any university society or organization can launch and manage hackathons online or hybrid at zero listing cost.",
+        a: "Yes. Any university society or organization can launch and manage hackathons online or hybrid.",
       },
     ],
     match: (h) => h.mode === "online" || matchesCountry(h, ["gb", "uk", "united kingdom", "london", "manchester"]),

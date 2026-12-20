@@ -30,7 +30,7 @@ export async function generateMetadata(): Promise<Metadata> {
       `HACKSYRA — Global Hackathon Platform (${current} & ${next}) | Discover, Build & Host`,
     description:
       override?.metaDescription ||
-      "HACKSYRA by INNOVATION HACKS GLOBAL ECOSYSTEM PRIVATE LIMITED is a global hackathon platform. Discover online & global hackathons, build in teams, showcase projects, and host events at zero cost.",
+      "HACKSYRA by INNOVATION HACKS GLOBAL ECOSYSTEM PRIVATE LIMITED is a global hackathon platform. Discover online & global hackathons, build in teams, showcase projects, and host events in minutes.",
     path: override?.canonicalUrl || "/",
     image: override?.ogImage || undefined,
     noIndex: Boolean(override?.noIndex),
@@ -56,7 +56,7 @@ const HOME_FAQS = [
   },
   {
     q: "How can I organize a hackathon?",
-    a: "Anyone can launch a live hackathon at ₹0 listing cost across 8 autosaved steps—covering dates, rules, prizes, judging panels, starter kit emails, and free or Razorpay-powered tickets.",
+    a: "Anyone can build and publish a live hackathon across 8 autosaved steps—covering dates, rules, prizes, judging panels, starter kit emails, and free or Razorpay-powered tickets.",
   },
   {
     q: "Can colleges host hackathons on HACKSYRA?",
@@ -102,7 +102,7 @@ export default async function HomePage() {
       type: "WebPage",
       title: "HACKSYRA — Global Hackathon Platform",
       description:
-        "Discover upcoming online and hybrid hackathons worldwide, team up with builders, and host hackathons at zero cost.",
+        "Discover upcoming online and hybrid hackathons worldwide, team up with builders, and host hackathons in minutes.",
       path: "/",
     }),
     buildFaqJsonLd(HOME_FAQS),

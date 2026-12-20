@@ -206,7 +206,7 @@ export function buildSoftwareAppJsonLd() {
       "@type": "Offer",
       price: "0",
       priceCurrency: "INR",
-      description: "Free for participants and free (₹0) listing for hackathon organizers.",
+      description: "Free for participants. See /pricing for organizer listing fees.",
     },
     publisher: { "@id": `${base}/#organization` },
   };

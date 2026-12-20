@@ -33,7 +33,7 @@ const PLAYBOOKS = [
     points: [
       "Draft clear problem tracks, cash/non-cash prize breakdowns, and weighted rubrics totaling 100%.",
       "Set registration open/close, hackathon start/end, and submission deadlines chronologically in your event timezone.",
-      "Publish directly from Step 8 at ₹0 listing cost — your event page goes live immediately.",
+      "Publish directly from Step 8 — check the Pricing page for the current listing fee.",
     ],
     ctaLabel: "Open Hackathon Wizard",
     href: "/organizer/create",

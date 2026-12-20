@@ -311,7 +311,7 @@ export const RESOURCE_ARTICLES: ResourceArticle[] = [
       {
         heading: "2. Launch Your Event Page in 8 Steps on HACKSYRA",
         paragraphs: [
-          "HACKSYRA lets student chapters, colleges, and companies publish live hackathons at ₹0 listing cost with autosaved setup across basics, rules, location, timeline, judging panel, prizes, starter kit emails, and ticket pricing.",
+          "HACKSYRA lets student chapters, colleges, and companies publish live hackathons with autosaved setup across basics, rules, location, timeline, judging panel, prizes, starter kit emails, and ticket pricing.",
         ],
         bullets: [
           "Free Mode registrations cost ₹0 with instant digital QR tickets.",
