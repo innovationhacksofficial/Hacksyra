@@ -486,7 +486,7 @@ export function HackathonsDiscovery() {
           <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/15 border border-white/20 text-xs font-bold tracking-wide text-blue-100">
             <Globe size={12} /> HACKSYRA Opportunity Directory
           </span>
-          <h1 className="font-display font-extrabold text-2xl sm:text-4xl tracking-tight leading-tight">
+          <h1 className="font-display font-extrabold text-2xl sm:text-4xl text-white tracking-tight leading-tight">
             Discover &amp; compete in online and in-person hackathons
           </h1>
           <p className="text-sm sm:text-base text-blue-100/90 max-w-2xl mx-auto">

@@ -707,8 +707,10 @@ export function HackathonDetailClient({ slug }: { slug: string }) {
   );
 
   const { data: rawTeams } = useLiveQuery<Team>(
-    ["hack-teams", h?.id ?? null],
-    h?.id ? () => query(collection(clientDb(), COLLECTIONS.TEAMS), where("hackathonId", "==", h.id)) : null
+    ["hack-teams", h?.id ?? null, firebaseUser?.uid ?? null],
+    h?.id && firebaseUser?.uid
+      ? () => query(collection(clientDb(), COLLECTIONS.TEAMS), where("hackathonId", "==", h.id))
+      : null
   );
   const teams = useMemo(() => sortByTime(rawTeams, (t) => t.createdAt, "desc"), [rawTeams]);
 
@@ -1520,7 +1522,14 @@ export function HackathonDetailClient({ slug }: { slug: string }) {
               </Button>
             </div>
             {!teams || teams.length === 0 ? (
-              <EmptyState title="No public teams formed yet" description="Register for this hackathon and create the first team!" />
+              <EmptyState
+                title={firebaseUser ? "No public teams formed yet" : "Sign in to view teams"}
+                description={
+                  firebaseUser
+                    ? "Register for this hackathon and create the first team!"
+                    : "Sign in to browse teams looking for members or create your own."
+                }
+              />
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                 {teams.map((t) => (
