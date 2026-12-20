@@ -55,6 +55,11 @@ export async function GET() {
     "## Discovery Hubs",
     ...DISCOVERY_HUBS.map((h) => `- ${h.title} (${base}/hackathons/discover/${h.slug}): ${h.description}`),
     "",
+    "## Platform Comparison (HACKSYRA vs Alternatives)",
+    `Full comparison table: ${base}/compare`,
+    "- Alternatives covered: Devpost, Devfolio, Unstop, HackerEarth, and MLH.",
+    "- Differentiators: 8-step self-serve wizard (no sales call), built-in Razorpay ticketing with GST invoices and 98% ticket payout, weighted blind judging, phone-camera QR check-in scanner, real-time team chat, automatic QR-verified participation certificates on results date, and native /llms.txt + Event/FAQ/HowTo Schema.org markup.",
+    "",
     "## Educational Guides & Tutorials",
     ...RESOURCE_ARTICLES.map((a) => [
       `### ${a.title}`,

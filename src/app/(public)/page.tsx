@@ -11,7 +11,9 @@ import {
 } from "@/components/home/HomeSections";
 import {
   buildFaqJsonLd,
+  buildHowToJsonLd,
   buildItemListJsonLd,
+  buildSpeakableJsonLd,
   buildWebPageJsonLd,
   getActiveSeoYears,
   pageMetadata,
@@ -27,10 +29,10 @@ export async function generateMetadata(): Promise<Metadata> {
   return pageMetadata({
     title:
       override?.metaTitle ||
-      `HACKSYRA — Global Hackathon Platform (${current} & ${next}) | Discover, Build & Host`,
+      `HACKSYRA — Global Level's First Hackathon Platform (${current} & ${next}) | Discover, Build & Host`,
     description:
       override?.metaDescription ||
-      "HACKSYRA by INNOVATION HACKS GLOBAL ECOSYSTEM PRIVATE LIMITED is a global hackathon platform. Discover online & global hackathons, build in teams, showcase projects, and host events in minutes.",
+      "HACKSYRA by INNOVATION HACKS GLOBAL ECOSYSTEM PRIVATE LIMITED is a global level's first hackathon platform. Discover online & global hackathons, build in teams, showcase projects, earn QR-verified certificates, and host events in minutes.",
     path: override?.canonicalUrl || "/",
     image: override?.ogImage || undefined,
     noIndex: Boolean(override?.noIndex),
@@ -100,12 +102,28 @@ export default async function HomePage() {
   const schemas: unknown[] = [
     buildWebPageJsonLd({
       type: "WebPage",
-      title: "HACKSYRA — Global Hackathon Platform",
+      title: "HACKSYRA — Global Level's First Hackathon Platform",
       description:
-        "Discover upcoming online and hybrid hackathons worldwide, team up with builders, and host hackathons in minutes.",
+        "Discover upcoming online and hybrid hackathons worldwide, team up with builders, earn QR-verified certificates, and host hackathons in minutes.",
       path: "/",
     }),
     buildFaqJsonLd(HOME_FAQS),
+    buildHowToJsonLd({
+      name: "How to Host a Hackathon on HACKSYRA",
+      description:
+        "Launch a free or paid online, hybrid, or in-person hackathon in minutes using HACKSYRA's 8-step wizard.",
+      path: "/host",
+      steps: [
+        { name: "Create your event", text: "Configure basics, rules, schedules, starter kit emails, and custom registration questions in the 8-step autosaved wizard." },
+        { name: "Add prizes & judges", text: "Set up prize slots, weighted judging rubrics totaling 100%, and invite judges with instant email onboarding." },
+        { name: "Publish & reach builders", text: "Launch live to notify followers and enable QR tickets, team formation, and real-time team chat." },
+        { name: "Run judging & payouts", text: "Evaluate submissions, publish official winners manually, auto-issue QR-verified certificates, and settle 98% of paid ticket revenue." },
+      ],
+    }),
+    buildSpeakableJsonLd({
+      url: "/",
+      cssSelectors: ["h1", "section p"],
+    }),
   ];
   if (featuredList.length > 0) {
     schemas.push(buildItemListJsonLd("Live Global Hackathons on HACKSYRA", featuredList));

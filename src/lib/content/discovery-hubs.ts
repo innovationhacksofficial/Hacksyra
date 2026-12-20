@@ -432,6 +432,137 @@ export const DISCOVERY_HUBS: DiscoveryHub[] = [
     match: (h) => h.mode === "online" || matchesCountry(h, ["delhi", "noida", "gurugram", "gurgaon"]),
     indexable: true,
   },
+  // ── High-Intent Competitor-Gap Hubs ────────────────────────────────────────
+  {
+    slug: "hackathons-with-certificates",
+    title: "Hackathons with Free Verified Certificates (2026 & 2027) — QR Verifiable",
+    shortLabel: "Verified Certificates",
+    eyebrow: "QR-Verified Credentials",
+    description:
+      "Join online, campus, and global hackathons on HACKSYRA that automatically issue permanent QR-verified participation and winner certificates.",
+    intro:
+      "Every confirmed or checked-in participant on HACKSYRA receives a permanent, QR-verifiable certificate tied to a unique serial URL—ready for LinkedIn, resumes, and college credits.",
+    kind: "topic",
+    keywords: [
+      "hackathons with certificates",
+      "free hackathon certificates",
+      "verified hackathon certificate",
+      "online hackathon with certificate",
+      "QR verified participation certificate",
+    ],
+    faqs: [
+      {
+        q: "Are HACKSYRA participation certificates free and verifiable?",
+        a: "Yes. Participation certificates are issued automatically at zero extra fee on the Winners Announcement date and include a permanent QR verification link at /verify/{serial}.",
+      },
+      {
+        q: "Can employers or colleges verify my hackathon certificate?",
+        a: "Yes. Anyone can scan the QR code or open the verification link to confirm the participant name, event name, organizer, and issue date.",
+      },
+    ],
+    match: () => true,
+    indexable: true,
+  },
+  {
+    slug: "hackathons-with-cash-prizes",
+    title: "Hackathons with Cash Prizes 2026 & 2027 — Global & India Prize Pools",
+    shortLabel: "Cash Prizes",
+    eyebrow: "Rewards & Grants",
+    description:
+      "Discover live and upcoming hackathons featuring transparent cash prizes, internships, hardware awards, and sponsored developer grants on HACKSYRA.",
+    intro:
+      "Compare prize pools transparently before you register. Every hackathon listed here publishes verified prize slots and award breakdowns upfront.",
+    kind: "topic",
+    keywords: [
+      "hackathons with cash prizes",
+      "coding competitions with prizes",
+      "global hackathons prize pool",
+      "hackathons with internships",
+    ],
+    faqs: [
+      {
+        q: "How are hackathon cash prizes announced and verified?",
+        a: "Organizers list cash and non-cash prizes publicly on the hackathon page. Winners are published manually by the organizer after judging concludes.",
+      },
+    ],
+    match: (h) => (h.totalPrizeInPaise ?? 0) > 0 || (h.prizes?.length ?? 0) > 0,
+    indexable: true,
+  },
+  {
+    slug: "beginner-friendly-hackathons",
+    title: "Beginner-Friendly Hackathons — First-Time Coders & Solo Builders",
+    shortLabel: "Beginner Friendly",
+    eyebrow: "Start Building",
+    description:
+      "Find beginner-friendly hackathons on HACKSYRA welcoming first-time hackers, solo builders, designers, and students with guided timelines and team matching.",
+    intro:
+      "You don't need prior wins to compete. Filter solo-allowed and beginner-welcoming coding sprints below to ship your first portfolio project and earn verified credentials.",
+    kind: "topic",
+    keywords: [
+      "beginner friendly hackathons",
+      "first time hackathon",
+      "solo hackathons",
+      "hackathons for beginners 2026",
+    ],
+    faqs: [
+      {
+        q: "Can I join a hackathon alone as a beginner?",
+        a: "Yes. Many HACKSYRA events allow solo participation, and you can also browse open public teams looking for teammates.",
+      },
+    ],
+    match: (h) => h.allowSolo === true || matchesText(h, ["beginner", "starter", "student", "all skill", "open innovation"]),
+    indexable: true,
+  },
+  {
+    slug: "college-hackathons-india",
+    title: "College & University Hackathons in India (2026 & 2027)",
+    shortLabel: "College Hackathons India",
+    eyebrow: "India Campus Ecosystem",
+    description:
+      "Browse inter-college, university, and national hackathons across India on HACKSYRA—plus launch your own campus event with QR check-in passes and weighted judging.",
+    intro:
+      "Built for Indian engineering colleges, student chapters, and national innovators. Discover active campus and online events or run your college's hackathon end-to-end.",
+    kind: "country",
+    keywords: [
+      "college hackathons India",
+      "inter college hackathon 2026",
+      "engineering student hackathons India",
+      "national hackathon India",
+    ],
+    faqs: [
+      {
+        q: "Can Indian colleges run paid or free hackathons on HACKSYRA?",
+        a: "Yes. Colleges can host free events or collect paid ticket registrations through Razorpay with automated GST invoices, QR check-in passes, and 98% payout on paid tiers.",
+      },
+    ],
+    match: (h) => Boolean(h.studentsOnly) || h.mode === "online" || matchesCountry(h, ["india", "in", "chennai", "bengaluru", "bangalore", "mumbai", "delhi", "hyderabad", "pune"]),
+    indexable: true,
+  },
+  {
+    slug: "web-development-hackathons",
+    title: "Web Development & Full-Stack Hackathons (2026 & 2027)",
+    shortLabel: "Web Dev Hackathons",
+    eyebrow: "Full-Stack & SaaS",
+    description:
+      "Explore web development, Next.js, React, SaaS, API, and cloud hackathons on HACKSYRA. Ship live products, collect likes in the showcase, and compete globally.",
+    intro:
+      "Build full-stack web apps, developer tools, dashboards, and real-time collaborative products with modern frameworks.",
+    kind: "topic",
+    keywords: [
+      "web development hackathons",
+      "full stack hackathon",
+      "React Next.js hackathon",
+      "SaaS buildathon",
+    ],
+    faqs: [
+      {
+        q: "What should I submit for a web development hackathon?",
+        a: "Submit a live deployed demo link, a public GitHub repository, a clear architecture summary, and a short demo video before the submission deadline.",
+      },
+    ],
+    match: (h) => h.category === "developer_tools" || h.category === "open_innovation" || matchesText(h, ["web", "full stack", "fullstack", "react", "next", "saas", "app", "frontend", "backend"]),
+    indexable: true,
+  },
 ];
 
 export function getDiscoveryHubBySlug(slug: string): DiscoveryHub | undefined {

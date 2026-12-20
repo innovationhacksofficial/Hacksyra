@@ -100,9 +100,10 @@ export function HomeHero() {
         >
           <Image
             src="/images/hacksyra-hero-team.webp"
-            alt="Young developers collaborating around a HACKSYRA laptop in a modern workspace"
+            alt="Young developers collaborating around a HACKSYRA laptop — Global Level's First Hackathon Platform"
             fill
             priority
+            quality={95}
             sizes="(max-width: 1024px) 100vw, 60vw"
             className="object-cover object-[right_center]"
           />
@@ -223,9 +224,10 @@ export function HomeHero() {
         <div className="relative aspect-[16/10] sm:aspect-[16/9] w-full overflow-hidden rounded-none sm:rounded-[26px]">
           <Image
             src="/images/hacksyra-hero-team.webp"
-            alt="Young developers collaborating around a HACKSYRA laptop in a modern workspace"
+            alt="Young developers collaborating around a HACKSYRA laptop — Global Level's First Hackathon Platform"
             fill
             priority
+            quality={95}
             sizes="(max-width: 640px) 100vw, 960px"
             className="object-cover object-[72%_20%]"
           />
@@ -327,8 +329,12 @@ export function HomeHero() {
             </h1>
 
             {/* Supporting Description */}
-            <p className="hero-rise hero-rise-3 text-[#475569] text-[14.5px] sm:text-[16px] xl:text-[17px] leading-[1.6] font-normal max-w-[520px]">
-              Join the global hackathon and innovation platform. Enter live coding sprints across India and the world, team up, ship projects, and launch your hackathon in minutes.
+            <p className="hero-rise hero-rise-3 text-[#475569] text-[14.5px] sm:text-[16px] xl:text-[17px] leading-[1.6] font-normal max-w-[540px]">
+              Join the{" "}
+              <strong className="font-bold text-[#050B2C]">
+                global level&apos;s first hackathon platform
+              </strong>{" "}
+              built for builders, colleges, and organizers. Enter live coding sprints across India and the world, team up, ship projects, and launch your hackathon in minutes.
             </p>
 
             {/* Primary & Secondary CTAs */}

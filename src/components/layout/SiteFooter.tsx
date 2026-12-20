@@ -11,6 +11,7 @@ const COLS = [
     links: [
       { label: "Browse Hackathons", href: "/hackathons" },
       { label: "Leaderboard", href: "/leaderboard" },
+      { label: "Compare Platforms", href: "/compare" },
     ],
   },
   {

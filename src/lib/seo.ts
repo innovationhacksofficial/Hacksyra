@@ -147,6 +147,7 @@ export function buildOrganizationJsonLd() {
     name: PARENT_COMPANY_SHORT,
     legalName: PARENT_COMPANY_LEGAL_NAME,
     alternateName: ["HACKSYRA", "Innovation Hacks Global Ecosystem", "Innovation Hacks Global Platform"],
+    slogan: "Global Level's First Hackathon & Innovation Platform",
     url: PARENT_COMPANY_URL,
     logo: {
       "@type": "ImageObject",
@@ -155,8 +156,22 @@ export function buildOrganizationJsonLd() {
       height: 512,
     },
     email: SUPPORT_EMAIL,
+    areaServed: {
+      "@type": "Place",
+      name: "Worldwide",
+    },
+    knowsAbout: [
+      "Global Hackathons",
+      "Online Hackathons",
+      "AI & Machine Learning Hackathons",
+      "Student Coding Competitions",
+      "Hackathon Hosting & Management Software",
+      "QR-Verified Digital Certificates",
+      "Weighted & Blind Judging Systems",
+      "Razorpay Event Ticketing",
+    ],
     description:
-      "HACKSYRA, operated by INNOVATION HACKS GLOBAL ECOSYSTEM PRIVATE LIMITED, is a global innovation and hackathon platform enabling students, developers, colleges, startups, and enterprises to discover, join, judge, and host hackathons worldwide.",
+      "HACKSYRA, operated by INNOVATION HACKS GLOBAL ECOSYSTEM PRIVATE LIMITED, is a global level's first hackathon and innovation platform enabling students, developers, colleges, startups, and enterprises to discover, join, judge, and host hackathons worldwide.",
     contactPoint: {
       "@type": "ContactPoint",
       email: SUPPORT_EMAIL,
@@ -200,6 +215,17 @@ export function buildSoftwareAppJsonLd() {
     url: base,
     applicationCategory: "DeveloperApplication",
     operatingSystem: "Web",
+    featureList: [
+      "8-step autosaved hackathon creation wizard",
+      "Free & Razorpay-powered paid registration ticketing with GST invoices",
+      "15-minute seat reservations and coupon code management",
+      "Team formation, invite codes, and real-time team chat",
+      "Weighted & blind judging rubrics with conflict-of-interest checks",
+      "QR ticket generation and phone-camera check-in scanner",
+      "Automatic participation certificates on results date with QR verification",
+      "Live leaderboards, public project galleries, and verified builder profiles",
+      "AI-readable /llms.txt, /llms-full.txt, and Schema.org Event structured data",
+    ],
     description:
       "Global hackathon management and discovery platform with an 8-step event builder, free or Razorpay-powered registrations, team matching, judging rubrics, winner announcements, and permanent QR-verified certificates.",
     offers: {
@@ -209,6 +235,50 @@ export function buildSoftwareAppJsonLd() {
       description: "Free for participants. See /pricing for organizer listing fees.",
     },
     publisher: { "@id": `${base}/#organization` },
+  };
+}
+
+export function buildHowToJsonLd(opts: {
+  name: string;
+  description: string;
+  path: string;
+  steps: Array<{ name: string; text: string }>;
+}) {
+  const base = getSiteUrl();
+  const url = opts.path.startsWith("http")
+    ? opts.path
+    : `${base}${opts.path.startsWith("/") ? opts.path : `/${opts.path}`}`;
+  return {
+    "@context": "https://schema.org",
+    "@type": "HowTo",
+    name: opts.name,
+    description: opts.description,
+    url,
+    step: opts.steps.map((s, idx) => ({
+      "@type": "HowToStep",
+      position: idx + 1,
+      name: s.name,
+      text: s.text,
+    })),
+  };
+}
+
+export function buildSpeakableJsonLd(opts: {
+  url: string;
+  cssSelectors: string[];
+}) {
+  const base = getSiteUrl();
+  const fullUrl = opts.url.startsWith("http")
+    ? opts.url
+    : `${base}${opts.url.startsWith("/") ? opts.url : `/${opts.url}`}`;
+  return {
+    "@context": "https://schema.org",
+    "@type": "WebPage",
+    url: fullUrl,
+    speakable: {
+      "@type": "SpeakableSpecification",
+      cssSelector: opts.cssSelectors,
+    },
   };
 }
 
@@ -431,6 +501,16 @@ export function buildHackathonEventJsonLd(h: Partial<Hackathon> & { slug: string
       h.tagline ||
       `${h.name} — Hackathon hosted on HACKSYRA by ${h.organizerName || PARENT_COMPANY_SHORT}.`,
     url,
+    inLanguage: "en",
+    keywords: Array.from(
+      new Set([h.category, ...(h.themes ?? []), ...(h.technologies ?? [])].filter(Boolean))
+    ).join(", "),
+    audience: {
+      "@type": "Audience",
+      audienceType: h.studentsOnly
+        ? "Students & University Developers"
+        : "Developers, Students, Designers & Innovators Worldwide",
+    },
     ...(start ? { startDate: start } : {}),
     ...(end ? { endDate: end } : {}),
     eventStatus: status,

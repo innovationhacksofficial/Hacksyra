@@ -46,6 +46,9 @@ export const metadata: Metadata = {
   publisher: PARENT_COMPANY_LEGAL_NAME,
   alternates: {
     canonical: "/",
+    types: {
+      "text/plain": "/llms.txt",
+    },
   },
   robots: {
     index: true,
