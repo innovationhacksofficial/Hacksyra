@@ -9,17 +9,7 @@
 :root {
   --font-inter: 'Plus Jakarta Sans Variable', 'Inter Variable', 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   --font-space-grotesk: 'Poppins', 'Plus Jakarta Sans Variable', 'Space Grotesk Variable', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-  --font-stats: 'Space Grotesk Variable', 'Space Grotesk', system-ui, sans-serif;
-  --font-jakarta: 'Plus Jakarta Sans Variable', 'Plus Jakarta Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   --font-jetbrains: 'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-
-  --hx-primary: #0047FF;
-  --hx-electric: #0066FF;
-  --hx-ocean: #0077B6;
-  --hx-cyan: #00CFFF;
-  --hx-navy: #050B2C;
-  --hx-bg: #F5F8FF;
-  --hx-light-blue: #E3EEFF;
 
   --brand-blue: #1565D8;
   --brand-blue-hover: #0F52B0;
@@ -74,7 +64,7 @@
     color: var(--text);
     font-family: var(--font-inter), 'Plus Jakarta Sans Variable', system-ui, sans-serif;
     min-height: 100vh;
-    overflow-x: clip;
+    overflow-x: hidden;
   }
 
   button, a, summary, [role="button"], select, input {
@@ -480,66 +470,6 @@
     content-visibility: auto;
     contain-intrinsic-size: auto 480px;
   }
-
-  .font-jakarta {
-    font-family: var(--font-jakarta);
-  }
-
-  .font-stats {
-    font-family: var(--font-stats);
-  }
-}
-
-/* Homepage hero smooth GPU-composited motion (transform & opacity only) */
-@keyframes heroRise {
-  from {
-    opacity: 0;
-    transform: translate3d(0, 18px, 0);
-  }
-  to {
-    opacity: 1;
-    transform: translate3d(0, 0, 0);
-  }
-}
-
-@keyframes heroVisualEnter {
-  from {
-    opacity: 0;
-    transform: translate3d(20px, 8px, 0) scale(0.985);
-  }
-  to {
-    opacity: 1;
-    transform: translate3d(0, 0, 0) scale(1);
-  }
-}
-
-@keyframes heroSoftFloat {
-  0%, 100% {
-    transform: translate3d(0, 0, 0);
-  }
-  50% {
-    transform: translate3d(0, -6px, 0);
-  }
-}
-
-.hero-rise {
-  animation: heroRise 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-
-.hero-rise-1 { animation-delay: 0.05s; }
-.hero-rise-2 { animation-delay: 0.12s; }
-.hero-rise-3 { animation-delay: 0.19s; }
-.hero-rise-4 { animation-delay: 0.26s; }
-.hero-rise-5 { animation-delay: 0.32s; }
-.hero-rise-6 { animation-delay: 0.38s; }
-
-.hero-visual-enter {
-  animation: heroVisualEnter 0.7s cubic-bezier(0.22, 1, 0.36, 1) 0.1s both;
-}
-
-.hero-ribbon-float {
-  animation: heroSoftFloat 7s ease-in-out infinite;
-  will-change: transform;
 }
 
 @keyframes uiFadeIn {
