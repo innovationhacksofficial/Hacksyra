@@ -1,7 +1,7 @@
 import "server-only";
 import { adminDb, FieldValue } from "@/lib/firebase/admin";
 import { COLLECTIONS } from "@/lib/firebase/collections";
-import { sendEmail } from "@/lib/email/send";
+import { sendEmail, type EmailAttachment } from "@/lib/email/send";
 import { escapeHtml, renderEmail, type EmailLayoutInput } from "@/lib/email/layout";
 import type { NotificationType } from "@/types";
 
@@ -14,7 +14,13 @@ export type NotifyInput = {
   hackathonId?: string;
   metadata?: Record<string, string | number | boolean>;
   /** If set, also email the user (respecting their email preferences). */
-  email?: { subject?: string; replyTo?: string; layout?: Partial<EmailLayoutInput>; force?: boolean };
+  email?: {
+    subject?: string;
+    replyTo?: string;
+    layout?: Partial<EmailLayoutInput>;
+    force?: boolean;
+    attachments?: EmailAttachment[];
+  };
 };
 
 /** Creates an in-app notification (real-time via onSnapshot) and optionally emails the user. */
@@ -47,6 +53,7 @@ export async function notify(input: NotifyInput): Promise<void> {
       to: u.email,
       subject: input.email.subject ?? input.title,
       ...(input.email.replyTo ? { replyTo: input.email.replyTo } : {}),
+      ...(input.email.attachments?.length ? { attachments: input.email.attachments } : {}),
       tag: input.type,
       html: renderEmail({
         title: input.title,

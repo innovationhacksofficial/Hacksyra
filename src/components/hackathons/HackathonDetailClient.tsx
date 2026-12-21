@@ -33,14 +33,11 @@ import {
   MessageSquare,
   Rocket,
   Share2,
-  ShieldCheck,
   Ticket,
   Trophy,
   UserPlus,
   Users,
   Wifi,
-  X,
-  ZoomIn,
 } from "lucide-react";
 import { clientDb } from "@/lib/firebase/client";
 import { COLLECTIONS } from "@/lib/firebase/collections";
@@ -647,100 +644,25 @@ function Achievements3DShowcase({
 
 /** Highlighted banner when the organizer enables verified Participation Certificates. */
 function ParticipationCertBanner() {
-  const [previewOpen, setPreviewOpen] = useState(false);
-
-  useEffect(() => {
-    if (!previewOpen) return;
-    function onKeyDown(e: KeyboardEvent) {
-      if (e.key === "Escape") setPreviewOpen(false);
-    }
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [previewOpen]);
-
   return (
-    <>
-      <div className="rounded-3xl border-2 border-emerald-300/80 bg-gradient-to-r from-emerald-50 via-white to-[#EEF4FF] p-5 sm:p-6 flex flex-col md:flex-row md:items-center justify-between gap-5 sm:gap-6 shadow-xs">
-        <div className="flex items-start gap-3.5 min-w-0">
-          <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white flex items-center justify-center shrink-0 shadow-[0_8px_18px_-5px_rgba(5,150,105,0.45)]">
-            <Award size={22} />
-          </div>
-          <div className="space-y-2 min-w-0">
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-100 border border-emerald-300 text-emerald-900 text-[10px] font-extrabold uppercase tracking-wider">
-              <CheckCircle2 size={11} /> Included For Participants
-            </span>
-            <h3 className="font-display font-extrabold text-base sm:text-lg text-slate-900">
-              Verified Participation Certificates
-            </h3>
-            <p className="text-xs sm:text-sm text-slate-600">
-              Eligible participants receive an official HACKSYRA verifiable digital certificate with instant PDF download and unique verification link.
-            </p>
-            <div className="flex flex-wrap items-center gap-2 pt-0.5">
-              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white border border-emerald-200 text-emerald-800 text-[11px] font-semibold">
-                <CheckCircle2 size={12} className="text-emerald-600 shrink-0" /> Instant PDF Download
-              </span>
-              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white border border-[#B3D1FF] text-[#1565D8] text-[11px] font-semibold">
-                <ExternalLink size={12} className="shrink-0" /> QR Verification Link
-              </span>
-              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white border border-slate-200 text-slate-700 text-[11px] font-semibold">
-                <ShieldCheck size={12} className="text-[#1565D8] shrink-0" /> Official HACKSYRA Seal
-              </span>
-            </div>
-          </div>
+    <div className="rounded-3xl border-2 border-emerald-300/80 bg-gradient-to-r from-emerald-50 via-white to-[#EEF4FF] p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-xs">
+      <div className="flex items-start gap-3.5">
+        <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white flex items-center justify-center shrink-0 shadow-[0_8px_18px_-5px_rgba(5,150,105,0.45)]">
+          <Award size={22} />
         </div>
-
-        <button
-          type="button"
-          onClick={() => setPreviewOpen(true)}
-          aria-label="Preview Certificate of Participation"
-          className="relative w-full md:w-72 lg:w-80 shrink-0 rounded-2xl border-2 border-[#B3D1FF] bg-white p-1.5 shadow-[0_14px_30px_-12px_rgba(21,101,216,0.28)] hover:border-[#1565D8] hover:-translate-y-0.5 transition-all duration-200 cursor-pointer group focus:outline-none focus:ring-2 focus:ring-[#1565D8]/40"
-        >
-          <Image
-            src="/certificates/participant-certs.jpeg"
-            alt="HACKSYRA Certificate of Participation preview"
-            width={1491}
-            height={1055}
-            sizes="(max-width: 768px) 100vw, 320px"
-            className="w-full h-auto block rounded-xl"
-          />
-          <span className="absolute bottom-3 right-3 inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-slate-900/80 text-white text-[11px] font-semibold backdrop-blur-xs shadow-sm group-hover:bg-[#1565D8] transition-colors">
-            <ZoomIn size={12} /> Preview Certificate
+        <div className="space-y-1">
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-100 border border-emerald-300 text-emerald-900 text-[10px] font-extrabold uppercase tracking-wider">
+            <CheckCircle2 size={11} /> Included For Participants
           </span>
-        </button>
-      </div>
-
-      {previewOpen && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label="Certificate of Participation Preview"
-          onClick={() => setPreviewOpen(false)}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 backdrop-blur-xs p-4"
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="relative max-w-4xl w-full rounded-2xl bg-white p-2 sm:p-3 shadow-2xl border border-slate-200"
-          >
-            <button
-              type="button"
-              onClick={() => setPreviewOpen(false)}
-              aria-label="Close certificate preview"
-              className="absolute -top-3 -right-3 z-10 w-9 h-9 rounded-full bg-slate-900 text-white flex items-center justify-center shadow-lg hover:bg-slate-800 transition-colors cursor-pointer"
-            >
-              <X size={18} />
-            </button>
-            <Image
-              src="/certificates/participant-certs.jpeg"
-              alt="HACKSYRA Certificate of Participation full preview"
-              width={1491}
-              height={1055}
-              sizes="(max-width: 1024px) 100vw, 896px"
-              className="w-full h-auto block rounded-xl"
-            />
-          </div>
+          <h3 className="font-display font-extrabold text-base sm:text-lg text-slate-900">
+            Verified Participation Certificates
+          </h3>
+          <p className="text-xs sm:text-sm text-slate-600">
+            Eligible participants receive an official HACKSYRA verifiable digital certificate with instant PDF download and unique verification link.
+          </p>
         </div>
-      )}
-    </>
+      </div>
+    </div>
   );
 }
 

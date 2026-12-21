@@ -9,6 +9,8 @@ import { toMillis } from "@/lib/domain/dates";
 import { isLive } from "@/lib/domain/status";
 import { notify } from "@/lib/server/notify";
 import { audit } from "@/lib/server/audit";
+import { escapeHtml } from "@/lib/email/layout";
+import { generateCertificatePdfBytes, resolveOrganizerLogoBytes } from "@/lib/server/certificate-pdf";
 import type { CertificateType, Hackathon } from "@/types";
 
 export type CertificateRecipientTarget = {
@@ -164,29 +166,81 @@ export async function triggerAutoParticipationCertificatesForHackathon(
     return { triggered: false, issued: 0, notified: 0 };
   }
 
+  const issuedAtTs = Timestamp.fromMillis(resultsMs);
   const { issued, newlyIssuedSerialByUserId } = await issueCertificatesBatch({
     hackathonId: id,
     hackathon: h,
-    issuedAt: Timestamp.fromMillis(resultsMs),
+    issuedAt: issuedAtTs,
     targets,
   });
 
-  await Promise.allSettled(
-    Array.from(newlyIssuedSerialByUserId.entries()).map(([uid, serial]) =>
-      notify({
-        userId: uid,
-        type: "certificate_ready",
-        title: `Your participation certificate for ${h.name} is ready!`,
-        message: `Thank you for participating in ${h.name}! Your verified participation certificate (#${serial}) is ready to download in My Certificates.`,
-        linkUrl: "/dashboard/certificates",
-        hackathonId: id,
-        email: {
-          subject: `Participation Certificate Ready: ${h.name}`,
-          replyTo: "support@innovationhacks.in",
-        },
+  const preloadedLogoBytes = await resolveOrganizerLogoBytes({ organizerId: h.organizerId }, h).catch(() => null);
+  const rawApp = publicEnv.appUrl.replace(/\/$/, "");
+  const baseApp =
+    /^https?:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/i.test(rawApp) && process.env.EMAIL_USE_LOCALHOST !== "true"
+      ? "https://hacksyra.innovationhacks.in"
+      : rawApp;
+  const issuedBy = h.organizerName || "Innovation Hacks";
+
+  const recipientEntries = Array.from(newlyIssuedSerialByUserId.entries());
+  for (let i = 0; i < recipientEntries.length; i += 10) {
+    const chunk = recipientEntries.slice(i, i + 10);
+    await Promise.allSettled(
+      chunk.map(async ([uid, serial]) => {
+        const recipientName = targetMap.get(uid)?.name || "Participant";
+        const verificationUrl = `${baseApp}/verify/${serial}`;
+        let pdfAttachment: { name: string; contentBase64: string } | null = null;
+        try {
+          const pdfBytes = await generateCertificatePdfBytes({
+            cert: {
+              serialNumber: serial,
+              recipientName,
+              hackathonId: id,
+              hackathonName: h.name,
+              organizerId: h.organizerId,
+              type: "participation",
+              issuedAt: issuedAtTs,
+              issuedBy,
+              verificationUrl,
+            },
+            hackathon: h,
+            preloadedLogoBytes,
+          });
+          pdfAttachment = {
+            name: `HACKSYRA-${serial}.pdf`,
+            contentBase64: Buffer.from(pdfBytes).toString("base64"),
+          };
+        } catch (err) {
+          console.error("[certificates] failed to generate auto-send PDF for", serial, err);
+        }
+
+        const safeName = escapeHtml(recipientName);
+        const safeHack = escapeHtml(h.name);
+        const safeSerial = escapeHtml(serial);
+        return notify({
+          userId: uid,
+          type: "certificate_ready",
+          title: `Your participation certificate for ${h.name} is ready!`,
+          message: `Thank you for participating in ${h.name}! Your verified participation certificate (#${serial}) is attached to this email and available in My Certificates.`,
+          linkUrl: `/verify/${serial}`,
+          hackathonId: id,
+          email: {
+            force: true,
+            subject: `Your Participation Certificate: ${h.name}`,
+            replyTo: "support@innovationhacks.in",
+            ...(pdfAttachment ? { attachments: [pdfAttachment] } : {}),
+            layout: {
+              bodyHtml:
+                `<p>Hi <strong>${safeName}</strong>,</p>` +
+                `<p>Thank you for participating in <strong>${safeHack}</strong>! Your personalized participation certificate (<strong>#${safeSerial}</strong>) is attached as a PDF to this email.</p>` +
+                `<p>Anyone scanning the QR code on your certificate can instantly verify your name, hackathon name, and verified status.</p>`,
+              cta: { label: "Verify Certificate", url: `/verify/${serial}` },
+            },
+          },
+        });
       })
-    )
-  );
+    );
+  }
 
   if (issued > 0) {
     await audit({

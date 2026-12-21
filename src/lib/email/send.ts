@@ -6,6 +6,8 @@ import { isBrevoConfigured, isResendConfigured, serverEnv } from "@/lib/env";
 
 let resend: Resend | null = null;
 
+export type EmailAttachment = { name: string; contentBase64: string };
+
 export type SendEmailInput = {
   to: string | string[];
   subject: string;
@@ -13,6 +15,7 @@ export type SendEmailInput = {
   text?: string;
   tag?: string;
   replyTo?: string;
+  attachments?: EmailAttachment[];
 };
 
 export type SendEmailResult = { sent: boolean; id?: string; reason?: string; provider?: "brevo" | "resend" | "none" };
@@ -64,6 +67,9 @@ async function sendViaBrevo(
       ...(input.text ? { textContent: input.text } : {}),
       ...(input.replyTo ? { replyTo: { email: input.replyTo } } : {}),
       ...(input.tag ? { tags: [input.tag.replace(/[^a-zA-Z0-9_-]/g, "_")] } : {}),
+      ...(input.attachments?.length
+        ? { attachment: input.attachments.map((a) => ({ name: a.name, content: a.contentBase64 })) }
+        : {}),
     }),
   });
   const json = (await res.json().catch(() => ({}))) as { messageId?: string; message?: string };
@@ -112,6 +118,14 @@ export async function sendEmail(input: SendEmailInput): Promise<SendEmailResult>
         text: input.text,
         replyTo: input.replyTo,
         tags: input.tag ? [{ name: "category", value: input.tag.replace(/[^a-zA-Z0-9_-]/g, "_") }] : undefined,
+        ...(input.attachments?.length
+          ? {
+              attachments: input.attachments.map((a) => ({
+                filename: a.name,
+                content: Buffer.from(a.contentBase64, "base64"),
+              })),
+            }
+          : {}),
       });
       result = error
         ? { sent: false, reason: error.message, provider: "resend" }
