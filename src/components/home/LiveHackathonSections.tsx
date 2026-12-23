@@ -302,7 +302,17 @@ function HackathonRowCard({ hackathon: h }: { hackathon: WithId<Hackathon> }) {
           <div className="space-y-2">
             <div className="flex items-center justify-between gap-2 flex-wrap">
               <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#F4F8FF] border border-[#C9DAFF] text-[#0A1A3A] text-xs font-semibold max-w-full">
-                <Building2 size={12} className="text-[#1A5CFF] shrink-0" />
+                {h.organizerPhotoURL ? (
+                  <Image
+                    src={h.organizerPhotoURL}
+                    alt=""
+                    width={16}
+                    height={16}
+                    className="w-4 h-4 rounded-sm object-contain shrink-0"
+                  />
+                ) : (
+                  <Building2 size={12} className="text-[#1A5CFF] shrink-0" />
+                )}
                 <span className="truncate max-w-[200px]">{h.organizerName || "Verified Organizer"}</span>
               </span>
             </div>

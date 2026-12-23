@@ -84,7 +84,7 @@ export function HomeHero() {
           "radial-gradient(640px circle at 76% 42%, rgba(0, 207, 255, 0.15), rgba(0, 102, 255, 0.05) 46%, transparent 72%), linear-gradient(180deg, #FFFFFF 0%, #F7FAFF 60%, #EEF5FF 90%, #FFFFFF 100%)",
       }}
     >
-      {/* Desktop right-side seamless developer team showcase + curved cyan/blue ribbon arcs */}
+      {/* Desktop right-side seamless developer team showcase */}
       <div
         aria-hidden="true"
         className="hidden lg:block pointer-events-none select-none absolute top-0 bottom-[64px] right-0 w-[62%] xl:w-[60%] 2xl:w-[58%] z-[1] hero-visual-enter"
@@ -99,8 +99,8 @@ export function HomeHero() {
           }}
         >
           <Image
-            src="/images/hacksyra-hero-team.webp"
-            alt="Young developers collaborating around a HACKSYRA laptop — Global Level's First Hackathon Platform"
+            src="/images/hacksyra-hero-team-v2.jpg"
+            alt="Young developers collaborating around a white HACKSYRA laptop — Global Level's First Hackathon Platform"
             fill
             priority
             quality={95}
@@ -124,61 +124,6 @@ export function HomeHero() {
             }}
           />
         </div>
-
-        {/* Sweeping blue & cyan luminous curved light trails */}
-        <svg
-          viewBox="0 0 920 620"
-          fill="none"
-          preserveAspectRatio="none"
-          className="absolute inset-0 w-full h-full hero-ribbon-float"
-        >
-          <defs>
-            <linearGradient id="hxRibbonMain" x1="22%" y1="0%" x2="94%" y2="86%">
-              <stop offset="0%" stopColor="#00CFFF" stopOpacity="0" />
-              <stop offset="22%" stopColor="#00CFFF" stopOpacity="0.88" />
-              <stop offset="56%" stopColor="#0066FF" stopOpacity="0.92" />
-              <stop offset="86%" stopColor="#00CFFF" stopOpacity="0.72" />
-              <stop offset="100%" stopColor="#0047FF" stopOpacity="0" />
-            </linearGradient>
-            <linearGradient id="hxRibbonGlow" x1="16%" y1="10%" x2="96%" y2="92%">
-              <stop offset="0%" stopColor="#00CFFF" stopOpacity="0" />
-              <stop offset="30%" stopColor="#00CFFF" stopOpacity="0.45" />
-              <stop offset="68%" stopColor="#0066FF" stopOpacity="0.40" />
-              <stop offset="100%" stopColor="#00CFFF" stopOpacity="0" />
-            </linearGradient>
-            <linearGradient id="hxRibbonSoft" x1="28%" y1="100%" x2="100%" y2="68%">
-              <stop offset="0%" stopColor="#0047FF" stopOpacity="0.52" />
-              <stop offset="48%" stopColor="#00CFFF" stopOpacity="0.8" />
-              <stop offset="100%" stopColor="#E3EEFF" stopOpacity="0.08" />
-            </linearGradient>
-          </defs>
-          <path
-            d="M 430 -12 C 210 120, 148 318, 224 446 C 302 574, 578 548, 935 596"
-            stroke="url(#hxRibbonGlow)"
-            strokeWidth="26"
-            strokeLinecap="round"
-          />
-          <path
-            d="M 430 -12 C 214 124, 154 318, 230 444 C 308 570, 580 544, 935 590"
-            stroke="url(#hxRibbonMain)"
-            strokeWidth="6"
-            strokeLinecap="round"
-          />
-          <path
-            d="M 204 412 C 262 550, 518 574, 935 538"
-            stroke="url(#hxRibbonSoft)"
-            strokeWidth="10"
-            strokeLinecap="round"
-            opacity="0.52"
-          />
-          <path
-            d="M 424 -8 C 218 128, 162 316, 238 440 C 312 562, 576 538, 932 582"
-            stroke="#FFFFFF"
-            strokeOpacity="0.8"
-            strokeWidth="2"
-            strokeLinecap="round"
-          />
-        </svg>
       </div>
 
       {/* Bottom-corner flowing ocean-blue & cyan waves tucked neatly under the glass cards */}
@@ -223,8 +168,8 @@ export function HomeHero() {
       <div className="lg:hidden relative z-10 w-full px-0 sm:px-6 sm:pt-4 hero-visual-enter">
         <div className="relative aspect-[16/10] sm:aspect-[16/9] w-full overflow-hidden rounded-none sm:rounded-[26px]">
           <Image
-            src="/images/hacksyra-hero-team.webp"
-            alt="Young developers collaborating around a HACKSYRA laptop — Global Level's First Hackathon Platform"
+            src="/images/hacksyra-hero-team-v2.jpg"
+            alt="Young developers collaborating around a white HACKSYRA laptop — Global Level's First Hackathon Platform"
             fill
             priority
             quality={95}
@@ -239,27 +184,6 @@ export function HomeHero() {
                 "linear-gradient(180deg, rgba(255,255,255,0.22) 0%, transparent 14%, transparent 70%, rgba(247,250,255,0.96) 100%)",
             }}
           />
-          <svg
-            aria-hidden="true"
-            viewBox="0 0 600 120"
-            fill="none"
-            preserveAspectRatio="none"
-            className="absolute inset-x-0 bottom-0 w-full h-[54px] sm:h-[72px] pointer-events-none"
-          >
-            <defs>
-              <linearGradient id="hxMobileRibbonTop" x1="0%" y1="0%" x2="100%" y2="0%">
-                <stop offset="0%" stopColor="#00CFFF" stopOpacity="0" />
-                <stop offset="40%" stopColor="#0066FF" stopOpacity="0.88" />
-                <stop offset="100%" stopColor="#00CFFF" stopOpacity="0.92" />
-              </linearGradient>
-            </defs>
-            <path
-              d="M -10 56 C 145 108, 395 102, 615 58"
-              stroke="url(#hxMobileRibbonTop)"
-              strokeWidth="5"
-              strokeLinecap="round"
-            />
-          </svg>
         </div>
       </div>
 
@@ -303,29 +227,7 @@ export function HomeHero() {
               </span>
               <span className="lg:whitespace-nowrap block">
                 — And Anyone Can{" "}
-                <span className="relative inline-block whitespace-nowrap">
-                  Host One.
-                  <svg
-                    aria-hidden="true"
-                    viewBox="0 0 280 16"
-                    fill="none"
-                    className="absolute left-0 -bottom-1 w-full h-[9px] sm:h-[11px] pointer-events-none"
-                  >
-                    <defs>
-                      <linearGradient id="hxUnderlineGrad" x1="0%" y1="0%" x2="100%" y2="0%">
-                        <stop offset="0%" stopColor="#0047FF" />
-                        <stop offset="55%" stopColor="#00CFFF" />
-                        <stop offset="100%" stopColor="#00CFFF" stopOpacity="0.45" />
-                      </linearGradient>
-                    </defs>
-                    <path
-                      d="M 4 12 C 76 4, 178 2, 276 6"
-                      stroke="url(#hxUnderlineGrad)"
-                      strokeWidth="4.2"
-                      strokeLinecap="round"
-                    />
-                  </svg>
-                </span>
+                <span className="whitespace-nowrap">Host One.</span>
               </span>
             </h1>
 

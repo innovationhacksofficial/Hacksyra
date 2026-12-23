@@ -513,15 +513,6 @@
   }
 }
 
-@keyframes heroSoftFloat {
-  0%, 100% {
-    transform: translate3d(0, 0, 0);
-  }
-  50% {
-    transform: translate3d(0, -6px, 0);
-  }
-}
-
 .hero-rise {
   animation: heroRise 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
@@ -535,11 +526,6 @@
 
 .hero-visual-enter {
   animation: heroVisualEnter 0.7s cubic-bezier(0.22, 1, 0.36, 1) 0.1s both;
-}
-
-.hero-ribbon-float {
-  animation: heroSoftFloat 7s ease-in-out infinite;
-  will-change: transform;
 }
 
 @keyframes uiFadeIn {

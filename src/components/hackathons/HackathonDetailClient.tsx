@@ -378,14 +378,14 @@ function PodiumPrizeCard({
         <div className={`absolute inset-x-0 top-0 h-44 bg-gradient-to-b pointer-events-none ${styles.glowTop}`} />
         <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-white to-transparent pointer-events-none" />
 
-        {/* Subtle Left & Right Vertical Host Badges */}
+        {/* Subtle Left & Right Circular Host Badges */}
         {hostLogo && (
           <>
-            <div className="absolute left-3 top-6 w-8 h-14 rounded-xl border border-slate-200/80 bg-white/90 shadow-xs flex items-center justify-center opacity-85 pointer-events-none">
-              <img src={hostLogo} alt="" className="w-6 h-6 object-contain" />
+            <div className="absolute left-3.5 top-4 w-10 h-10 rounded-full border border-slate-200/90 bg-white/95 shadow-xs overflow-hidden flex items-center justify-center p-1 pointer-events-none">
+              <img src={hostLogo} alt="" className="w-full h-full rounded-full object-contain" />
             </div>
-            <div className="absolute right-3 top-6 w-8 h-14 rounded-xl border border-slate-200/80 bg-white/90 shadow-xs flex items-center justify-center opacity-85 pointer-events-none">
-              <img src={hostLogo} alt="" className="w-6 h-6 object-contain" />
+            <div className="absolute right-3.5 top-4 w-10 h-10 rounded-full border border-slate-200/90 bg-white/95 shadow-xs overflow-hidden flex items-center justify-center p-1 pointer-events-none">
+              <img src={hostLogo} alt="" className="w-full h-full rounded-full object-contain" />
             </div>
           </>
         )}
