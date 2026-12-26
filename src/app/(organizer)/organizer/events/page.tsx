@@ -1,17 +1,25 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Calendar, Edit3, Eye, Gavel, Megaphone, Plus, Rocket, Trophy, Users } from "lucide-react";
+import { Calendar, Edit3, Eye, Gavel, Megaphone, Plus, Rocket, Trash2, Trophy, Users } from "lucide-react";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { useMyHackathons } from "@/lib/data/hooks";
+import type { WithId } from "@/lib/data/live";
+import { api } from "@/lib/api-client";
 import { formatInZone, toDate } from "@/lib/domain/dates";
-import { EDITABLE_STATUSES, isLive } from "@/lib/domain/status";
-import { Button, CardSkeleton, EmptyState, NotConfigured, PageHeader, StatusBadge, Tabs } from "@/components/ui";
+import { EDITABLE_STATUSES, isLive, isUntitledDraftHackathon } from "@/lib/domain/status";
+import { Button, CardSkeleton, ConfirmDialog, EmptyState, NotConfigured, PageHeader, StatusBadge, Tabs, useToast } from "@/components/ui";
+import type { Hackathon } from "@/types";
 
 export default function OrganizerEventsPage() {
   const { firebaseUser, notConfigured } = useAuth();
   const { data: events, isLoading } = useMyHackathons(firebaseUser?.uid);
+  const toast = useToast();
   const [tab, setTab] = useState("all");
+  const [deleteTarget, setDeleteTarget] = useState<WithId<Hackathon> | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [confirmBulkOpen, setConfirmBulkOpen] = useState(false);
+  const [bulkDeleting, setBulkDeleting] = useState(false);
 
   const filtered = useMemo(() => {
     const all = events ?? [];
@@ -24,6 +32,34 @@ export default function OrganizerEventsPage() {
   if (notConfigured) return <NotConfigured service="Firestore" />;
 
   const all = events ?? [];
+  const ownedUntitledCount = all.filter((e) => isUntitledDraftHackathon(e) && e.organizerId === firebaseUser?.uid).length;
+
+  async function handleDeleteSingle() {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    try {
+      await api(`/api/hackathons/${deleteTarget.id}`, { method: "DELETE" });
+      toast.success("Untitled draft deleted");
+      setDeleteTarget(null);
+    } catch (err) {
+      toast.error("Couldn't delete draft", err instanceof Error ? err.message : undefined);
+    } finally {
+      setDeleting(false);
+    }
+  }
+
+  async function handleDeleteAllUntitled() {
+    setBulkDeleting(true);
+    try {
+      const res = await api<{ ok: true; deletedCount: number }>("/api/hackathons/draft", { method: "DELETE" });
+      toast.success(`Deleted ${res.deletedCount} untitled draft${res.deletedCount === 1 ? "" : "s"}`);
+      setConfirmBulkOpen(false);
+    } catch (err) {
+      toast.error("Couldn't delete untitled drafts", err instanceof Error ? err.message : undefined);
+    } finally {
+      setBulkDeleting(false);
+    }
+  }
 
   return (
     <div className="space-y-6 pb-8">
@@ -41,16 +77,29 @@ export default function OrganizerEventsPage() {
         }
       />
 
-      <Tabs
-        value={tab}
-        onChange={setTab}
-        items={[
-          { id: "all", label: "All", badge: all.length },
-          { id: "live", label: "Live", badge: all.filter((e) => isLive(e.status)).length },
-          { id: "pending", label: "In Review", badge: all.filter((e) => e.status === "pending_review" || e.status === "more_info_required").length },
-          { id: "drafts", label: "Drafts / Action", badge: all.filter((e) => EDITABLE_STATUSES.includes(e.status)).length },
-        ]}
-      />
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <Tabs
+          value={tab}
+          onChange={setTab}
+          items={[
+            { id: "all", label: "All", badge: all.length },
+            { id: "live", label: "Live", badge: all.filter((e) => isLive(e.status)).length },
+            { id: "pending", label: "In Review", badge: all.filter((e) => e.status === "pending_review" || e.status === "more_info_required").length },
+            { id: "drafts", label: "Drafts / Action", badge: all.filter((e) => EDITABLE_STATUSES.includes(e.status)).length },
+          ]}
+        />
+        {ownedUntitledCount > 1 && (
+          <Button
+            variant="secondary"
+            size="sm"
+            leftIcon={<Trash2 size={14} />}
+            onClick={() => setConfirmBulkOpen(true)}
+            className="!rounded-full !border-rose-200 !bg-rose-50 !text-rose-700 !font-bold hover:!bg-rose-600 hover:!text-white hover:!border-rose-600 hover:!-translate-y-0.5 !transition-all"
+          >
+            Delete All Untitled ({ownedUntitledCount})
+          </Button>
+        )}
+      </div>
 
       {isLoading ? (
         <CardSkeleton label="Loading Hackathons..." />
@@ -100,6 +149,17 @@ export default function OrganizerEventsPage() {
                         className="!rounded-full !border-[#DCE9FF] !bg-[#F8FBFF] !text-slate-800 !font-bold hover:!border-[#1565D8] hover:!bg-[#EEF4FF] hover:!text-[#1565D8] hover:!-translate-y-0.5 !transition-all"
                       >
                         {h.status === "payment_pending" ? "Pay Fee" : isLive(h.status) ? "Edit Event" : "Resume Setup"}
+                      </Button>
+                    )}
+                    {isUntitledDraftHackathon(h) && (
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        leftIcon={<Trash2 size={14} />}
+                        onClick={() => setDeleteTarget(h)}
+                        className="!rounded-full !border-rose-200 !bg-rose-50 !text-rose-700 !font-bold hover:!bg-rose-600 hover:!text-white hover:!border-rose-600 hover:!-translate-y-0.5 !transition-all"
+                      >
+                        Delete
                       </Button>
                     )}
                     {h.isListed && h.slug && (
@@ -166,6 +226,28 @@ export default function OrganizerEventsPage() {
           })}
         </div>
       )}
+
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        onClose={() => !deleting && setDeleteTarget(null)}
+        onConfirm={handleDeleteSingle}
+        title="Delete untitled draft?"
+        message="This permanently removes this untitled draft hackathon. This action cannot be undone."
+        confirmLabel="Delete Draft"
+        danger
+        loading={deleting}
+      />
+
+      <ConfirmDialog
+        open={confirmBulkOpen}
+        onClose={() => !bulkDeleting && setConfirmBulkOpen(false)}
+        onConfirm={handleDeleteAllUntitled}
+        title={`Delete all ${ownedUntitledCount} untitled drafts?`}
+        message="This permanently removes all of your untitled draft hackathons with zero registrations. Named drafts and live hackathons will not be affected."
+        confirmLabel={`Delete ${ownedUntitledCount} Drafts`}
+        danger
+        loading={bulkDeleting}
+      />
     </div>
   );
 }

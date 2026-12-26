@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import { collection, limit, query, where } from "firebase/firestore";
 import {
@@ -15,32 +16,39 @@ import {
   Plus,
   QrCode,
   Rocket,
+  Trash2,
   Trophy,
   Users,
 } from "lucide-react";
 import { clientDb, firebaseReady } from "@/lib/firebase/client";
 import { COLLECTIONS } from "@/lib/firebase/collections";
 import { useAuth } from "@/components/providers/AuthProvider";
-import { useLiveQuery } from "@/lib/data/live";
+import { useLiveQuery, type WithId } from "@/lib/data/live";
 import { useMyHackathons } from "@/lib/data/hooks";
+import { api } from "@/lib/api-client";
 import { formatMoney, getHackathonPrizeSummary } from "@/lib/domain/money";
-import { isLive } from "@/lib/domain/status";
+import { isLive, isUntitledDraftHackathon } from "@/lib/domain/status";
 import {
   AnimatedNumber,
   Button,
   CardSkeleton,
+  ConfirmDialog,
   EmptyState,
   NotConfigured,
   PageHeader,
   StatCard,
   StatSkeleton,
   StatusBadge,
+  useToast,
 } from "@/components/ui";
-import type { Registration, Submission } from "@/types";
+import type { Hackathon, Registration, Submission } from "@/types";
 import type { OrderDoc } from "@/types/commerce";
 
 export default function OrganizerOverviewPage() {
   const { firebaseUser, user, role, notConfigured } = useAuth();
+  const toast = useToast();
+  const [deleteTarget, setDeleteTarget] = useState<WithId<Hackathon> | null>(null);
+  const [deleting, setDeleting] = useState(false);
   const isSuperAdmin = role === "super_admin";
   const uid = firebaseUser?.uid;
   const ready = Boolean(uid && firebaseReady());
@@ -78,6 +86,20 @@ export default function OrganizerOverviewPage() {
   );
 
   if (notConfigured) return <NotConfigured service="Firebase" />;
+
+  async function handleDeleteSingle() {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    try {
+      await api(`/api/hackathons/${deleteTarget.id}`, { method: "DELETE" });
+      toast.success("Untitled draft deleted");
+      setDeleteTarget(null);
+    } catch (err) {
+      toast.error("Couldn't delete draft", err instanceof Error ? err.message : undefined);
+    } finally {
+      setDeleting(false);
+    }
+  }
 
   const allEvents = events ?? [];
   const liveCount = allEvents.filter((e) => isLive(e.status)).length;
@@ -310,6 +332,17 @@ export default function OrganizerOverviewPage() {
                   >
                     Judging &amp; Winners
                   </Button>
+                  {isUntitledDraftHackathon(h) && (
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      leftIcon={<Trash2 size={14} />}
+                      onClick={() => setDeleteTarget(h)}
+                      className="!rounded-full !border-rose-200 !bg-rose-50 !text-rose-700 !font-bold hover:!bg-rose-600 hover:!text-white hover:!border-rose-600 hover:!-translate-y-0.5 !transition-all"
+                    >
+                      Delete
+                    </Button>
+                  )}
                   {h.isListed && h.slug && (
                     <Button
                       size="sm"
@@ -325,6 +358,17 @@ export default function OrganizerOverviewPage() {
           </div>
         )}
       </div>
+
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        onClose={() => !deleting && setDeleteTarget(null)}
+        onConfirm={handleDeleteSingle}
+        title="Delete untitled draft?"
+        message="This permanently removes this untitled draft hackathon. This action cannot be undone."
+        confirmLabel="Delete Draft"
+        danger
+        loading={deleting}
+      />
     </div>
   );
 }

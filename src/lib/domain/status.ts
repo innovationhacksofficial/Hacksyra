@@ -164,3 +164,17 @@ export function isSubmissionOpenAt(h: TimelineDates, now = Date.now()): boolean 
   return (open == null || now >= open) && (close == null || now < close);
 }
 
+/** True when a hackathon is an unpublished, untitled draft with zero registrations. */
+export function isUntitledDraftHackathon(h: {
+  status?: HackathonStatus;
+  name?: string | null;
+  isListed?: boolean;
+  registrationCount?: number | null;
+}): boolean {
+  if (h.status !== "draft") return false;
+  if (h.isListed) return false;
+  if ((h.registrationCount ?? 0) > 0) return false;
+  const trimmed = (h.name ?? "").trim().toLowerCase();
+  return trimmed === "" || trimmed === "untitled draft";
+}
+

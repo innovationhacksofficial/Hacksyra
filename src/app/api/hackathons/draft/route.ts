@@ -5,7 +5,8 @@ import { ensureOrganizerRole } from "@/lib/server/users";
 import { audit } from "@/lib/server/audit";
 import { route } from "@/lib/server/api";
 import { DEFAULT_JUDGING_CRITERIA } from "@/lib/domain/rubric";
-import type { Organization } from "@/types";
+import { isUntitledDraftHackathon } from "@/lib/domain/status";
+import type { Hackathon, Organization } from "@/types";
 
 /** POST /api/hackathons/draft — creates an empty draft hackathon for any signed-in user. */
 export const POST = route(
@@ -102,6 +103,64 @@ export const POST = route(
     await ensureOrganizerRole(user!.uid);
     await audit({ actorId: user!.uid, actorEmail: user!.email, action: "hackathon.draft_created", resource: "hackathons", resourceId: id, req });
     return { id };
+  }
+);
+
+/** DELETE /api/hackathons/draft — deletes all unpublished, untitled drafts owned by the signed-in user. */
+export const DELETE = route(
+  { auth: "required", rateLimit: { limit: 10, windowSec: 60, name: "draft-bulk-delete" } },
+  async ({ user, req }) => {
+    const db = adminDb();
+    const snap = await db.collection(COLLECTIONS.HACKATHONS).where("organizerId", "==", user!.uid).get();
+    const targets = snap.docs.filter((d) => isUntitledDraftHackathon(d.data() as Hackathon));
+
+    if (targets.length === 0) {
+      return { ok: true, deletedCount: 0, deletedIds: [] };
+    }
+
+    const refsToDelete: FirebaseFirestore.DocumentReference[] = [];
+    const slugChecks: { ref: FirebaseFirestore.DocumentReference; ownerHackathonId: string }[] = [];
+
+    for (const target of targets) {
+      const h = target.data() as Hackathon & { reservedSlug?: string };
+      const slugKeys = Array.from(
+        new Set([h.slug, h.reservedSlug].filter((v): v is string => Boolean(v && v.trim())))
+      );
+      for (const slugKey of slugKeys) {
+        slugChecks.push({ ref: db.collection(COLLECTIONS.SLUGS).doc(slugKey), ownerHackathonId: target.id });
+      }
+      refsToDelete.push(target.ref);
+    }
+
+    if (slugChecks.length > 0) {
+      const slugSnaps = await db.getAll(...slugChecks.map((c) => c.ref));
+      slugSnaps.forEach((slugSnap, idx) => {
+        if (slugSnap.exists && slugSnap.data()?.hackathonId === slugChecks[idx].ownerHackathonId) {
+          refsToDelete.push(slugChecks[idx].ref);
+        }
+      });
+    }
+
+    for (let i = 0; i < refsToDelete.length; i += 400) {
+      const chunk = refsToDelete.slice(i, i + 400);
+      const batch = db.batch();
+      chunk.forEach((ref) => batch.delete(ref));
+      await batch.commit();
+    }
+
+    await Promise.all(targets.map((target) => target.ref.collection("private").doc("access").delete().catch(() => {})));
+
+    const deletedIds = targets.map((t) => t.id);
+    await audit({
+      actorId: user!.uid,
+      actorEmail: user!.email,
+      action: "hackathon.untitled_drafts_cleared",
+      resource: "hackathons",
+      metadata: { count: deletedIds.length },
+      req,
+    });
+
+    return { ok: true, deletedCount: deletedIds.length, deletedIds };
   }
 );
 
